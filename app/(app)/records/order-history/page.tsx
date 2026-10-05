@@ -1,0 +1,136 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  DateRangeFilter,
+  type DateRangeValue,
+} from "@/components/dashboardComponents/staffDash/DateRangeFilter";
+import Transactions from "@/components/dashboardComponents/orderHistory/Transactions";
+import OrderHistoryStats from "@/components/dashboardComponents/orderHistory/OrderHistoryStats";
+import SampleDataBadge from "@/components/ui/sampledatabadge";
+// import { mockTransactions } from "@/lib/mockData/mock-transactions";
+import type { Transaction } from "@/components/dashboardComponents/orderHistory/transaction-columns";
+import type { OrderHistoryStats as StatsData } from "@/components/dashboardComponents/orderHistory/OrderHistoryStats";
+import PageHeader from "@/components/ui/PageHeader";
+
+function getDefaultDateRange(): DateRangeValue {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  const end = `${y}-${m}-${d}`;
+
+  const startDate = new Date(today);
+  startDate.setDate(today.getDate() - 29);
+  const sy = startDate.getFullYear();
+  const sm = String(startDate.getMonth() + 1).padStart(2, "0");
+  const sd = String(startDate.getDate()).padStart(2, "0");
+  const start = `${sy}-${sm}-${sd}`;
+
+  return { startDate: start, endDate: end };
+}
+
+async function loadOrderHistory(range: DateRangeValue): Promise<{
+  transactions: Transaction[];
+  stats: StatsData | null;
+}> {
+  const query = `startDate=${range.startDate}&endDate=${range.endDate}`;
+
+  const [transRes, statsRes] = await Promise.all([
+    fetch(`/api/order-history/transactions?${query}`, { cache: "no-store" }),
+    fetch(`/api/order-history/stats?${query}`, { cache: "no-store" }),
+  ]);
+
+  return {
+    transactions: transRes.ok ? ((await transRes.json())?.data ?? []) : [],
+    stats: statsRes.ok ? ((await statsRes.json())?.data ?? null) : null,
+  };
+}
+
+export default function OrderHistoryPage() {
+  const defaults = getDefaultDateRange();
+  const [dateRange, setDateRange] = useState<DateRangeValue>({
+    startDate: defaults.startDate,
+    endDate: defaults.endDate,
+  });
+
+  // Destructured so both the effect and `refresh` depend on the two strings
+  // rather than the object, which is a fresh reference on every render.
+  const { startDate, endDate } = dateRange;
+
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [stats, setStats] = useState<StatsData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const run = async () => {
+      setLoading(true);
+      try {
+        const data = await loadOrderHistory({ startDate, endDate });
+        if (cancelled) return;
+        setTransactions(data.transactions);
+        setStats(data.stats);
+      } catch {
+        if (!cancelled) {
+          setTransactions([]);
+          setStats(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    run();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [startDate, endDate]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadOrderHistory({ startDate, endDate });
+      setTransactions(data.transactions);
+      setStats(data.stats);
+    } catch {
+      // Keep what is showing.
+    }
+  }, [startDate, endDate]);
+
+  const isEmpty = !transactions || transactions.length === 0;
+  // const displayData = isEmpty ? mockTransactions : transactions;
+
+  return (
+    <div className="min-h-screen bg-surface-page px-6 py-8 md:px-10 dark:bg-[#0f1420]">
+      {/* ── Header ── */}
+      <PageHeader
+        title="Order History"
+        subtitle="Browse and search all transactions"
+        leading={isEmpty && !loading ? <SampleDataBadge /> : undefined}
+        actions={
+          <DateRangeFilter
+            value={dateRange}
+            onChange={setDateRange}
+            storageKey="rebuzz-order-history-date-filter"
+          />
+        }
+      />
+
+      {/* ── Stats ── */}
+      <div>
+        <OrderHistoryStats stats={stats} isLoading={loading} />
+      </div>
+
+      {/* A refund re-reads the figures without a loading flash — the row
+          flips optimistically inside the table, so blanking the cards would
+          be a step backwards. */}
+      <Transactions
+        transactions={transactions}
+        isLoading={loading}
+        onRefunded={refresh}
+      />
+    </div>
+  );
+}

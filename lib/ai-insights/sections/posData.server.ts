@@ -1,0 +1,330 @@
+/**
+ * What the AI Insights section routes read from the POS, on the server.
+ *
+ * Each section route starts the same way — who is asking, whether they want a
+ * fresh answer, what today is — and reads from the same few reports. Kept here
+ * so the routes only differ in what they work out and what they ask.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+
+import { readCurrency } from "@/lib/ai-insights/collectBriefingData.server";
+import {
+  INVENTORY_PRODUCTS_PATH,
+  mapInventoryProduct,
+} from "@/lib/inventory/mapInventoryProduct";
+import { nepalToday } from "@/lib/nepalDate";
+import { stockOnHand } from "@/lib/salesVelocity";
+import type { DailySalesRow } from "@/lib/ai-insights/sections/festivalPrep";
+import type { ReportBill } from "@/lib/ai-insights/sections/hourPlaybook";
+import type {
+  CustomerRecord,
+  HistoryPurchase,
+} from "@/lib/ai-insights/sections/retention";
+import type { EmployeeRecord } from "@/lib/ai-insights/sections/staffing";
+import {
+  MAX_MORE_BATCHES,
+  type DateWindow,
+  type MenuProduct,
+  type SalesByItemRow,
+} from "@/lib/ai-insights/sections/shared";
+
+const BASE = process.env.NEXT_PUBLIC_API_URL;
+
+const MAX_EXCLUDE = 40;
+const MAX_EXCLUDE_CHARS = 200;
+
+/**
+ * A "Generate more" request: the next batch of cards for an answer already
+ * on screen.
+ *
+ * `after` is that answer's `generatedAt`, so each batch is saved against the
+ * answer it extends — a Refresh starts a new answer, and batches written for
+ * the old one are never served as extensions of it. `exclude` is what the
+ * section already shows, dismissed cards included, for the model not to
+ * repeat.
+ */
+export interface MoreRequest {
+  batch: number;
+  after: string;
+  exclude: string[];
+}
+
+type SectionRequest =
+  | {
+      ok: true;
+      token: string;
+      refresh: boolean;
+      today: string;
+      more: MoreRequest | null;
+    }
+  | { ok: false; response: NextResponse };
+
+function readMore(raw: unknown): MoreRequest | null {
+  const m = (raw ?? null) as Record<string, unknown> | null;
+  if (!m) return null;
+  const batch = m.batch;
+  const after = m.after;
+  if (
+    typeof batch !== "number" ||
+    !Number.isInteger(batch) ||
+    batch < 1 ||
+    batch > MAX_MORE_BATCHES ||
+    typeof after !== "string" ||
+    Number.isNaN(Date.parse(after))
+  ) {
+    return null;
+  }
+  const exclude = (Array.isArray(m.exclude) ? m.exclude : [])
+    .filter((v): v is string => typeof v === "string" && v.trim() !== "")
+    .slice(0, MAX_EXCLUDE)
+    .map((v) => v.trim().slice(0, MAX_EXCLUDE_CHARS));
+  return { batch, after, exclude };
+}
+
+/** The session, the refresh flag, today's date in Nepal, and any "more". */
+export async function readSectionRequest(
+  req: NextRequest,
+): Promise<SectionRequest> {
+  const token = (await cookies()).get("token")?.value;
+  if (!token) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 }),
+    };
+  }
+
+  const body = await req.json().catch(() => null);
+  return {
+    ok: true,
+    token,
+    // Strictly `true`, as at the AI service: only a deliberate refresh spends.
+    refresh: body?.refresh === true,
+    today: nepalToday(),
+    more: readMore(body?.more),
+  };
+}
+
+/**
+ * Where a "Generate more" batch is saved.
+ *
+ * Its own section name (`…-more`), so the AI service's fallback to "the last
+ * answer for this section" can never serve an extra batch as the section's
+ * main answer, or the main answer as an extra batch. The answer it extends
+ * and the batch number follow the date, all in the characters the service's
+ * key allows.
+ */
+export function moreCacheKey(
+  section: string,
+  version: string,
+  today: string,
+  more: MoreRequest,
+): string {
+  const stamp = Math.floor(Date.parse(more.after) / 1000).toString(36);
+  return `${section}-more:${version}:${today}-${stamp}-${more.batch}`;
+}
+
+/**
+ * The lines that tell the model what is already on screen. Empty when nothing
+ * is, so a first answer's briefing is unchanged.
+ */
+export function alreadyShownBriefing(more: MoreRequest | null): string {
+  if (!more || more.exclude.length === 0) return "";
+  return [
+    "",
+    "",
+    "Already shown to the owner — do not repeat these or close variations of them. Give different ones:",
+    ...more.exclude.map((line) => `- ${line}`),
+  ].join("\n");
+}
+
+/** The answer when a POS report a section needs did not load. */
+export function salesDataUnavailable(section: string, error: unknown) {
+  console.error(
+    `[ai-insights/${section}] POS data failed:`,
+    (error as Error)?.message,
+  );
+  return NextResponse.json(
+    { error: "SALES_DATA_UNAVAILABLE" },
+    { status: 502 },
+  );
+}
+
+/** The business's currency symbol, "Rs" when it cannot be read. */
+export async function currencySymbol(): Promise<string> {
+  return (await readCurrency())?.symbol ?? "Rs";
+}
+
+async function posGet(token: string, path: string) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`${path} ${res.status}`);
+  return res.json();
+}
+
+export async function fetchSalesRows(
+  token: string,
+  { startDate, endDate }: DateWindow,
+): Promise<SalesByItemRow[]> {
+  const json = await posGet(
+    token,
+    `/business/report/salesByItem?startDate=${startDate}&endDate=${endDate}`,
+  );
+  return Array.isArray(json?.data) ? json.data : [];
+}
+
+/**
+ * The sales report once per window, in parallel, oldest first.
+ *
+ * The report has no dates on its rows, only one row per price an item sold
+ * at. Asked week by week, those rows become a timeline of prices.
+ */
+export async function fetchSalesRowsByWindow(
+  token: string,
+  windows: DateWindow[],
+): Promise<SalesByItemRow[][]> {
+  return Promise.all(windows.map((w) => fetchSalesRows(token, w)));
+}
+
+/** Sales per day over a window. Days with no sales are not in the list. */
+export async function fetchDailySales(
+  token: string,
+  { startDate, endDate }: DateWindow,
+): Promise<DailySalesRow[]> {
+  const json = await posGet(
+    token,
+    `/business/report/compare-sales-by-date?startDate=${startDate}&endDate=${endDate}`,
+  );
+  return Array.isArray(json?.data) ? json.data : [];
+}
+
+/** Every bill in a window, from the sales report. */
+export async function fetchReportBills<T = ReportBill>(
+  token: string,
+  { startDate, endDate }: DateWindow,
+): Promise<T[]> {
+  const json = await posGet(
+    token,
+    `/business/report?startDate=${startDate}&endDate=${endDate}`,
+  );
+  const bills = json?.data?.report?.allBills;
+  return Array.isArray(bills) ? bills : [];
+}
+
+/** The business's customers, with phone and loyalty points. */
+export async function fetchCustomers(token: string): Promise<CustomerRecord[]> {
+  const json = await posGet(token, "/business/users/roles/user");
+  const users = json?.data?.users;
+  return Array.isArray(users) ? users : [];
+}
+
+/**
+ * One customer's purchases, items included.
+ *
+ * Read only for the few customers a section is about. An empty list when it
+ * fails: a card without "usually orders" is still worth showing.
+ */
+export async function fetchCustomerHistory(
+  token: string,
+  customerId: string,
+): Promise<HistoryPurchase[]> {
+  try {
+    const json = await posGet(
+      token,
+      `/business/users/${encodeURIComponent(customerId)}/history`,
+    );
+    const purchases = json?.customerPurchases;
+    return Array.isArray(purchases) ? purchases : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The people on the staff list. */
+export async function fetchEmployees(token: string): Promise<EmployeeRecord[]> {
+  const json = await posGet(token, "/business/users/roles/employee");
+  const users = json?.data?.users;
+  return Array.isArray(users) ? users : [];
+}
+
+/** Category id → name. An empty map when the list cannot be read. */
+async function fetchCategoryNames(token: string): Promise<Map<string, string>> {
+  try {
+    const json = await posGet(token, "/business/categories/");
+    const list: { _id?: string; name?: string }[] =
+      json?.data?.categories ?? [];
+    return new Map(
+      list
+        .filter((c) => c._id && c.name)
+        .map((c) => [String(c._id), String(c.name)]),
+    );
+  } catch {
+    // Names are a nicety for the model; a menu without them still works.
+    return new Map();
+  }
+}
+
+/** A product's category field, which arrives as an id, a list, or an object. */
+function categoryName(raw: unknown, names: Map<string, string>): string | null {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof first === "string") return names.get(first) ?? null;
+  if (first && typeof first === "object") {
+    const obj = first as { name?: unknown; _id?: unknown };
+    if (typeof obj.name === "string") return obj.name;
+    if (typeof obj._id === "string") return names.get(obj._id) ?? null;
+  }
+  return null;
+}
+
+/**
+ * The menu: every product with its price, cost, stock and description.
+ *
+ * Read from the endpoint that carries variants, for the reason given on
+ * INVENTORY_PRODUCTS_PATH: without them, a product whose stock lives on its
+ * variants looks empty.
+ */
+export async function fetchMenu(token: string): Promise<MenuProduct[]> {
+  const [json, names] = await Promise.all([
+    posGet(token, INVENTORY_PRODUCTS_PATH),
+    fetchCategoryNames(token),
+  ]);
+  const raw: Record<string, unknown>[] = json?.data?.products ?? [];
+
+  return raw.map((p) => {
+    const item = mapInventoryProduct(p);
+    const variants = item.variants ?? [];
+    const variantPrices = variants.map((v) => v.price).filter((v) => v > 0);
+    const variantCosts = variants.map((v) => v.costPrice).filter((v) => v > 0);
+
+    return {
+      id: item.id,
+      name: item.name.trim(),
+      categoryName: categoryName(p.categories, names),
+      price:
+        item.price > 0
+          ? item.price
+          : variantPrices.length > 0
+            ? Math.min(...variantPrices)
+            : 0,
+      costPrice:
+        (item.costPrice ?? 0) > 0
+          ? item.costPrice
+          : variantCosts.length > 0
+            ? Math.min(...variantCosts)
+            : 0,
+      description:
+        typeof p.description === "string" ? p.description.trim() : "",
+      isAvailable: item.isAvailable,
+      stock: stockOnHand(item),
+      variantNames: variants
+        .map((v) => v.optionValues.join(" · "))
+        .filter(Boolean),
+    };
+  });
+}
