@@ -202,6 +202,7 @@ const SalesCategoryChart = ({
                   nameKey="name"
                   startAngle={90}
                   endAngle={-270}
+                  strokeWidth={0}
                 >
                   {coloredData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} stroke="none" />
@@ -215,15 +216,7 @@ const SalesCategoryChart = ({
           <div className="relative">
             <div
               ref={scrollRef}
-              className="  mt-2
-    px-2
-    h-22
-    overflow-y-auto
-    space-y-3
-    scrollbar-hide
-    [-ms-overflow-style:none]
-    [scrollbar-width:none]
-    [&::-webkit-scrollbar]:hidden"
+              className="  mt-2 px-2 h-22 overflow-y-auto space-y-3 scrollbar-hide    [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {coloredData.map((entry) => (
                 <div

@@ -80,9 +80,13 @@ export default function BreakEvenMarginSafety() {
         body: "For the month chosen on this card — not the date range at the top of the page. Break-even is everything the month cost, fixed and variable together (tax sits in the variable costs); margin of safety is how far revenue, side income included, sits above it, as a share of revenue.",
       }}
       subtitle="How much revenue is required to cover all costs"
+      expenseBadge={true}
       controls={
         <>
-          <ExpenseBadge variant="pill" />
+          <div className=" hidden md:block">
+            <ExpenseBadge variant="pill" />
+          </div>
+
           <MonthYearFilter
             month={month}
             year={year}
@@ -308,7 +312,7 @@ export default function BreakEvenMarginSafety() {
           its fixed costs, so an early-month shortfall is expected rather than a
           warning. Say which, instead of leaving it to be misread. */}
       {isPartialMonth && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2.5 dark:text-blue-200 dark:bg-blue-400/10">
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 dark:text-blue-200 dark:bg-blue-400/10">
           <Info className="mt-px h-3.5 w-3.5 shrink-0 text-blue-400" />
           <p className="text-[11px] leading-relaxed text-blue-800 dark:text-[#a8c4ee]">
             {MONTHS[month - 1]} is still in progress — revenue covers{" "}
