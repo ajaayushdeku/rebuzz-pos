@@ -432,7 +432,7 @@ export default function StaffDetailPage() {
   return (
     // `bg-50` was not a Tailwind class, so this page had no surface of its own
     // and simply showed the shell behind it.
-    <div className="min-h-screen bg-surface-page px-6 py-8 md:px-10 dark:bg-[#0f1420]">
+    <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
       <div>
         <StaffDetailHeader
           employeeId={employeeId}
@@ -443,6 +443,11 @@ export default function StaffDetailPage() {
           dateRange={dateRange}
           onDateRangeChange={handleDateRangeChange}
           storageKey="rebuzz-employee-detail-date-filter"
+          // `!headerUser` and not `loading` on its own: `loading` goes true
+          // again on every date-range change, and the name is already known by
+          // then. Still gated on `loading` so a staff record that never
+          // arrives falls back to the plain header instead of pulsing forever.
+          loading={loading && !headerUser}
         />
 
         {loading ? (

@@ -56,8 +56,8 @@ const GroupTaxTable = ({
           <table className="w-full table-fixed text-sm min-w-[990px]">
             <colgroup>
               <col className="w-14" />
-              <col className="w-64" />
-              <col className="w-40" />
+              <col className="w-50 md:w-64" />
+              <col className="w-50 md:w-64" />
               <col />
               <col className="w-28" />
               <col className="w-28" />
@@ -67,7 +67,9 @@ const GroupTaxTable = ({
               <tr className="border-b border-[#e8eaed] text-[11px] tracking-wider text-[#5f6368] dark:border-white/10 dark:text-[#9aa6bd]">
                 <th className="text-left pb-2.5 pr-1 font-normal">S.No.</th>
                 <th className="text-left pb-2.5 font-normal">Name</th>
-                <th className="text-left pb-2.5 font-normal">Combined Rate</th>
+                <th className="text-center pb-2.5 font-normal">
+                  Combined Rate
+                </th>
                 <th className="text-left pb-2.5 font-normal">Includes</th>
                 <th className="text-center pb-2.5 font-normal">Status</th>
                 <th className="text-center pb-2.5 font-normal">Applied</th>
@@ -118,7 +120,7 @@ const GroupTaxTable = ({
                       key={group._id}
                       className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors dark:border-white/10 dark:hover:bg-white/5"
                     >
-                      <td className="py-3 pr-1 font-medium text-[11px] text-gray-400 dark:text-[#7b869b]">
+                      <td className="py-3 pl-1 font-medium text-[11px] text-gray-400 dark:text-[#7b869b]">
                         #{idx + 1}
                       </td>
                       <td
@@ -127,7 +129,7 @@ const GroupTaxTable = ({
                       >
                         {group.name}
                       </td>
-                      <td className="whitespace-nowrap py-3 text-xs font-semibold tabular-nums text-blue-600 dark:text-[#7ba2e3]">
+                      <td className="whitespace-nowrap text-center py-3 text-xs font-semibold tabular-nums text-blue-600 dark:text-[#7ba2e3]">
                         {rate}%
                       </td>
                       <td
@@ -202,7 +204,7 @@ const GroupTaxTable = ({
           <button
             onClick={() => setPage(Math.max(0, effectivePage - 1))}
             disabled={effectivePage === 0}
-            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-medium transition-colors ${
               effectivePage === 0
                 ? "text-gray-300 cursor-not-allowed dark:text-[#4a5468]"
                 : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-[#9aa6bd] dark:hover:bg-white/10 dark:hover:text-white"
@@ -211,13 +213,13 @@ const GroupTaxTable = ({
             <ChevronLeft size={14} />
             Previous
           </button>
-          <span className="text-xs text-gray-400 font-medium dark:text-[#7b869b]">
+          <span className="text-[10px] sm:text-xs text-gray-400 font-medium dark:text-[#7b869b]">
             Page {effectivePage + 1} of {totalPages} · {filtered.length} groups
           </span>
           <button
             onClick={() => setPage(Math.min(totalPages - 1, effectivePage + 1))}
             disabled={effectivePage >= totalPages - 1}
-            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-medium transition-colors ${
               effectivePage >= totalPages - 1
                 ? "text-gray-300 cursor-not-allowed dark:text-[#4a5468]"
                 : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-[#9aa6bd] dark:hover:bg-white/10 dark:hover:text-white"
