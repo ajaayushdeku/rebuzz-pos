@@ -23,6 +23,8 @@ import {
   type RetentionResult,
 } from "@/lib/ai-insights/sections/retention";
 import { salesWindows } from "@/lib/ai-insights/sections/shared";
+import { customerRetentionFeedbackApiUrl } from "@/lib/ai-insights/posAiApi.server";
+import { fetchRetentionFeedbackPreferences } from "@/lib/ai-insights/sections/builders.server";
 
 /**
  * Customer Retention Radar for the AI Insights page.
@@ -33,6 +35,44 @@ import { salesWindows } from "@/lib/ai-insights/sections/shared";
  * code for each customer, never a name or a phone number. No AI call when
  * nobody is overdue. Otherwise one call a day, cached by the AI service.
  */
+type RetentionStyleFeedback = {
+  styleId: string;
+  approved: number;
+  disapproved: number;
+};
+
+function readStyleFeedback(value: unknown): RetentionStyleFeedback[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+
+    const entry = item as Record<string, unknown>;
+
+    if (
+      typeof entry.styleId !== "string" ||
+      !/^[a-z0-9_-]{1,60}$/i.test(entry.styleId)
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        styleId: entry.styleId,
+        approved:
+          typeof entry.approved === "number" && Number.isFinite(entry.approved)
+            ? Math.max(0, Math.floor(entry.approved))
+            : 0,
+        disapproved:
+          typeof entry.disapproved === "number" &&
+          Number.isFinite(entry.disapproved)
+            ? Math.max(0, Math.floor(entry.disapproved))
+            : 0,
+      },
+    ];
+  });
+}
+
 export async function POST(req: NextRequest) {
   const request = await readSectionRequest(req);
   if (!request.ok) return request.response;
@@ -68,16 +108,28 @@ export async function POST(req: NextRequest) {
 
   // What each flagged customer usually orders: one small request each, only
   // for the handful on the page.
-  const histories = await Promise.all(
-    candidates.map((c) => fetchCustomerHistory(token, c.customerId)),
-  );
+  // const histories = await Promise.all(
+  //   candidates.map((c) => fetchCustomerHistory(token, c.customerId)),
+  // );
+  const [histories, feedbackPreferences] = await Promise.all([
+    Promise.all(
+      candidates.map((c) => fetchCustomerHistory(token, c.customerId)),
+    ),
+    fetchRetentionFeedbackPreferences(token),
+  ]);
+
   candidates.forEach((c, i) => {
     c.usualOrder = usualOrderFrom(histories[i]);
   });
 
   const answer = await askAiService({
     token,
-    briefing: retentionBriefing(candidates, today, await currencySymbol()),
+    briefing: retentionBriefing(
+      candidates,
+      today,
+      await currencySymbol(),
+      feedbackPreferences,
+    ),
     systemInstruction: RETENTION_PROMPT,
     responseSchema: RETENTION_SCHEMA,
     cacheKey: `retention:${RETENTION_VERSION}:${today}`,

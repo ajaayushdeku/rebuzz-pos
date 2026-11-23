@@ -7,7 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import type { Plan, PlanId } from "@/lib/config/plans";
+import type { HomepagePlan } from "@/lib/config/plans";
 
 /**
  * How many features a card shows before it asks to be opened.
@@ -33,14 +33,14 @@ const SHOWN = 4;
  * card at a time with a pager: three full-height cards stacked is a long
  * scroll through things a reader is trying to compare, not read in order.
  */
-export default function PlanCards({ plans }: { plans: Plan[] }) {
-  const [expanded, setExpanded] = useState<ReadonlySet<PlanId>>(new Set());
+export default function PlanCards({ plans }: { plans: HomepagePlan[] }) {
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** Which plan the small-screen pager is showing. */
   const [index, setIndex] = useState(0);
   const area = useRef<HTMLDivElement | null>(null);
   const inView = useSectionInView(area);
 
-  const toggle = (id: PlanId) =>
+  const toggle = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -68,6 +68,12 @@ export default function PlanCards({ plans }: { plans: Plan[] }) {
             const featured = Boolean(plan.badge);
             const open = expanded.has(plan.id);
             const rest = plan.features.slice(SHOWN);
+            const formatPrice = (amount: number) =>
+              new Intl.NumberFormat("en-US", {
+                style: "currency",
+                currency: plan.price.currency,
+                maximumFractionDigits: 0,
+              }).format(amount);
 
             return (
               <div
@@ -102,7 +108,7 @@ export default function PlanCards({ plans }: { plans: Plan[] }) {
                   <span
                     className={`text-3xl font-bold tracking-tight ${featured ? "text-white" : "text-[#1b2537] dark:text-[#e8ecf4]"}`}
                   >
-                    {plan.price}
+                    {formatPrice(plan.price.amount)}
                   </span>
                   <span
                     className={`text-sm ${featured ? "text-white/50" : "text-gray-400"}`}
@@ -116,10 +122,10 @@ export default function PlanCards({ plans }: { plans: Plan[] }) {
                     <span
                       className={`line-through ${featured ? "text-white/40" : "text-gray-400"}`}
                     >
-                      {plan.discount.originalPrice}
+                      {formatPrice(plan.discount.originalPrice)}
                     </span>
                     <span className="rounded-full bg-[#E26924]/10 px-2 py-0.5 font-semibold text-[#E26924]">
-                      Save {plan.discount.saving}
+                      Save {formatPrice(plan.discount.saving)}
                     </span>
                   </p>
                 )}
@@ -176,21 +182,6 @@ export default function PlanCards({ plans }: { plans: Plan[] }) {
                       />
                     </button>
                   </>
-                )}
-
-                {plan.printerAddon && (
-                  // `mt-auto`, so the add-on sits at the foot of the card however
-                  // long the list above it runs.
-                  <p
-                    className={`mt-auto rounded-lg  px-3 py-2.5 text-xs leading-relaxed ${
-                      featured
-                        ? "bg-white/5 text-white/60"
-                        : "bg-gray-50 text-gray-500 dark:bg-white/5 dark:text-[#9aa6bd]"
-                    } ${plan.features.length ? "mt-6" : ""}`}
-                  >
-                    Thermal printer {plan.printerAddon.price},{" "}
-                    {plan.printerAddon.note}
-                  </p>
                 )}
               </div>
             );

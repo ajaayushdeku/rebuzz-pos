@@ -20,6 +20,22 @@ export function periodApiUrl(path: string): string | null {
 
   return POS_API_URL ? `${POS_API_URL}/business/period-insights${path}` : null;
 }
+
+/**
+ * Build the Customer Retention Feedback API URL.
+ *
+ * Feedback is stored by the main POS backend, so it always uses
+ * POS_API_URL regardless of whether the standalone AI service is enabled.
+ */
+export function customerRetentionFeedbackApiUrl(path: string): string | null {
+  if (AI_SERVICE_URL) {
+    return `${AI_SERVICE_URL}/customer-retention-feedback${path}`;
+  }
+  return POS_API_URL
+    ? `${POS_API_URL}/business/customer-retention-feedback${path}`
+    : null;
+}
+
 /** Whether this deployment can serve period insights at all. */
 export const periodInsightsAvailable = () => Boolean(AI_SERVICE_URL);
 
@@ -31,6 +47,7 @@ export interface AiErrorBody {
   retryAfter?: number;
   raw?: string;
   requestId?: string;
+  providerCode?: string | number;
 }
 
 /* Turn the POS API's jsend failure into the body the browser has always read. The POS answers `{ status: "fail" | "error", data: { code, message, ... } }` */
@@ -47,6 +64,7 @@ export function readAiError(json: unknown): AiErrorBody {
     retryAfter?: number;
     raw?: string;
     requestId?: string;
+    providerCode?: string | number;
     data?: {
       code?: unknown;
       message?: unknown;
@@ -55,6 +73,7 @@ export function readAiError(json: unknown): AiErrorBody {
       retryAfter?: number;
       raw?: string;
       requestId?: string;
+      providerCode?: string | number;
     };
   };
   const data = body.data ?? {};
@@ -74,5 +93,6 @@ export function readAiError(json: unknown): AiErrorBody {
     retryAfter: data.retryAfter ?? body.retryAfter ?? undefined,
     raw: data.raw ?? body.raw ?? undefined,
     requestId: data.requestId ?? body.requestId ?? undefined,
+    providerCode: data.providerCode ?? body.providerCode ?? undefined,
   };
 }

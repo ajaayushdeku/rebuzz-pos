@@ -1,5 +1,28 @@
 import { mapRawProductToProduct, Product } from "@/lib/types/product";
 
+export interface ProductVariantOption {
+  _id?: string;
+  title: string;
+  values: string[];
+  [key: string]: unknown;
+}
+
+export interface ProductVariantItem {
+  _id: string;
+  optionValues: string[];
+  price: number;
+  costPrice?: number;
+  inStock?: number;
+  lowStock?: number;
+  isAvailable?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ProductVariantConfig {
+  options: ProductVariantOption[];
+  variantItems: ProductVariantItem[];
+}
+
 /**
  * Pull the most useful message out of a failed response.
  *
@@ -34,9 +57,7 @@ async function readErrorMessage(
   // Validation errors often arrive as a list of strings or { message } objects.
   const fromErrors = Array.isArray(body?.errors)
     ? body.errors
-        .map(
-          (e) => str(e) ?? str((e as { message?: unknown } | null)?.message),
-        )
+        .map((e) => str(e) ?? str((e as { message?: unknown } | null)?.message))
         .filter(Boolean)
         .join(", ")
     : "";
@@ -103,6 +124,13 @@ export async function createProduct(
     formData.append("image", productData.image);
   }
 
+  // Append each addon as its own form field entry
+  if (Array.isArray(productData.addons)) {
+    productData.addons.forEach((id) => {
+      formData.append("addons", String(id));
+    });
+  }
+
   // Forward any additional fields (e.g. variant options/items) as-is
   const knownKeys = new Set([
     "name",
@@ -118,6 +146,7 @@ export async function createProduct(
     "discountType",
     "categories",
     "discounts",
+    "addons", // Add this
     "inStock",
     "lowStock",
     "image",
@@ -157,6 +186,7 @@ export async function updateProduct(
     inStock: number;
     image: File | null;
     discounts: string[];
+    addons: string[];
     discountType: string;
   }> &
     Record<string, unknown>,
@@ -189,6 +219,13 @@ export async function updateProduct(
   if (fields.discounts !== undefined) {
     fields.discounts.forEach((id: string) => formData.append("discounts", id));
   }
+  // Only send valid addon IDs.
+  // An empty array is handled separately by the dedicated remove endpoint.
+  if (fields.addons?.length) {
+    fields.addons.forEach((id) => {
+      formData.append("addons", String(id));
+    });
+  }
 
   // Forward any additional fields (e.g. variant options/items) as-is
   const knownKeys = new Set([
@@ -205,6 +242,7 @@ export async function updateProduct(
     "inStock",
     "image",
     "discounts",
+    "addons", // Add this
     "discountType",
   ]);
   Object.entries(fields).forEach(([key, value]) => {
@@ -212,6 +250,8 @@ export async function updateProduct(
       formData.append(key, String(value));
     }
   });
+
+  console.log("Addon FormData:", formData.getAll("addons"));
 
   const res = await fetch(`/api/products/${productId}`, {
     method: "PUT",
@@ -299,4 +339,121 @@ export async function bulkUpdateStock(
   }
 
   return result as BulkStockUpdateResult;
+}
+
+export async function removeProductAddons(
+  productId: string,
+  addonIds: string[],
+): Promise<Product> {
+  const res = await fetch(`/api/products/${productId}/addons`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      remove: addonIds,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await readErrorMessage(res, "Failed to remove product addons"),
+    );
+  }
+
+  const result = await res.json();
+
+  return mapRawProductToProduct(result.data.product);
+}
+
+export async function removeProductDiscounts(
+  productId: string,
+  discountIds: string[],
+): Promise<Product> {
+  const res = await fetch(`/api/products/${productId}/discounts`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      remove: discountIds,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await readErrorMessage(res, "Failed to remove product discounts"),
+    );
+  }
+
+  const result = await res.json();
+
+  return mapRawProductToProduct(result.data.product);
+}
+
+export async function applyProductDiscount(
+  productId: string,
+  existingDiscountIds: string[],
+  newDiscountId: string,
+): Promise<Product> {
+  const discountIds = Array.from(
+    new Set([...existingDiscountIds, newDiscountId]),
+  );
+
+  return updateProduct(productId, {
+    discounts: discountIds,
+  });
+}
+
+export async function fetchProductVariant(
+  productId: string,
+): Promise<ProductVariantConfig> {
+  const res = await fetch(`/api/products/${productId}/get-variant`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await readErrorMessage(res, "Failed to fetch product variants"),
+    );
+  }
+
+  const json = await res.json();
+
+  const rawConfig = json?.data?.productVariant;
+
+  // Backend returns productVariant as an array.
+  const config = Array.isArray(rawConfig) ? rawConfig[0] : rawConfig;
+
+  if (
+    !config ||
+    !Array.isArray(config.options) ||
+    !Array.isArray(config.variantItems)
+  ) {
+    throw new Error("Invalid product variant configuration received.");
+  }
+
+  return config as ProductVariantConfig;
+}
+
+export async function updateProductVariant(
+  productId: string,
+  payload: ProductVariantConfig,
+) {
+  const res = await fetch(`/api/products/${productId}/update-variant`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await readErrorMessage(res, "Failed to update product variant"),
+    );
+  }
+
+  return res.json();
 }

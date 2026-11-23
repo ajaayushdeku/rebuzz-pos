@@ -1,4 +1,7 @@
-import type { Draft, PeriodDescriptor } from "@/lib/ai-insights/periodData.server";
+import type {
+  Draft,
+  PeriodDescriptor,
+} from "@/lib/ai-insights/periodData.server";
 import {
   alreadyShownBriefing,
   currencySymbol,
@@ -28,6 +31,7 @@ import {
   retentionWindow,
   usualOrderFrom,
   type CustomerBill,
+  type RetentionFeedbackPreferences,
 } from "@/lib/ai-insights/sections/retention";
 import {
   STAFFING_PROMPT,
@@ -70,7 +74,11 @@ import {
   parsePricing,
   pricingBriefing,
 } from "@/lib/ai-insights/sections/pricing";
-import type { DateWindow, SalesWindows } from "@/lib/ai-insights/sections/shared";
+import type {
+  DateWindow,
+  SalesWindows,
+} from "@/lib/ai-insights/sections/shared";
+import { customerRetentionFeedbackApiUrl } from "@/lib/ai-insights/posAiApi.server";
 
 /**
  * How each section turns a period into something the model can answer.
@@ -160,6 +168,59 @@ export const isEmptySection = (
   built: BuiltSection | EmptySection,
 ): built is EmptySection => "empty" in built;
 
+export async function fetchRetentionFeedbackPreferences(
+  token: string,
+): Promise<RetentionFeedbackPreferences | null> {
+  try {
+    const url = customerRetentionFeedbackApiUrl("/preferences");
+    if (!url) {
+      return null;
+    }
+
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      console.warn(
+        "[Retention Feedback] Failed to fetch preferences:",
+        res.status,
+      );
+      return null;
+    }
+
+    const data = await res.json();
+
+    return {
+      approvedExamples: Array.isArray(data?.approvedExamples)
+        ? data.approvedExamples
+        : [],
+
+      disapprovedExamples: Array.isArray(data?.disapprovedExamples)
+        ? data.disapprovedExamples
+        : [],
+
+      preferredStyles: Array.isArray(data?.preferredStyles)
+        ? data.preferredStyles
+        : [],
+
+      avoidStyles: Array.isArray(data?.avoidStyles) ? data.avoidStyles : [],
+
+      totalFeedback: {
+        approved: Math.max(0, Number(data?.totalFeedback?.approved) || 0),
+        disapproved: Math.max(0, Number(data?.totalFeedback?.disapproved) || 0),
+        total: Math.max(0, Number(data?.totalFeedback?.total) || 0),
+      },
+    };
+  } catch (error) {
+    console.warn("[Retention Feedback] Could not load preferences:", error);
+    return null;
+  }
+}
+
 /**
  * Pricing Opportunities.
  *
@@ -182,7 +243,12 @@ const pricing: SectionBuilder = async ({ token, period, windows, slices }) => {
       empty: true,
       reason: "NO_SALES",
       promptVersion: PRICING_VERSION,
-      basis: { itemsSold: 0, slices: slices.length, from: period.from, to: period.to },
+      basis: {
+        itemsSold: 0,
+        slices: slices.length,
+        from: period.from,
+        to: period.to,
+      },
     };
   }
 
@@ -247,7 +313,12 @@ const slowItems: SectionBuilder = async ({ token, period, windows }) => {
       empty: true,
       reason: "NOTHING_FLAGGED",
       promptVersion: SLOW_ITEMS_VERSION,
-      basis: { totalUnits: facts.totalUnits, candidates: 0, from: period.from, to: period.to },
+      basis: {
+        totalUnits: facts.totalUnits,
+        candidates: 0,
+        from: period.from,
+        to: period.to,
+      },
     };
   }
 
@@ -316,11 +387,20 @@ const menuSuggestions: SectionBuilder = async ({
       to: period.to,
     },
     extra: { windows },
-    resolve: (answer) =>
+    // resolve: (answer) =>
+    //   parseMenuSuggestions(
+    //     answer,
+    //     menu,
+    //     batch > 0 ? `menu-${period.id}-b${batch}` : `menu-${period.id}`,
+    //     exclude,
+    //   ),
+    resolve: (answer, draft) =>
       parseMenuSuggestions(
         answer,
         menu,
-        batch > 0 ? `menu-${period.id}-b${batch}` : `menu-${period.id}`,
+        batch > 0
+          ? `menu-${period.id}-b${batch}`
+          : `menu-${period.id}-${draft.generatedAt}`,
         exclude,
       ),
   };
@@ -402,7 +482,12 @@ const retention: SectionBuilder = async ({ token, period, windows }) => {
       empty: true,
       reason: "NO_SALES",
       promptVersion: RETENTION_VERSION,
-      basis: { bills: bills.length, named: 0, from: period.from, to: period.to },
+      basis: {
+        bills: bills.length,
+        named: 0,
+        from: period.from,
+        to: period.to,
+      },
     };
   }
 
@@ -412,15 +497,23 @@ const retention: SectionBuilder = async ({ token, period, windows }) => {
       empty: true,
       reason: "NOTHING_FLAGGED",
       promptVersion: RETENTION_VERSION,
-      basis: { customers: customers.length, candidates: 0, from: period.from, to: period.to },
+      basis: {
+        customers: customers.length,
+        candidates: 0,
+        from: period.from,
+        to: period.to,
+      },
     };
   }
 
   // What each flagged customer usually orders: one small request each, only for
   // the handful that will appear on the page.
-  const histories = await Promise.all(
-    candidates.map((c) => fetchCustomerHistory(token, c.customerId)),
-  );
+  const [histories, feedbackPreferences] = await Promise.all([
+    Promise.all(
+      candidates.map((c) => fetchCustomerHistory(token, c.customerId)),
+    ),
+    fetchRetentionFeedbackPreferences(token),
+  ]);
   candidates.forEach((candidate, index) => {
     candidate.usualOrder = usualOrderFrom(histories[index]);
   });
@@ -429,7 +522,12 @@ const retention: SectionBuilder = async ({ token, period, windows }) => {
     promptVersion: RETENTION_VERSION,
     systemInstruction: RETENTION_PROMPT,
     responseSchema: RETENTION_SCHEMA,
-    briefing: retentionBriefing(candidates, asOf, await currencySymbol()),
+    briefing: retentionBriefing(
+      candidates,
+      asOf,
+      await currencySymbol(),
+      feedbackPreferences,
+    ),
     basis: {
       customers: customers.length,
       candidates: candidates.length,
@@ -472,7 +570,11 @@ const hourPlaybook: SectionBuilder = async ({ token, period, windows }) => {
       empty: true,
       reason: "NO_SALES",
       promptVersion: HOUR_PLAYBOOK_VERSION,
-      basis: { totalOrders: facts.totalOrders, from: period.from, to: period.to },
+      basis: {
+        totalOrders: facts.totalOrders,
+        from: period.from,
+        to: period.to,
+      },
     };
   }
   if (facts.slots.length === 0) {

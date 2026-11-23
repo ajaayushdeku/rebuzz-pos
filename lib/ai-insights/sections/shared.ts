@@ -34,7 +34,10 @@ export function daysBetween(startDate: string, endDate: string): number {
     const [y, m, d] = iso.split("-").map(Number);
     return Date.UTC(y, m - 1, d);
   };
-  return Math.max(1, Math.round((at(endDate) - at(startDate)) / 86_400_000) + 1);
+  return Math.max(
+    1,
+    Math.round((at(endDate) - at(startDate)) / 86_400_000) + 1,
+  );
 }
 
 export function shiftIsoDate(iso: string, days: number): string {
@@ -117,20 +120,25 @@ export const perWeek = (units: number, days = SECTION_WINDOW_DAYS) =>
 
 // ── The menu ──────────────────────────────────────────────────────────────
 
-/** A product on the menu, as the AI sections need it. */
+export interface MenuVariant {
+  id: string;
+  optionValues: string[];
+  price: number;
+  costPrice: number;
+}
+
 export interface MenuProduct {
   id: string;
   name: string;
   categoryName: string | null;
   /** The product's price, or its cheapest variant's when it has variants. */
   price: number;
-  /** Zero when no cost price was entered. */
   costPrice: number;
   description: string;
   isAvailable: boolean;
-  /** Units on hand, or null when stock is not tracked. */
   stock: number | null;
   variantNames: string[];
+  variants?: MenuVariant[];
 }
 
 export const normalizeName = (name: string) =>
@@ -145,21 +153,67 @@ export const normalizeName = (name: string) =>
  * their product here: a slow item is a menu decision, and the menu lists the
  * product.
  */
+// export function productMatcher(products: MenuProduct[]) {
+//   const exact = new Map(products.map((p) => [normalizeName(p.name), p]));
+//   const byLength = [...products].sort((a, b) => b.name.length - a.name.length);
+
+//   return (rowName: string): MenuProduct | null => {
+//     const key = normalizeName(rowName);
+//     const hit = exact.get(key);
+//     if (hit) return hit;
+
+//     for (const product of byLength) {
+//       const prefix = normalizeName(product.name);
+//       if (!prefix || !key.startsWith(prefix)) continue;
+//       const boundary = key.charAt(prefix.length);
+//       if (boundary === "" || !/[a-z0-9]/.test(boundary)) return product;
+//     }
+//     return null;
+//   };
+// }
+
 export function productMatcher(products: MenuProduct[]) {
   const exact = new Map(products.map((p) => [normalizeName(p.name), p]));
+
+  // Match known variant names to their parent products.
+  const variants = new Map<string, MenuProduct>();
+
+  for (const product of products) {
+    for (const variantName of product.variantNames) {
+      const key = normalizeName(variantName);
+
+      if (key) {
+        variants.set(key, product);
+      }
+    }
+  }
+
   const byLength = [...products].sort((a, b) => b.name.length - a.name.length);
 
   return (rowName: string): MenuProduct | null => {
     const key = normalizeName(rowName);
-    const hit = exact.get(key);
-    if (hit) return hit;
 
+    // 1. Exact product match.
+    const exactHit = exact.get(key);
+    if (exactHit) return exactHit;
+
+    // 2. Exact variant match.
+    const variantHit = variants.get(key);
+    if (variantHit) return variantHit;
+
+    // 3. Product prefix match.
     for (const product of byLength) {
       const prefix = normalizeName(product.name);
+
       if (!prefix || !key.startsWith(prefix)) continue;
+
       const boundary = key.charAt(prefix.length);
-      if (boundary === "" || !/[a-z0-9]/.test(boundary)) return product;
+
+      if (boundary === "" || !/[a-z0-9]/.test(boundary)) {
+        return product;
+      }
     }
+
     return null;
   };
 }

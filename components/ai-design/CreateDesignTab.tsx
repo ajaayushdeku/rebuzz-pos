@@ -9,6 +9,8 @@ import {
   Lightbulb,
   MessageSquare,
   Paperclip,
+  Plus,
+  Power,
   RefreshCw,
   Send,
   Settings,
@@ -19,7 +21,8 @@ import {
 } from "lucide-react";
 import { examplePrompts, instructionSteps } from "../design-studio/mock-data";
 import { DesignTabHeader } from "./DesignTabHeader";
-import { formatAiDesignError } from "./formatAiDesignError";
+import { getAiDesignErrorInfo } from "./formatAiDesignError";
+import type { AiDesignErrorInfo } from "./formatAiDesignError";
 import { ChatMessage } from "@/app/(app)/ai-design/page";
 import { useEffect, useRef, useState } from "react";
 
@@ -44,14 +47,35 @@ type GenerateResponse = {
   generation?: {
     model: string;
     size: string;
-    quality: string;
+    quality: string | null;
     outputFormat: string;
     created: number;
   };
   error?: string;
   detail?: string;
+  providerCode?: string | number;
+  status?: number;
   requestId?: string;
 };
+
+type FailedGenerateRequest = {
+  prompt: string;
+  conversationHistory: ChatMessage[];
+  generateImage: boolean;
+  previousContext: Record<string, unknown> | null;
+  referenceImages: File[];
+  uploadedImages: File[];
+};
+
+class AiDesignRequestError extends Error {
+  info: AiDesignErrorInfo;
+
+  constructor(info: AiDesignErrorInfo) {
+    super(info.message);
+    this.name = "AiDesignRequestError";
+    this.info = info;
+  }
+}
 
 function ImageFilePreview({
   file,
@@ -98,9 +122,11 @@ export function CreateDesignTab({
 }) {
   const [input, setInput] = useState("");
   const [examplesExpanded, setExamplesExpanded] = useState(true);
-  const [openAiConfigured, setOpenAiConfigured] = useState<boolean | null>(
-    null,
-  );
+  const [cloudflareConfigured, setCloudflareConfigured] = useState<
+    boolean | null
+  >(null);
+
+  const [cloudflareEnabled, setCloudflareEnabled] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -129,9 +155,36 @@ export function CreateDesignTab({
   const [referenceImages, setReferenceImages] = useState<File[]>([]);
   const [uploadedImages, setUploadedImages] = useState<File[]>([]);
 
+  const failedRequestRef = useRef<FailedGenerateRequest | null>(null);
+
   const referenceInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const startNewChat = () => {
+    if (isGenerating) return;
+
+    setMessages([
+      {
+        id: 1,
+        role: "assistant",
+        content:
+          "Hi! I'm your AI Design Assistant. Tell me what kind of graphic you'd like to create. You can describe a promotion, showcase a product, or share an announcement. I'll help turn your idea into a design!",
+      },
+    ]);
+    setInput("");
+    setGeneratedImages([]);
+    setGenerationInfo(undefined);
+    setPreviousContext(null);
+    setDesignBrief(null);
+    setError("");
+    failedRequestRef.current = null;
+    setReferenceImages([]);
+    setUploadedImages([]);
+    if (referenceInputRef.current) referenceInputRef.current.value = "";
+    if (imageInputRef.current) imageInputRef.current.value = "";
+    textareaRef.current?.focus();
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -148,11 +201,13 @@ export function CreateDesignTab({
         }
 
         if (!cancelled) {
-          setOpenAiConfigured(Boolean(result.data?.configured));
+          setCloudflareConfigured(Boolean(result.data?.configured));
+          setCloudflareEnabled(!!result.data?.enabled);
         }
       } catch {
         if (!cancelled) {
-          setOpenAiConfigured(false);
+          setCloudflareConfigured(false);
+          setCloudflareEnabled(false);
         }
       }
     };
@@ -169,6 +224,15 @@ export function CreateDesignTab({
   const generationStatus = isGeneratingImage
     ? "Generating your graphic..."
     : "Preparing your design brief...";
+  const chatStatus = isGenerating
+    ? generationStatus
+    : cloudflareConfigured === null
+      ? "Checking Cloudflare setup..."
+      : cloudflareConfigured && cloudflareEnabled
+        ? "Ready to create"
+        : cloudflareConfigured
+          ? "AI is disabled — enable it in AI Settings"
+          : "Connect your Cloudflare account to get started";
 
   const workflowSteps = [
     {
@@ -195,48 +259,65 @@ export function CreateDesignTab({
     prompt: string,
     conversationHistory: ChatMessage[],
     generateImage = false,
+    retryRequest?: FailedGenerateRequest,
   ) => {
     if (isGenerating || !prompt.trim()) return;
 
-    if (generateImage && !previousContext) {
+    const requestContext = retryRequest?.previousContext ?? previousContext;
+    const requestSnapshot: FailedGenerateRequest = retryRequest
+      ? { ...retryRequest, previousContext: requestContext }
+      : {
+          prompt,
+          conversationHistory: [...conversationHistory],
+          generateImage,
+          previousContext: requestContext,
+          referenceImages: [...referenceImages],
+          uploadedImages: [...uploadedImages],
+        };
+
+    if (requestSnapshot.generateImage && !requestContext) {
       setError("Please prepare your design brief before generating.");
       return;
     }
 
     setIsGenerating(true);
-    setIsGeneratingImage(generateImage);
+    setIsGeneratingImage(requestSnapshot.generateImage);
     setError("");
-
-    if (generateImage) {
-      setGeneratedImages([]);
-      setGenerationInfo(undefined);
+    if (retryRequest) {
+      setMessages((previous) => previous.filter((message) => !message.error));
     }
 
     try {
       const formData = new FormData();
 
-      formData.append("prompt", prompt);
-      formData.append("generateImage", generateImage ? "true" : "false");
+      formData.append("prompt", requestSnapshot.prompt);
+      formData.append(
+        "generateImage",
+        requestSnapshot.generateImage ? "true" : "false",
+      );
 
       formData.append(
         "conversationHistory",
         JSON.stringify(
-          conversationHistory.map((message) => ({
+          requestSnapshot.conversationHistory.map((message) => ({
             role: message.role,
             content: message.content,
           })),
         ),
       );
 
-      if (previousContext) {
-        formData.append("previousContext", JSON.stringify(previousContext));
+      if (requestSnapshot.previousContext) {
+        formData.append(
+          "previousContext",
+          JSON.stringify(requestSnapshot.previousContext),
+        );
       }
 
-      referenceImages.forEach((file) => {
+      requestSnapshot.referenceImages.forEach((file) => {
         formData.append("referenceImages", file);
       });
 
-      uploadedImages.forEach((file) => {
+      requestSnapshot.uploadedImages.forEach((file) => {
         formData.append("assets", file);
       });
 
@@ -250,16 +331,21 @@ export function CreateDesignTab({
         .catch(() => ({}) as GenerateResponse);
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          formatAiDesignError(
-            result,
-            "Unable to process your design request. Please try again.",
-          ),
+        const errorInfo = getAiDesignErrorInfo(
+          {
+            ...result,
+            status: response.status,
+          },
+          "Unable to process your design request. Please try again.",
         );
+
+        throw new AiDesignRequestError(errorInfo);
       }
 
       // 1. AI needs additional information.
       if (result.needsClarification) {
+        failedRequestRef.current = null;
+
         if (result.context) {
           setPreviousContext(result.context);
         }
@@ -286,6 +372,7 @@ export function CreateDesignTab({
           throw new Error("The AI did not return a valid design brief.");
         }
 
+        failedRequestRef.current = null;
         setPreviousContext(result.context);
         setDesignBrief(result.context);
 
@@ -308,6 +395,7 @@ export function CreateDesignTab({
         throw new Error("The AI response did not contain a generated image.");
       }
 
+      failedRequestRef.current = null;
       setGeneratedImages(result.images);
       setGenerationInfo(result.generation);
 
@@ -327,25 +415,58 @@ export function CreateDesignTab({
         },
       ]);
     } catch (err) {
-      const message =
+      const fallbackMessage =
         err instanceof Error
           ? err.message
           : "Something went wrong while generating your design.";
 
-      setError(message);
+      const errorInfo =
+        err instanceof AiDesignRequestError
+          ? err.info
+          : getAiDesignErrorInfo(
+              {
+                error: err instanceof TypeError ? "NETWORK_ERROR" : undefined,
+                message: fallbackMessage,
+              },
+              "Something went wrong while generating your design.",
+            );
+
+      failedRequestRef.current = requestSnapshot;
+      setError(errorInfo.message);
 
       setMessages((previous) => [
         ...previous,
         {
           id: Date.now(),
           role: "assistant",
-          content: `I couldn't complete your request. ${message}`,
+          content: errorInfo.message,
+          error: {
+            category: errorInfo.category,
+            title: errorInfo.title,
+            advice: errorInfo.advice,
+            requestId: errorInfo.requestId,
+          },
         },
       ]);
     } finally {
       setIsGenerating(false);
       setIsGeneratingImage(false);
     }
+  };
+
+  const retryLastRequest = () => {
+    const failedRequest = failedRequestRef.current;
+
+    if (!failedRequest || isGenerating) return;
+
+    setMessages((previous) => previous.filter((message) => !message.error));
+
+    void generateDesign(
+      failedRequest.prompt,
+      failedRequest.conversationHistory,
+      failedRequest.generateImage,
+      failedRequest,
+    );
   };
 
   const sendMessage = async (message?: string) => {
@@ -364,10 +485,14 @@ export function CreateDesignTab({
     const conversationHistory = messages.slice(1);
 
     // Add the user's message to the chat immediately.
-    setMessages((previous) => [...previous, userMessage]);
+    setMessages((previous) => [
+      ...previous.filter((message) => !message.error),
+      userMessage,
+    ]);
 
     setInput("");
     setError("");
+    failedRequestRef.current = null;
     setGeneratedImages([]);
     setGenerationInfo(undefined);
     setDesignBrief(null);
@@ -400,11 +525,19 @@ export function CreateDesignTab({
     if (!files) return;
 
     const selectedFiles = Array.from(files);
+
     const currentFiles =
       type === "reference" ? referenceImages : uploadedImages;
 
-    const maxCount = type === "reference" ? 3 : 5;
-    const remainingSlots = maxCount - currentFiles.length;
+    const maxCategoryCount = type === "reference" ? 3 : 5;
+
+    const totalUploaded = referenceImages.length + uploadedImages.length;
+    const remainingTotalSlots = Math.max(0, 4 - totalUploaded);
+
+    const remainingCategorySlots = Math.max(
+      0,
+      maxCategoryCount - currentFiles.length,
+    );
 
     const validFiles = selectedFiles.filter(
       (file) =>
@@ -416,15 +549,20 @@ export function CreateDesignTab({
       alert("Only PNG, JPG, and WebP images up to 5 MB are supported.");
     }
 
-    if (validFiles.length > remainingSlots) {
+    const availableSlots = Math.min(
+      remainingTotalSlots,
+      remainingCategorySlots,
+    );
+
+    if (validFiles.length > availableSlots) {
       alert(
-        `You can upload a maximum of ${maxCount} ${
-          type === "reference" ? "reference images" : "design assets"
+        `You can upload a maximum of 4 images in total, with up to ${
+          type === "reference" ? "3 reference images" : "5 design assets"
         }.`,
       );
     }
 
-    const filesToAdd = validFiles.slice(0, Math.max(0, remainingSlots));
+    const filesToAdd = validFiles.slice(0, availableSlots);
 
     if (type === "reference") {
       setReferenceImages((previous) => [...previous, ...filesToAdd]);
@@ -444,13 +582,26 @@ export function CreateDesignTab({
   const downloadImage = (image: GeneratedImage, index: number) => {
     const link = document.createElement("a");
 
+    const extensionByMimeType: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+
+    const extension =
+      extensionByMimeType[image.mimeType.toLowerCase()] || "png";
+
     link.href = `data:${image.mimeType};base64,${image.b64Json}`;
-    link.download = `ai-design-${index + 1}.${generationInfo?.outputFormat || "png"}`;
+    link.download = `ai-design-${index + 1}.${extension}`;
 
     document.body.appendChild(link);
     link.click();
     link.remove();
   };
+
+  const latestErrorMessageId = [...messages]
+    .reverse()
+    .find((message) => message.error)?.id;
 
   return (
     <div className="space-y-8">
@@ -468,16 +619,16 @@ export function CreateDesignTab({
       <nav aria-label="Design creation steps" className="relative rounded-2xl ">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-[18%] right-[18%] top-1/2 z-0 h-[3px] -translate-y-1/2 rounded-full bg-slate-200/90 dark:bg-slate-800"
+          className="pointer-events-none absolute left-[0%] right-[50%] top-1/2 z-0 h-[3px] -translate-y-1/2 rounded-full bg-slate-200/90 dark:bg-slate-800"
         >
           <div
             className="relative h-full rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-fuchsia-500 transition-[width] duration-700 ease-out motion-reduce:transition-none after:absolute after:inset-0 after:rounded-full after:bg-gradient-to-r after:from-blue-400 after:to-fuchsia-400 after:opacity-70 after:blur-[3px]"
             style={{
-              width: `${((activeWorkflowStep - 1) / 2) * 100}%`,
+              width: `${(activeWorkflowStep - 1) * 100}%`,
             }}
           />
         </div>
-        <ol className="relative z-10 grid grid-cols-3 gap-2 sm:gap-3">
+        <ol className="relative z-10 grid grid-cols-3 gap-15 sm:gap-10">
           {workflowSteps.map((step) => {
             const isComplete =
               generatedImages.length > 0
@@ -492,9 +643,9 @@ export function CreateDesignTab({
                 aria-current={isActive ? "step" : undefined}
                 className={`group relative min-w-0 overflow-hidden rounded-xl border p-2.5 transition-all duration-200 motion-safe:hover:-translate-y-0.5 sm:p-3 ${
                   isComplete
-                    ? "border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-background dark:border-emerald-900 dark:from-emerald-950/40 dark:to-card"
+                    ? "border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-background dark:border-emerald-900 dark:from-emerald-950/80 dark:to-card"
                     : isActive
-                      ? "border-blue-300 bg-gradient-to-br from-blue-100/90 via-violet-50/80 to-background ring-1 ring-blue-200/60 dark:border-blue-800 dark:from-blue-950/60 dark:via-violet-950/30 dark:to-card dark:ring-blue-900/50"
+                      ? "border-blue-300 bg-gradient-to-br from-blue-100/90 via-violet-50/80 to-background ring-1 ring-blue-200/60 dark:border-blue-800 dark:from-blue-950/80 dark:via-violet-950/40 dark:to-card dark:ring-blue-900/50"
                       : "border-border/80 bg-background/60 hover:border-blue-200 hover:bg-blue-50/60 dark:hover:border-blue-900 dark:hover:bg-blue-950/20"
                 }`}
               >
@@ -544,7 +695,7 @@ export function CreateDesignTab({
                     >
                       {step.title}
                     </span>
-                    <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block">
+                    <span className="mt-0.5 hidden text-xs text-muted-foreground md:block">
                       {step.detail}
                     </span>
                   </span>
@@ -602,40 +753,71 @@ export function CreateDesignTab({
                     className={`h-2 w-2 rounded-full ${
                       isGenerating
                         ? "animate-pulse bg-amber-500"
-                        : "bg-emerald-500"
+                        : cloudflareConfigured === null
+                          ? "animate-pulse bg-slate-400"
+                          : cloudflareConfigured && cloudflareEnabled
+                            ? "bg-emerald-500"
+                            : cloudflareConfigured
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
                     }`}
                   />
-                  {isGenerating ? generationStatus : "Ready to create"}
+                  {chatStatus}
                 </p>
               </div>
             </div>
 
-            <div className="flex justify-end">
-              {" "}
+            <div className="flex flex-row-reverse sm:flex-col items-end justify-start sm:justify-end gap-3">
+              <button
+                type="button"
+                onClick={startNewChat}
+                disabled={isGenerating}
+                className="inline-flex h-7.5 items-center justify-center gap-2 rounded-full  border border-blue-700 bg-blue-600 px-3.5 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:border-blue-800 hover:bg-blue-700 hover:shadow-md active:scale-[0.97] cursor-pointer disabled:pointer-events-none disabled:opacity-50 dark:border-blue-500 dark:bg-blue-600 dark:hover:bg-blue-500"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>New Chat</span>
+              </button>
+
               <div
-                className={`inline-flex w-fit flex-row items-center justify-end  gap-1.5 rounded-full border px-3 py-0.5 text-[11px] sm:text-[11.5px] font-medium shadow-sm ${
-                  openAiConfigured
-                    ? "border-blue-200/80 bg-white/80 text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300"
-                    : "border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+                className={`inline-flex w-fit flex-row items-center justify-end gap-1.5 rounded-full border px-3 py-0.5 text-[11px] sm:text-[11.5px] font-medium shadow-sm ${
+                  cloudflareConfigured === null
+                    ? "border-border bg-background/70 text-muted-foreground"
+                    : cloudflareConfigured && cloudflareEnabled
+                      ? "border-blue-200/80 bg-white/80 text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300"
+                      : "border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
                 }`}
               >
-                {openAiConfigured ? (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    AI connected
-                  </>
-                ) : openAiConfigured === null ? (
+                {cloudflareConfigured === null ? (
                   <>
                     <RefreshCw
                       className="h-3.5 w-3.5 animate-spin"
                       aria-hidden="true"
                     />
-                    Checking OpenAI setup
+                    Checking Cloudflare setup
+                  </>
+                ) : cloudflareConfigured && cloudflareEnabled ? (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cloudflare connected
+                  </>
+                ) : cloudflareConfigured ? (
+                  <>
+                    <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cloudflare connected · AI disabled
+                    <button
+                      type="button"
+                      onClick={onOpenSettings}
+                      aria-label="Open AI Settings to enable AI"
+                      title="Open AI Settings to enable AI"
+                      className="ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-200/70 text-amber-900 transition-colors hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-1 dark:bg-amber-900/70 dark:text-amber-100 dark:hover:bg-amber-800 cursor-pointer"
+                    >
+                      <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   </>
                 ) : (
                   <>
                     <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-                    Set up your OpenAI API key
+                    Connect your Cloudflare account
                     <button
                       type="button"
                       onClick={onOpenSettings}
@@ -674,15 +856,70 @@ export function CreateDesignTab({
                   )}
                 </div>
 
-                <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[75%] ${
-                    message.role === "assistant"
-                      ? "rounded-tl-sm bg-muted"
-                      : "rounded-tr-sm bg-blue-600 text-white"
-                  }`}
-                >
-                  {message.content}
-                </div>
+                {message.error ? (
+                  <div className="max-w-[90%] rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900/70 dark:bg-amber-950/30 sm:max-w-[85%]">
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
+                        <Lightbulb className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-amber-900 dark:text-amber-200">
+                          {message.error.title}
+                        </p>
+                        <p className="mt-1 leading-relaxed text-amber-800 dark:text-amber-300">
+                          {message.content ||
+                            (message.error.category === "safety"
+                              ? "The provider couldn't generate this particular image."
+                              : "The request could not be completed.")}
+                        </p>
+                        <p className="mt-2 leading-relaxed text-amber-800/90 dark:text-amber-300/90">
+                          {message.error.advice}
+                        </p>
+                        {message.error.requestId && (
+                          <p className="mt-3 break-all text-[11px] text-amber-700/80 dark:text-amber-400/80">
+                            Request ID: {message.error.requestId}
+                          </p>
+                        )}
+                        {message.id === latestErrorMessageId && (
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={retryLastRequest}
+                              disabled={isGenerating}
+                              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`}
+                              />
+                              {isGenerating ? "Retrying..." : "Try again"}
+                            </button>
+                            {(message.error.category === "authentication" ||
+                              message.error.category === "permission") && (
+                              <button
+                                type="button"
+                                onClick={onOpenSettings}
+                                className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-background px-3 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-950"
+                              >
+                                <Settings className="h-3.5 w-3.5" />
+                                AI Settings
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[75%] ${
+                      message.role === "assistant"
+                        ? "rounded-tl-sm bg-muted"
+                        : "rounded-tr-sm bg-blue-600 text-white"
+                    }`}
+                  >
+                    {message.content}
+                  </div>
+                )}
               </div>
             ))}
 
@@ -789,12 +1026,18 @@ export function CreateDesignTab({
             <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] leading-relaxed text-muted-foreground">
               <span>
                 <Paperclip className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                Style reference: {referenceImages.length}/3 max
+                Style references: {referenceImages.length}/3
               </span>
+
               <span>
                 <ImagePlus className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                Add logos or products: {uploadedImages.length}/5 max
+                Design assets: {uploadedImages.length}/5
               </span>
+
+              <span className="font-medium text-foreground">
+                Total: {referenceImages.length + uploadedImages.length}/4 images
+              </span>
+
               <span>PNG, JPG or WebP · up to 5 MB each</span>
             </p>
 
@@ -880,7 +1123,11 @@ export function CreateDesignTab({
                   <button
                     type="button"
                     onClick={() => referenceInputRef.current?.click()}
-                    disabled={isGenerating || referenceImages.length >= 3}
+                    disabled={
+                      isGenerating ||
+                      referenceImages.length >= 3 ||
+                      referenceImages.length + uploadedImages.length >= 4
+                    }
                     title={`Add style reference image (${referenceImages.length} of 3)`}
                     aria-label={`Add style reference image, ${referenceImages.length} of 3 added`}
                     className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:border-blue-900 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
@@ -891,7 +1138,11 @@ export function CreateDesignTab({
                   <button
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
-                    disabled={isGenerating || uploadedImages.length >= 5}
+                    disabled={
+                      isGenerating ||
+                      uploadedImages.length >= 5 ||
+                      referenceImages.length + uploadedImages.length >= 4
+                    }
                     title={`Add image to design (${uploadedImages.length} of 5)`}
                     aria-label={`Add image to design, ${uploadedImages.length} of 5 added`}
                     className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-violet-300 hover:bg-violet-50/60 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:border-violet-900 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
@@ -1124,8 +1375,9 @@ export function CreateDesignTab({
                     creating a new graphic.
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    Download this version first if you want to keep it; the
-                    preview is cleared when you request a change or regenerate.
+                    Your current preview stays visible if a new generation fails
+                    and is replaced only after a new image is generated
+                    successfully.
                   </p>
                 </div>
 

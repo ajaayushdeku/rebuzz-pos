@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
+import ProductFormModal from "@/components/product/ProductFormModal";
+import { useProductsList } from "@/hooks/useProductsList";
+import { useSubscriptionType } from "@/hooks/useSubscriptionType";
+import { FREE_PRODUCT_LIMIT, parseSubscription } from "@/lib/config/plans";
+import { Loader2, Search, X, TriangleAlert } from "lucide-react";
 import toast from "react-hot-toast";
 
 import AiKeyRequiredNotice from "@/components/aiInsights/AiKeyRequiredNotice";
@@ -23,6 +27,8 @@ import {
   usePeriodInsights,
   usePeriodList,
   useGeneratePeriod,
+  useMarkMenuSuggestionAdded,
+  useDismissMenuSuggestion,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { FestivalPrep } from "@/lib/ai-insights/sections/festivalPrep";
@@ -34,7 +40,23 @@ import type { SalesRecommendation } from "@/lib/ai-insights/sections/salesRecomm
 import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
 import type { StaffingInsight } from "@/lib/ai-insights/sections/staffing";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
-import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
+
+import ProviderSwitchNotice from "./sections/ProviderSwitchNotice";
+import type { Product } from "@/lib/types/product";
+import ProductDetailModal from "../product/ProductDetailModal";
+import EditAddonModal, {
+  AddonFormValues,
+} from "../settingsComponents/addons/EditAddonModal";
+import { useCreateAddon } from "@/hooks/useAddons";
+import PeriodInsightsOverview from "./PeriodInsightsOverview";
+import ProviderMarkDefs from "../settingsComponents/apiKeys/ProviderMarkDefs";
+
+const emptyAddonForm: AddonFormValues = {
+  name: "",
+  price: 0,
+  description: "",
+  maxAvailable: 0,
+};
 
 /**
  * AI Insights for a completed analytics period.
@@ -59,6 +81,303 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const keyStatus = useAiKeyStatus();
   const needsKey = keyStatus.data?.configured === false;
 
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
+
+  // Product limit — reuse the same logic as the Products page.
+  const { data: products = [], isLoading: productsLoading } = useProductsList();
+
+  const { subscriptionType, isLoading: planLoading } = useSubscriptionType();
+
+  const { tier } = parseSubscription(subscriptionType);
+
+  const isFree = !planLoading && tier === "free";
+  const atLimit = isFree && products.length >= FREE_PRODUCT_LIMIT;
+
+  const productLimitLoading = productsLoading || planLoading;
+
+  const markSuggestionAdded = useMarkMenuSuggestionAdded();
+  const dismissSuggestionMutation = useDismissMenuSuggestion();
+
+  type PendingSuggestionStatusBase = {
+    kind: PeriodKind;
+    id: string;
+    promptVersion: string;
+    suggestionId: string;
+    itemName: string;
+  };
+
+  type PendingSuggestionStatus =
+    | (PendingSuggestionStatusBase & {
+        entityType: "product";
+        productId: string;
+      })
+    | (PendingSuggestionStatusBase & {
+        entityType: "addon";
+        addonId: string;
+      });
+
+  const [pendingSuggestionStatus, setPendingSuggestionStatus] =
+    useState<PendingSuggestionStatus | null>(null);
+
+  type SelectedMenuSuggestion = {
+    item: MenuSuggestion;
+    kind: PeriodKind;
+    periodId: string;
+    promptVersion: string;
+  };
+
+  const [selectedMenuSuggestion, setSelectedMenuSuggestion] =
+    useState<SelectedMenuSuggestion | null>(null);
+
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const createAddonMutation = useCreateAddon();
+
+  const [addonModalOpen, setAddonModalOpen] = useState(false);
+  const [addonForm, setAddonForm] = useState<AddonFormValues>({
+    ...emptyAddonForm,
+  });
+
+  const handleAddToMenu = (item: MenuSuggestion) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can add menu suggestions.");
+      return;
+    }
+
+    if (item.status === "added") return;
+
+    if (pendingSuggestionStatus) {
+      toast.error("Please finish the previous suggestion status update first.");
+      return;
+    }
+
+    // Product limits do not apply to add-ons.
+    if (item.kind !== "add-on" && productLimitLoading) return;
+
+    const promptVersion = stored["menu-suggestions"]?.promptVersion;
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved menu suggestion.");
+      return;
+    }
+
+    setSelectedMenuSuggestion({
+      item,
+      kind,
+      periodId,
+      promptVersion,
+    });
+
+    if (item.kind === "add-on") {
+      setAddonForm({
+        ...emptyAddonForm,
+        name: item.title,
+        description: item.description,
+        price:
+          item.suggestedPrice != null &&
+          Number.isFinite(item.suggestedPrice) &&
+          item.suggestedPrice >= 0
+            ? item.suggestedPrice
+            : 0,
+      });
+
+      setAddonModalOpen(true);
+      return;
+    }
+
+    setProductModalOpen(true);
+  };
+
+  const productInitialValues = useMemo(
+    () =>
+      selectedMenuSuggestion
+        ? {
+            name: selectedMenuSuggestion.item.title,
+            description: selectedMenuSuggestion.item.description,
+            ...(selectedMenuSuggestion.item.suggestedPrice != null &&
+            Number.isFinite(selectedMenuSuggestion.item.suggestedPrice) &&
+            selectedMenuSuggestion.item.suggestedPrice >= 0
+              ? { price: selectedMenuSuggestion.item.suggestedPrice }
+              : {}),
+          }
+        : undefined,
+    [selectedMenuSuggestion],
+  );
+
+  const handleProductCreated = async (product: Product) => {
+    const selected = selectedMenuSuggestion;
+
+    setProductModalOpen(false);
+    setSelectedMenuSuggestion(null);
+
+    if (!selected || !product.id) {
+      toast.error(
+        "Product created, but its suggestion association could not be prepared.",
+      );
+      return;
+    }
+
+    const statusInput: PendingSuggestionStatus = {
+      kind: selected.kind,
+      id: selected.periodId,
+      promptVersion: selected.promptVersion,
+      suggestionId: selected.item.id,
+      entityType: "product",
+      productId: product.id,
+      itemName: product.name,
+    };
+
+    try {
+      await markSuggestionAdded.mutateAsync({
+        kind: statusInput.kind,
+        id: statusInput.id,
+        promptVersion: statusInput.promptVersion,
+        suggestionId: statusInput.suggestionId,
+        productId: statusInput.productId,
+      });
+
+      toast.success("Product created and suggestion marked as added.");
+    } catch {
+      setPendingSuggestionStatus(statusInput);
+
+      toast.error(
+        "Product created, but its suggestion status could not be saved. You can retry without creating the product again.",
+        { duration: 6000 },
+      );
+    }
+  };
+
+  const handleAddonCreated = async () => {
+    const selected = selectedMenuSuggestion;
+
+    if (!selected) {
+      toast.error("Couldn't identify the selected menu suggestion.");
+      return;
+    }
+
+    if (!addonForm.name.trim()) {
+      toast.error("Please enter an add-on name.");
+      return;
+    }
+
+    if (!Number.isFinite(addonForm.price) || addonForm.price < 0) {
+      toast.error("Please enter a valid add-on price.");
+      return;
+    }
+
+    let addon: Awaited<ReturnType<typeof createAddonMutation.mutateAsync>>;
+
+    try {
+      addon = await createAddonMutation.mutateAsync({
+        name: addonForm.name.trim(),
+        price: addonForm.price,
+        description: addonForm.description.trim() || undefined,
+        maxAvailable: addonForm.maxAvailable,
+      });
+    } catch {
+      // The useCreateAddon hook already displays its creation error toast.
+      return;
+    }
+
+    setAddonModalOpen(false);
+    setAddonForm({ ...emptyAddonForm });
+    setSelectedMenuSuggestion(null);
+
+    const statusInput: PendingSuggestionStatus = {
+      kind: selected.kind,
+      id: selected.periodId,
+      promptVersion: selected.promptVersion,
+      suggestionId: selected.item.id,
+      entityType: "addon",
+      addonId: addon._id,
+      itemName: addon.name,
+    };
+
+    try {
+      await markSuggestionAdded.mutateAsync({
+        kind: statusInput.kind,
+        id: statusInput.id,
+        promptVersion: statusInput.promptVersion,
+        suggestionId: statusInput.suggestionId,
+        addonId: statusInput.addonId,
+      });
+
+      toast.success("Add-on created and suggestion marked as added.");
+    } catch {
+      setPendingSuggestionStatus(statusInput);
+
+      toast.error(
+        "Add-on created, but its suggestion status could not be saved. You can retry without creating the add-on again.",
+        { duration: 6000 },
+      );
+    }
+  };
+
+  const retrySuggestionStatus = async () => {
+    if (!pendingSuggestionStatus) return;
+
+    try {
+      const association =
+        pendingSuggestionStatus.entityType === "product"
+          ? { productId: pendingSuggestionStatus.productId }
+          : { addonId: pendingSuggestionStatus.addonId };
+
+      await markSuggestionAdded.mutateAsync({
+        kind: pendingSuggestionStatus.kind,
+        id: pendingSuggestionStatus.id,
+        promptVersion: pendingSuggestionStatus.promptVersion,
+        suggestionId: pendingSuggestionStatus.suggestionId,
+        ...association,
+      });
+
+      setPendingSuggestionStatus(null);
+      toast.success("Suggestion status updated successfully.");
+    } catch {
+      toast.error("Couldn't update the suggestion status. Please try again.");
+    }
+  };
+
+  const dismissMenuItem = async (suggestionId: string) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can dismiss suggestions.");
+      return;
+    }
+
+    const promptVersion = stored["menu-suggestions"]?.promptVersion;
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved menu suggestion.");
+      return;
+    }
+
+    try {
+      await dismissSuggestionMutation.mutateAsync({
+        kind,
+        id: periodId,
+        promptVersion,
+        suggestionId,
+      });
+
+      toast.success("Suggestion dismissed.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Couldn't dismiss this suggestion.",
+      );
+    }
+  };
+
+  const handleViewProduct = (productId: string) => {
+    const product = products.find((item) => item.id === productId);
+
+    if (!product) {
+      toast.error("This product could not be found. It may have been deleted.");
+      return;
+    }
+
+    setViewingProduct(product);
+  };
+
   // ── Which period ────────────────────────────────────────────────────────
   const [kind, setKind] = useState<PeriodKind>("month");
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -72,7 +391,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const stored = insights.data?.sections ?? {};
   const period = insights.data?.period;
   const missing = insights.data?.missing ?? [];
-  const totalSections = insights.data?.totalSections ?? 0;
+  // const totalSections = insights.data?.totalSections ?? 0;
 
   const generation = useGeneratePeriod(kind, periodId ?? "");
 
@@ -83,6 +402,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const [shortlisted, setShortlisted] = useState<ReadonlySet<string>>(
     new Set(),
   );
+  const [searchQuery, setSearchQuery] = useState("");
 
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
   const toggleShortlist = (id: string) =>
@@ -161,6 +481,133 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const staffing = keep(staffingSection.data?.items ?? []);
   const festivals = keep(festivalPrep.data?.items ?? []);
 
+  // Generated sections lead in the order they were first generated; sections
+  // still working, failed, or not yet generated follow in that order.
+  const periodSections = [
+    {
+      id: "retention",
+      state: retentionSection,
+      view: (
+        <CustomerRetentionSection
+          items={retention}
+          state={retentionSection}
+          onDismiss={dismiss}
+          kind={kind}
+          periodId={periodId ?? ""}
+          isAdmin={isAdmin}
+        />
+      ),
+    },
+    {
+      id: "menu-suggestions",
+      state: menuSuggestions,
+      view: (
+        <MenuSuggestionsSection
+          items={menu}
+          state={menuSuggestions}
+          shortlisted={shortlisted}
+          onToggleShortlist={toggleShortlist}
+          onDismiss={dismissMenuItem}
+          onAddToMenu={handleAddToMenu}
+          onViewProduct={handleViewProduct}
+          productLimitLoading={productLimitLoading}
+        />
+      ),
+    },
+    {
+      id: "slow-items",
+      state: slowItems,
+      view: (
+        <SlowItemsSection items={slow} state={slowItems} onDismiss={dismiss} />
+      ),
+    },
+    {
+      id: "pricing",
+      state: pricingSection,
+      view: (
+        <PricingSection
+          items={pricing}
+          state={pricingSection}
+          onDismiss={dismiss}
+          kind={kind}
+          periodId={periodId ?? ""}
+          promptVersion={stored.pricing?.promptVersion ?? "v4"}
+        />
+      ),
+    },
+    {
+      id: "hour-playbook",
+      state: hourPlaybook,
+      view: (
+        <HourPlaybookSection
+          items={hours}
+          state={hourPlaybook}
+          onDismiss={dismiss}
+        />
+      ),
+    },
+    {
+      id: "sales-recommendations",
+      state: salesRecommendations,
+      view: (
+        <SalesRecommendationsSection
+          items={sales}
+          state={salesRecommendations}
+          onDismiss={dismiss}
+        />
+      ),
+    },
+    {
+      id: "staffing",
+      state: staffingSection,
+      view: (
+        <StaffingSection
+          items={staffing}
+          state={staffingSection}
+          onDismiss={dismiss}
+        />
+      ),
+    },
+  ];
+  const orderedPeriodSections = periodSections
+    .filter((section) => {
+      if (!searchQuery.trim()) return true;
+
+      return section.id
+        .toLowerCase()
+        .replace(/-/g, " ")
+        .includes(searchQuery.trim().toLowerCase());
+    })
+    .sort((a, b) => {
+      const order = (section: (typeof periodSections)[number]) => {
+        // Check if data exists AND has items (not empty)
+        const hasDataWithItems = section.state.data
+          ? Array.isArray(section.state.data.items)
+            ? section.state.data.items.length > 0
+            : false
+          : false;
+
+        if (hasDataWithItems) {
+          const generatedAt = section.state.data?.generatedAt;
+          const timestamp = generatedAt
+            ? Date.parse(generatedAt)
+            : Number.POSITIVE_INFINITY;
+          return [
+            0,
+            Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : timestamp,
+          ];
+        }
+        if (section.state.isFetching) return [1, 0];
+        if (section.state.isError) return [2, 0];
+        // Sections with data but no items, or no data at all, go to bottom
+        return [3, 0];
+      };
+
+      const [aGroup, aTime] = order(a);
+      const [bGroup, bTime] = order(b);
+      return aGroup - bGroup || aTime - bTime;
+    });
+
   /**
    * Generate whatever this period is missing.
    *
@@ -175,7 +622,16 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
     if (!periodId || missing.length === 0) return;
 
-    const result = await generation.run(missing);
+    let result;
+
+    try {
+      result = await generation.run(missing);
+    } finally {
+      // Automatic fallback may have changed the primary provider in the backend.
+      // Fetch the latest provider status after generation.
+      await keyStatus.refetch();
+    }
+
     if (!result) return;
 
     const made = result.total - result.failed.length;
@@ -188,6 +644,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  // const [controlsOpen, setControlsOpen] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+
   if (needsKey) {
     // One notice instead of the whole page: with no key nothing here can be
     // generated, and seven identical panels read as seven broken features.
@@ -195,14 +654,15 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex relative flex-col gap-3">
+      <ProviderMarkDefs />
+
       <PeriodSelector
         kind={kind}
         periodId={periodId}
         onChange={(next) => {
           if (next.kind !== kind) {
             setKind(next.kind);
-            // The new kind's own default, rather than an id from the old one.
             setChosenId(null);
           } else {
             setChosenId(next.periodId);
@@ -211,158 +671,230 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           setDismissed(new Set());
           setShortlisted(new Set());
         }}
+        showControls={showControls}
+        onToggleControls={() => setShowControls((prev) => !prev)}
       />
 
-      {/* Said once, above the cards: the sales are historical, the prices are
-          not. Per-section tooltips were the wrong place — they open on hover and
-          not at all on a touch screen. */}
-      <PeriodPricesNote period={period} />
+      <div
+        aria-hidden={!showControls}
+        className={`
+    grid transition-[grid-template-rows,opacity]
+    duration-400 ease-in-out
+    motion-reduce:transition-none
+    ${
+      showControls ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+    }
+  `}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div
+            className={`
+        flex flex-col gap-4
+        transition-transform duration-400 ease-in-out
+        motion-reduce:transition-none
+        ${showControls ? "translate-y-0" : "-translate-y-2"}
+      `}
+          >
+            {generation.progress && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-[12px] text-[#3c4043] dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-[#e8ecf4]"
+              >
+                {generation.isRunning && (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-300"
+                    aria-hidden
+                  />
+                )}
 
-      {/* While a run is going: what is done, and what failed. A spinner alone
-          would say nothing for the minute or so this takes. */}
-      {generation.progress && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-[12px] text-[#3c4043] dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-[#e8ecf4]"
-        >
-          {generation.isRunning ? (
-            <Loader2
-              className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-300"
-              aria-hidden
+                <span>
+                  {generation.progress.done} of {generation.progress.total}{" "}
+                  sections
+                  {period ? ` for ${period.label}` : ""}
+                  {generation.isRunning ? " — generating…" : " generated."}
+                </span>
+
+                {generation.progress.failed.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+                    {generation.progress.failed.length} failed
+                  </span>
+                )}
+              </div>
+            )}
+
+            {!isAdmin && missing.length > 0 && !insights.isLoading && (
+              <p className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+                Only the business admin can generate insights.
+              </p>
+            )}
+
+            <PeriodPricesNote period={period} />
+
+            <PeriodInsightsOverview
+              periodLabel={period?.label}
+              isLoading={insights.isLoading || periodList.isLoading}
+              isGenerating={generation.isRunning}
+              storedSections={stored}
+              missingSections={missing}
+              progress={generation.progress}
+              canGenerate={isAdmin && !needsKey}
+              providers={keyStatus.data?.providers ?? []}
+              primaryProvider={keyStatus.data?.provider ?? ""}
+              festivalPrepProgress={{
+                isFetching: festivalPrep.isFetching,
+                isError: festivalPrep.isError,
+                hasData: Boolean(festivalPrep.data),
+                itemCount: festivalPrep.data?.items.length ?? 0,
+              }}
+              providerSwitchNotice={
+                <ProviderSwitchNotice
+                  fallbackFrom={keyStatus.data?.fellBackFrom}
+                  providerId={keyStatus.data?.provider}
+                />
+              }
+              onGenerate={() => void generateMissing()}
             />
-          ) : null}
-          <span>
-            {generation.progress.done} of {generation.progress.total} sections
-            {period ? ` for ${period.label}` : ""}
-            {generation.isRunning ? " — generating…" : " generated."}
-          </span>
-          {generation.progress.failed.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-              <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
-              {generation.progress.failed.length} failed
-            </span>
+          </div>
+          {/* // </aside> */}
+          {/* )} */}
+        </div>
+      </div>
+
+      {/* Insights search */}
+      <div className="flex items-center gap-3 mb-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 transition-colors dark:text-slate-500"
+            aria-hidden="true"
+            strokeWidth={1.8}
+          />
+
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search insights..."
+            aria-label="Search insights"
+            className="h-12 w-full rounded-xl border border-slate-200/90 bg-white pl-11 pr-11 text-[13px] font-normal tracking-[0.01em] text-slate-700 shadow-sm shadow-slate-900/[0.02] outline-none transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#244074]/50 focus:ring-[3px] focus:ring-[#244074]/[0.08] dark:border-white/[0.09] dark:bg-[#151d2d] dark:text-slate-200 dark:shadow-black/10 dark:placeholder:text-slate-500 dark:hover:border-white/15 dark:focus:border-blue-400/50 dark:focus:ring-blue-400/[0.09]"
+          />
+
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-all duration-200 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.07] dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" strokeWidth={1.8} />
+            </button>
           )}
+        </div>
+      </div>
+
+      {/* Period insights and festival prep */}
+      <PeriodLabelProvider
+        value={
+          period
+            ? {
+                label: period.label,
+                previousLabel: period.previous?.label,
+              }
+            : null
+        }
+      >
+        <div className="flex flex-col gap-2">
+          {orderedPeriodSections.map(({ id, view }) => (
+            <div key={id}>
+              <ChartErrorBoundary>{view}</ChartErrorBoundary>
+              <div className="my-6 border-t border-gray-200 dark:border-white/10" />
+            </div>
+          ))}
+        </div>
+      </PeriodLabelProvider>
+
+      <ChartErrorBoundary>
+        <FestivalPrepSection
+          items={festivals}
+          state={festivalPrep}
+          onDismiss={dismiss}
+          products={products}
+          productsLoading={productsLoading}
+        />
+      </ChartErrorBoundary>
+
+      {pendingSuggestionStatus && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-400/25 dark:bg-amber-400/10"
+        >
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-amber-900 dark:text-amber-200">
+              {pendingSuggestionStatus.entityType === "product"
+                ? "Product created successfully"
+                : "Add-on created successfully"}
+            </p>
+
+            <p className="mt-0.5 text-[12px] text-amber-800 dark:text-amber-300">
+              Couldn&lsquo;t save the Added status for &ldquo;
+              {pendingSuggestionStatus.itemName}&rdquo;. Retry without creating
+              another{" "}
+              {pendingSuggestionStatus.entityType === "product"
+                ? "product"
+                : "add-on"}
+              .
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void retrySuggestionStatus()}
+            disabled={markSuggestionAdded.isPending}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {markSuggestionAdded.isPending && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            )}
+            Retry status update
+          </button>
         </div>
       )}
 
-      {/* The generate action lives inside the progress card below, next to the
-          checklist that names what is missing — not in a banner of its own.
-          Non-admins get the reason there instead of a hidden button. */}
-      {!isAdmin && missing.length > 0 && !insights.isLoading && (
-        <p className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
-          Only the business admin can generate insights.
-        </p>
-      )}
-
-      <PeriodProgressVisualizer
-        periodLabel={period?.label}
-        isLoading={insights.isLoading || periodList.isLoading}
-        isGenerating={generation.isRunning}
-        storedSections={stored}
-        missingSections={missing}
-        progress={generation.progress}
-        canGenerate={isAdmin && !needsKey}
-        onGenerate={() => void generateMissing()}
+      <ProductDetailModal
+        open={!!viewingProduct}
+        onClose={() => setViewingProduct(null)}
+        product={viewingProduct}
       />
 
-      <div className="flex flex-col gap-2">
-        {/* Everything inside names the period in its own copy — "September 2026"
-            rather than "the last 30 days". The festival section below is outside
-            on purpose: it is about what is coming, so the rolling wording it
-            already had is the correct one for it. */}
-        <PeriodLabelProvider
-          value={
-            period
-              ? { label: period.label, previousLabel: period.previous?.label }
-              : null
+      <ProductFormModal
+        open={productModalOpen}
+        onClose={() => {
+          setProductModalOpen(false);
+          setSelectedMenuSuggestion(null);
+        }}
+        initialValues={productInitialValues}
+        limitReached={atLimit}
+        onSuccess={(product) => {
+          void handleProductCreated(product);
+        }}
+      />
+
+      <EditAddonModal
+        open={addonModalOpen}
+        onOpenChange={(open) => {
+          setAddonModalOpen(open);
+
+          if (!open) {
+            setSelectedMenuSuggestion(null);
+            setAddonForm({ ...emptyAddonForm });
           }
-        >
-          {/* One boundary per section, so a failure in one cannot blank the rest. */}
-          <div className="flex flex-col gap-2">
-            <ChartErrorBoundary>
-              <CustomerRetentionSection
-                items={retention}
-                state={retentionSection}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <MenuSuggestionsSection
-                items={menu}
-                state={menuSuggestions}
-                shortlisted={shortlisted}
-                onToggleShortlist={toggleShortlist}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <SlowItemsSection
-                items={slow}
-                state={slowItems}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <PricingSection
-                items={pricing}
-                state={pricingSection}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <HourPlaybookSection
-                items={hours}
-                state={hourPlaybook}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <SalesRecommendationsSection
-                items={sales}
-                state={salesRecommendations}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-
-            <ChartErrorBoundary>
-              <StaffingSection
-                items={staffing}
-                state={staffingSection}
-                onDismiss={dismiss}
-              />
-            </ChartErrorBoundary>
-
-            <div className="border-t border-gray-200 my-6 dark:border-white/10" />
-          </div>
-        </PeriodLabelProvider>
-
-        {/* Last, and outside the period selector: this one is about what is
-            coming, not about the period above. */}
-        <ChartErrorBoundary>
-          <FestivalPrepSection
-            items={festivals}
-            state={festivalPrep}
-            onDismiss={dismiss}
-          />
-        </ChartErrorBoundary>
-      </div>
+        }}
+        editTarget={null}
+        form={addonForm}
+        onFormChange={setAddonForm}
+        onSave={() => void handleAddonCreated()}
+        isPending={createAddonMutation.isPending}
+      />
     </div>
   );
 }

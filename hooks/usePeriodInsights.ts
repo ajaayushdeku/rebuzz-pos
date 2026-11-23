@@ -12,7 +12,13 @@ import {
   type PeriodKind,
   type StoredSection,
 } from "@/services/apiPeriodInsights.client";
-import { AiInsightsError } from "@/services/apiAiInsights.client";
+import {
+  AiInsightsError,
+  applyPricingSuggestion,
+  dismissMenuSuggestion,
+  dismissPricingSuggestion,
+  markMenuSuggestionAdded,
+} from "@/services/apiAiInsights.client";
 
 /**
  * Reading stored insights for an analytics period.
@@ -116,6 +122,113 @@ export function useGenerateSection(kind: PeriodKind, id: string) {
   });
 }
 
+interface MenuSuggestionMutationInput {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+}
+
+// interface MarkMenuSuggestionAddedInput extends MenuSuggestionMutationInput {
+//   productId: string;
+// }
+type MarkMenuSuggestionAddedInput = MenuSuggestionMutationInput &
+  (
+    | { productId: string; addonId?: never }
+    | { addonId: string; productId?: never }
+  );
+
+interface PricingSuggestionMutationInput {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+}
+
+interface ApplyPricingSuggestionInput extends PricingSuggestionMutationInput {
+  actionType: "price-updated" | "discount-removed";
+  productId: string;
+  variantId?: string;
+  previousValue?: number;
+  appliedValue?: number;
+}
+
+/**
+ * Persist that a menu suggestion has been added to the POS menu.
+ */
+export function useMarkMenuSuggestionAdded() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, AiInsightsError, MarkMenuSuggestionAddedInput>({
+    mutationFn: markMenuSuggestionAdded,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist that a menu suggestion has been dismissed.
+ */
+export function useDismissMenuSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, AiInsightsError, MenuSuggestionMutationInput>({
+    mutationFn: dismissMenuSuggestion,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist that a pricing suggestion has been dismissed.
+ */
+export function useDismissPricingSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, AiInsightsError, PricingSuggestionMutationInput>({
+    mutationFn: dismissPricingSuggestion,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist that a pricing suggestion has been applied.
+ */
+export function useApplyPricingSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation<unknown, AiInsightsError, ApplyPricingSuggestionInput>({
+    mutationFn: applyPricingSuggestion,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
 /** How a run of several sections is going, for a progress line. */
 export interface GenerationProgress {
   total: number;
@@ -161,6 +274,23 @@ export function useGeneratePeriod(kind: PeriodKind, id: string) {
    */
   const running = useRef(false);
   const [isRunning, setIsRunning] = useState(false);
+
+  // Switching tabs (kind) or picking a different period (id) ends whatever
+  // generation run was in flight and clears the progress line, so the new
+  // period's cards and progress bar start from a clean slate instead of
+  // carrying over the previous period's `succeeded` / `active` / `failed`.
+  //
+  // A `useRef` mirrors `kind` + `id` so the reset in `run` runs when the
+  // period changes, not only when a new run starts. This avoids the
+  // `setState in effect` rule, which flags intentional resets on dependency
+  // change as a false positive.
+  const periodRef = useRef(kind + "|" + id);
+  if (periodRef.current !== kind + "|" + id) {
+    periodRef.current = kind + "|" + id;
+    setProgress(null);
+    setIsRunning(false);
+    running.current = false;
+  }
 
   const run = useCallback(
     async (sections: string[], mode: GenerateMode = "ensure") => {
