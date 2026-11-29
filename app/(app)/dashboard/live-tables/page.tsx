@@ -166,14 +166,14 @@ export default function LiveTablesPage() {
                   <FloorPlanView
                     indoorTables={indoorTables}
                     outdoorTables={outdoorTables}
-                    selectedTableId={selectedTable?.id ?? null}
+                    selectedTableId={selectedTable?._id ?? null}
                     onSelectTable={setSelectedTable}
                     onViewDetails={setDetailTable}
                   />
                 ) : (
                   <GridView
                     tables={tables}
-                    selectedTableId={selectedTable?.id ?? null}
+                    selectedTableId={selectedTable?._id ?? null}
                     onSelectTable={setSelectedTable}
                     onEditTable={handleEditTable}
                     onTableDeleted={handleTableCreated}
@@ -191,7 +191,7 @@ export default function LiveTablesPage() {
               <div className="mt-6">
                 <TableTicketCards
                   tables={tables}
-                  selectedTableId={selectedTable?.id ?? null}
+                  selectedTableId={selectedTable?._id ?? null}
                 />
               </div>
             </>

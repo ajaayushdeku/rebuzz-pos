@@ -1263,41 +1263,78 @@ export default function InvoiceItemsSelector({
 
       {/* ── Variant picker modal ── */}
       {variantPicker && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 dark:bg-black/70">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-[3px] dark:bg-black/70 sm:p-4"
+          onClick={() => setVariantPicker(null)}
+        >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="variant-picker-title"
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#161d2e] shadow-2xl overflow-hidden animate-in fade-in-0 zoom-in-95 duration-200 dark:ring-1 dark:ring-white/10"
+            onClick={(event) => event.stopPropagation()}
+            className="
+        flex max-h-[min(85vh,640px)] w-full max-w-[420px] flex-col
+        overflow-hidden rounded-2xl border border-slate-200/80
+        bg-white shadow-2xl shadow-slate-950/15
+        animate-in fade-in-0 zoom-in-95 duration-200
+        dark:border-white/10 dark:bg-[#161d2e]
+      "
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-white/10">
-              <div className="min-w-0">
-                <h2
-                  id="variant-picker-title"
-                  className="text-base font-semibold text-slate-900 dark:text-[#e8ecf4]"
+            <div className="border-b border-slate-100 px-5 pb-4 pt-5 dark:border-white/[0.07]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200/70 bg-violet-50 text-violet-600 dark:border-violet-400/15 dark:bg-violet-400/10 dark:text-violet-300">
+                    <Layers className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                  </div>
+
+                  <div className="min-w-0 pt-0.5">
+                    <h2
+                      id="variant-picker-title"
+                      className="truncate text-[15px] font-semibold tracking-tight text-slate-900 dark:text-[#e8ecf4]"
+                    >
+                      {variantPicker.productName}
+                    </h2>
+
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-[#9aa6bd]">
+                      Choose a variant to add to your invoice
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setVariantPicker(null)}
+                  aria-label="Close variant picker"
+                  className="
+              flex h-8 w-8 shrink-0 items-center justify-center
+              rounded-lg text-slate-400 transition-colors
+              hover:bg-slate-100 hover:text-slate-700
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-blue-500
+              dark:text-slate-500 dark:hover:bg-white/[0.07]
+              dark:hover:text-slate-200
+            "
                 >
-                  {variantPicker.productName}
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-[#9aa6bd]">
-                  Select a variant to add to the invoice
-                </p>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setVariantPicker(null)}
-                aria-label="Close"
-                className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors dark:hover:text-[#e8ecf4] dark:hover:bg-white/10 dark:text-[#9aa6bd]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+
+              {/* Variant count */}
+              <div className="mt-4 flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+                  Available options
+                </span>
+
+                <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold tabular-nums text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
+                  {variantPicker.variants.length}{" "}
+                  {variantPicker.variants.length === 1 ? "variant" : "variants"}
+                </span>
+              </div>
             </div>
 
-            {/* ── Variant list ──
-                One full-width row per variant: label and price on the left,
-                stock on the right, so the stock column lines up down the list
-                and is scannable in one pass. */}
-            <div className="max-h-80 overflow-y-auto px-3 py-3 space-y-1.5">
+            {/* Variant list */}
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
               {variantPicker.variants.map((variant) => {
                 const label = variant.optionValues.join(" · ");
                 const level = stockLevel(
@@ -1305,9 +1342,6 @@ export default function InvoiceItemsSelector({
                   variant.inStock,
                   variant.lowStock,
                 );
-                // Matches how the product list already treats a flat product
-                // with no stock — it's filtered out and unpickable there, so
-                // an empty variant is unpickable here.
                 const isOut = level === "out";
 
                 return (
@@ -1322,36 +1356,47 @@ export default function InvoiceItemsSelector({
                         : `Add ${label} to the invoice`
                     }
                     className={cn(
-                      "w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition",
-                      "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1",
+                      "group flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left transition-all duration-150",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#161d2e]",
                       isOut
-                        ? "cursor-not-allowed border-slate-200 bg-slate-50 opacity-60 dark:border-white/15 dark:bg-white/5"
-                        : "cursor-pointer border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 dark:hover:border-blue-400/60 dark:border-white/15",
+                        ? "cursor-not-allowed border-slate-100 bg-slate-50/70 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.02]"
+                        : "cursor-pointer border-slate-200/80 bg-white hover:border-blue-300 hover:bg-blue-50/40 active:scale-[0.99] dark:border-white/[0.08] dark:bg-white/[0.02] dark:hover:border-blue-400/40 dark:hover:bg-blue-400/[0.05]",
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-50 text-violet-600 dark:text-violet-300 dark:bg-violet-400/10">
-                        <Layers className="h-3.5 w-3.5" />
-                      </span>
+                    {/* Variant details */}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={cn(
+                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
+                          isOut
+                            ? "bg-slate-100 text-slate-400 dark:bg-white/[0.04] dark:text-slate-600"
+                            : "bg-violet-50 text-violet-600 group-hover:bg-violet-100 dark:bg-violet-400/[0.09] dark:text-violet-300 dark:group-hover:bg-violet-400/[0.14]",
+                        )}
+                      >
+                        <Layers className="h-4 w-4" strokeWidth={1.8} />
+                      </div>
+
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium capitalize text-slate-800 dark:text-[#e8ecf4]">
+                        <p className="truncate text-[12px] font-semibold capitalize text-slate-800 dark:text-[#e8ecf4]">
                           {label}
                         </p>
-                        <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#9aa6bd]">
+
+                        <p className="mt-1 text-[12px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                           {formatCurrencySymbol(
                             variant.price,
                             currency.symbol,
                             currency.locale,
                           )}
-                        </span>
+                        </p>
                       </div>
                     </div>
 
+                    {/* Stock and action */}
                     <div className="flex shrink-0 items-center gap-2">
                       {level !== "untracked" && (
                         <span
                           className={cn(
-                            "rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap",
+                            "whitespace-nowrap rounded-md border px-2 py-1 text-[9px] font-semibold tabular-nums",
                             STOCK_TONE[level],
                           )}
                         >
@@ -1362,13 +1407,45 @@ export default function InvoiceItemsSelector({
                           )}
                         </span>
                       )}
+
                       {!isOut && (
-                        <Plus className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-[#6b7588]" />
+                        <span
+                          className="
+                    flex h-7 w-7 items-center justify-center rounded-lg
+                    bg-slate-100 text-slate-500 transition-all
+                    group-hover:bg-[#244074] group-hover:text-white
+                    dark:bg-white/[0.06] dark:text-slate-400
+                    dark:group-hover:bg-blue-500 dark:group-hover:text-white
+                  "
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                        </span>
                       )}
                     </div>
                   </button>
                 );
               })}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3 dark:border-white/[0.07] dark:bg-white/[0.02]">
+              <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                Select an option to continue
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setVariantPicker(null)}
+                className="
+            rounded-lg px-3 py-1.5 text-[11px] font-semibold
+            text-slate-600 transition-colors
+            hover:bg-slate-200/70 hover:text-slate-900
+            dark:text-slate-400 dark:hover:bg-white/[0.07]
+            dark:hover:text-slate-200
+          "
+              >
+                Cancel
+              </button>
             </div>
           </div>
         </div>

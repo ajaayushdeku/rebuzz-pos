@@ -393,6 +393,13 @@ async function patchMenuSuggestion(
   const json = await res.json().catch(() => ({}));
 
   if (!res.ok) {
+    console.error("[Menu suggestion status update failed]", {
+      status: res.status,
+      url,
+      requestBody: association,
+      response: json,
+    });
+
     throw errorFromBody(json);
   }
 

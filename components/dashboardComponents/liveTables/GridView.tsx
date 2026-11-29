@@ -368,7 +368,7 @@ function DeleteTableModal({
 
 interface GridViewProps {
   tables: LiveTable[];
-  selectedTableId: number | null;
+  selectedTableId: string | null;
   onSelectTable: (table: LiveTable) => void;
   onEditTable: (table: LiveTable) => void;
   onTableDeleted: () => void;
@@ -395,24 +395,37 @@ export default function GridView({
     setChangeTarget(table);
   };
 
-  const { filteredTables, counts } = useMemo(() => {
-    const occupied = tables.filter((t) => t.status === "occupied");
-    const free = tables.filter((t) => t.status === "free");
+  const { uniqueTables, filteredTables, counts } = useMemo(() => {
+    // Remove duplicate records using the database ID.
+    const unique = Array.from(
+      new Map(
+        tables.map((table) => [String(table._id ?? table.id), table]),
+      ).values(),
+    );
+
+    const isOccupied = (table: LiveTable) =>
+      table.status === "occupied" || Boolean(table.currentTicket);
+
+    const occupied = unique.filter(isOccupied);
+    const free = unique.filter((table) => !isOccupied(table));
 
     return {
+      uniqueTables: unique,
+
       filteredTables:
-        tableStatus === "all"
-          ? tables
-          : tableStatus === "occupied"
-            ? occupied
-            : free,
+        tableStatus === "occupied"
+          ? occupied
+          : tableStatus === "free"
+            ? free
+            : unique,
+
       counts: {
-        all: tables.length,
+        all: unique.length,
         occupied: occupied.length,
         free: free.length,
       } as Record<string, number>,
     };
-  }, [tableStatus, tables]);
+  }, [tables, tableStatus]);
 
   const indoor = filteredTables.filter((t) => t.zone === "indoor");
   const outdoor = filteredTables.filter((t) => t.zone === "outdoor");
@@ -480,9 +493,9 @@ export default function GridView({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {indoor.map((t) => (
             <TableCard
-              key={t.id}
+              key={String(t._id)}
               table={t}
-              isSelected={selectedTableId === t.id}
+              isSelected={selectedTableId === t._id}
               onClick={() => onSelectTable(t)}
               onEdit={onEditTable}
               onDelete={setDeleteTarget}
@@ -502,9 +515,9 @@ export default function GridView({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {outdoor.map((t) => (
             <TableCard
-              key={t.id}
+              key={String(t._id)}
               table={t}
-              isSelected={selectedTableId === t.id}
+              isSelected={selectedTableId === t._id}
               onClick={() => onSelectTable(t)}
               onEdit={onEditTable}
               onDelete={setDeleteTarget}
@@ -527,7 +540,7 @@ export default function GridView({
         key={changeModalKey}
         open={!!changeTarget}
         currentTable={changeTarget}
-        allTables={tables}
+        allTables={uniqueTables}
         onClose={() => setChangeTarget(null)}
         onChanged={onTableChanged}
       />

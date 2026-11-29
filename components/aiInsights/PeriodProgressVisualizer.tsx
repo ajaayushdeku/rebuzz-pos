@@ -325,22 +325,19 @@ export default function PeriodProgressVisualizer({
   const showGenerate = canGenerate && !isLoading && missingSections.length > 0;
 
   return (
-    <section className="min-w-0">
+    <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 my-2 shadow-sm sm:p-5 dark:border-white/[0.08] dark:bg-[#161d2e]">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           {/* Icon */}
-          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-blue-200/70 bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700 shadow-sm shadow-blue-500/10 dark:border-blue-400/20 dark:from-blue-500/20 dark:to-indigo-500/15 dark:text-blue-300">
-            <Sparkles
-              className="relative h-[21px] w-[21px] drop-shadow-[0_1px_2px_rgba(37,99,235,0.15)]"
-              strokeWidth={1.65}
-            />
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200/70 bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700 dark:border-blue-400/20 dark:from-blue-500/20 dark:to-indigo-500/15 dark:text-blue-300">
+            <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.7} />
           </div>
 
           {/* Heading */}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[14px] font-medium tracking-[0.015em] text-slate-800 dark:text-slate-100 sm:text-[15px]">
+              <h3 className="text-[13px] font-medium tracking-[0.015em] text-slate-800 dark:text-slate-100 sm:text-[15px]">
                 Insights overview
               </h3>
 
@@ -352,13 +349,14 @@ export default function PeriodProgressVisualizer({
               )}
             </div>
 
-            <p className="mt-1 truncate text-[11px] font-normal tracking-[0.015em] text-slate-500 dark:text-slate-400 sm:text-xs">
+            <p className="mt-0.5 truncate text-[10px] font-normal tracking-[0.015em] text-slate-500 dark:text-slate-400 sm:text-[11px]">
               {periodLabel ? `${periodLabel} · ${summary}` : summary}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:shrink-0">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {/* Generate insights */}
           {showGenerate && (
             <button
               type="button"
@@ -369,31 +367,81 @@ export default function PeriodProgressVisualizer({
                   ? "Generating AI insights"
                   : `Generate ${missingSections.length} missing AI insight sections`
               }
-              className="group inline-flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#244074] px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-950/10 transition-all hover:-translate-y-0.5 hover:bg-[#1c345f] hover:shadow-md disabled:cursor-wait disabled:opacity-60 disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-[#111827]"
+              className="
+          group inline-flex h-8 items-center justify-center gap-1.5
+          rounded-lg bg-[#244074] px-2.5
+          text-[10px] font-semibold text-white
+          shadow-sm shadow-blue-950/10
+          transition-all hover:bg-[#1c345f]
+          disabled:cursor-wait disabled:opacity-60
+          focus-visible:outline-none focus-visible:ring-2
+          focus-visible:ring-blue-500 focus-visible:ring-offset-2
+          dark:bg-blue-500 dark:hover:bg-blue-400
+          dark:focus-visible:ring-offset-[#111827]
+        "
             >
               {isGenerating ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="h-3.5 w-3.5" />
               )}
 
-              <span>{isGenerating ? "Generating…" : "Generate insights"}</span>
+              <span>{isGenerating ? "Generating…" : "Generate Insights"}</span>
 
               {!isGenerating && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-white/15 px-1 text-[10px] font-bold tabular-nums">
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-white/15 px-1 text-[9px] font-bold tabular-nums">
                   {missingSections.length}
                 </span>
               )}
             </button>
           )}
 
-          <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-            <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+          {/* Completion count */}
+          <div
+            className="
+        flex h-8 items-center gap-1 rounded-lg
+        border border-slate-200/70 bg-slate-50/80 px-2
+        dark:border-white/[0.08] dark:bg-white/[0.03]
+      "
+          >
+            <span className="text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">
               {completedCount}/{totalCount}
             </span>
-
-            <span className="text-[10px] text-slate-400">ready</span>
+            <span className="text-[11px] text-slate-400">ready</span>
           </div>
+
+          {/* View / Hide details */}
+          <button
+            type="button"
+            onClick={() => setExpanded((previous) => !previous)}
+            aria-expanded={expanded}
+            aria-label={
+              expanded ? "Collapse insight sections" : "Expand insight sections"
+            }
+            className="
+        inline-flex h-8 items-center justify-center gap-1.5
+        rounded-lg border border-slate-200/70
+        bg-slate-50/80 px-2.5
+        text-[10px] font-semibold text-slate-600
+        transition-all duration-200
+        hover:border-blue-200 hover:bg-blue-50 hover:text-[#244074]
+        focus-visible:outline-none focus-visible:ring-2
+        focus-visible:ring-blue-400/70
+        dark:border-white/[0.08] dark:bg-white/[0.03]
+        dark:text-slate-400
+        dark:hover:border-blue-400/20 dark:hover:bg-blue-400/[0.08]
+        dark:hover:text-blue-300
+      "
+          >
+            {/* {expanded ? "Hide details" : "View details"} */}
+
+            <ChevronDown
+              className={`h-3 w-3 transition-transform duration-200 ${
+                expanded ? "rotate-180" : ""
+              }`}
+              strokeWidth={2}
+            />
+          </button>
         </div>
       </div>
 
@@ -424,46 +472,6 @@ export default function PeriodProgressVisualizer({
         </div>
       </div>
 
-      {/* Checklist toggle */}
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-white/[0.07]">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            Insight sections
-          </span>
-
-          {failedCount > 0 && (
-            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:bg-red-400/10 dark:text-red-400">
-              {failedCount} failed
-            </span>
-          )}
-
-          {busy && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 dark:text-blue-400">
-              <LoaderCircle className="h-3 w-3 animate-spin" />
-              Working
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setExpanded((previous) => !previous)}
-          aria-expanded={expanded}
-          aria-label={
-            expanded ? "Collapse insight sections" : "Expand insight sections"
-          }
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200 cursor-pointer"
-        >
-          {expanded ? "Hide details" : "View details"}
-
-          <ChevronDown
-            className={`h-3.5 w-3.5 transition-transform duration-200 ${
-              expanded ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-      </div>
-
       {/* Expandable insight cards */}
       <div
         aria-hidden={!expanded}
@@ -472,7 +480,28 @@ export default function PeriodProgressVisualizer({
         }`}
       >
         <div className="min-h-0 ">
-          <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Insight sections heading */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-4 dark:border-white/[0.07]">
+            <div className="flex min-w-0 items-center gap-2">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Insight sections
+              </h4>
+
+              {failedCount > 0 && (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:bg-red-400/10 dark:text-red-400">
+                  {failedCount} failed
+                </span>
+              )}
+            </div>
+
+            {busy && (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                <LoaderCircle className="h-3 w-3 animate-spin" />
+                {isGenerating ? "Generating insights" : "Restoring insights"}
+              </span>
+            )}
+          </div>
+          <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {orderedCheckpoints.map((section, index) => {
               const status = getStatus(section.key);
               const failure = failedSections.get(section.key);

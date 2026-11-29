@@ -5,7 +5,7 @@ import ProductFormModal from "@/components/product/ProductFormModal";
 import { useProductsList } from "@/hooks/useProductsList";
 import { useSubscriptionType } from "@/hooks/useSubscriptionType";
 import { FREE_PRODUCT_LIMIT, parseSubscription } from "@/lib/config/plans";
-import { Loader2, Search, X, TriangleAlert } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import toast from "react-hot-toast";
 
 import AiKeyRequiredNotice from "@/components/aiInsights/AiKeyRequiredNotice";
@@ -27,7 +27,7 @@ import {
   usePeriodInsights,
   usePeriodList,
   useGeneratePeriod,
-  useGenerateSection,
+  // useGenerateSection,
   useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
@@ -55,6 +55,7 @@ import type {
   FestivalPrep,
   FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
+import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -409,7 +410,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const [shortlisted, setShortlisted] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const [searchQuery, setSearchQuery] = useState("");
+  const [activeSection, setActiveSection] = useState("all");
 
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
   const toggleShortlist = (id: string) =>
@@ -497,6 +498,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   );
 
   const menu = keep(menuSuggestions.data?.items ?? []);
+
   const slow = keep(slowItems.data?.items ?? []);
   const pricing = keep(pricingSection.data?.items ?? []);
   const hours = keep(hourPlaybook.data?.items ?? []);
@@ -601,13 +603,16 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     },
   ];
   const orderedPeriodSections = periodSections
-    .filter((section) => {
-      if (!searchQuery.trim()) return true;
+    // .filter((section) => {
+    //   if (!searchQuery.trim()) return true;
 
-      return section.id
-        .toLowerCase()
-        .replace(/-/g, " ")
-        .includes(searchQuery.trim().toLowerCase());
+    //   return section.id
+    //     .toLowerCase()
+    //     .replace(/-/g, " ")
+    //     .includes(searchQuery.trim().toLowerCase());
+    // })
+    .filter((section) => {
+      return activeSection === "all" || section.id === activeSection;
     })
     .sort((a, b) => {
       const order = (section: (typeof periodSections)[number]) => {
@@ -723,14 +728,16 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           } else {
             setChosenId(next.periodId);
           }
+
           // Dismissals belong to the period they were made in.
           setDismissed(new Set());
           setShortlisted(new Set());
         }}
         showControls={showControls}
         onToggleControls={() => setShowControls((prev) => !prev)}
+        activeSection={activeSection}
+        onSectionChange={setActiveSection}
       />
-
       <div
         aria-hidden={!showControls}
         className={`
@@ -785,7 +792,24 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
               </p>
             )}
 
-            <PeriodInsightsOverview
+            <PeriodProgressVisualizer
+              periodLabel={period?.label}
+              isLoading={insights.isLoading || periodList.isLoading}
+              isGenerating={generation.isRunning}
+              storedSections={stored}
+              missingSections={missing}
+              progress={generation.progress}
+              canGenerate={isAdmin && !needsKey}
+              festivalPrepProgress={{
+                isFetching: festivalPrep.isFetching,
+                isError: festivalPrep.isError,
+                hasData: Boolean(festivalPrep.data),
+                itemCount: festivalPrep.data?.items.length ?? 0,
+              }}
+              onGenerate={() => void generateMissing()}
+            />
+
+            {/* <PeriodInsightsOverview
               periodLabel={period?.label}
               isLoading={insights.isLoading || periodList.isLoading}
               isGenerating={generation.isRunning}
@@ -808,41 +832,10 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
                 />
               }
               onGenerate={() => void generateMissing()}
-            />
+            /> */}
 
             <PeriodPricesNote period={period} />
           </div>
-        </div>
-      </div>
-
-      {/* Insights search */}
-      <div className="flex items-center gap-3 mb-3">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400 transition-colors dark:text-slate-500"
-            aria-hidden="true"
-            strokeWidth={1.8}
-          />
-
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search insights..."
-            aria-label="Search insights"
-            className="h-12 w-full rounded-xl border border-slate-200/90 bg-white pl-11 pr-11 text-[13px] font-normal tracking-[0.01em] text-slate-700 shadow-sm shadow-slate-900/[0.02] outline-none transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#244074]/50 focus:ring-[3px] focus:ring-[#244074]/[0.08] dark:border-white/[0.09] dark:bg-[#151d2d] dark:text-slate-200 dark:shadow-black/10 dark:placeholder:text-slate-500 dark:hover:border-white/15 dark:focus:border-blue-400/50 dark:focus:ring-blue-400/[0.09]"
-          />
-
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-all duration-200 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.07] dark:hover:text-slate-200"
-            >
-              <X className="h-4 w-4" strokeWidth={1.8} />
-            </button>
-          )}
         </div>
       </div>
 
@@ -867,17 +860,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         </div>
       </PeriodLabelProvider>
 
-      <ChartErrorBoundary>
-        <FestivalPrepSection
-          items={festivals}
-          state={festivalPrep}
-          onDismiss={dismiss}
-          products={products}
-          productsLoading={productsLoading}
-          date={festivalPrep.data?.date ?? ""}
-          promptVersion={festivalPrep.data?.promptVersion ?? ""}
-        />
-      </ChartErrorBoundary>
+      {(activeSection === "all" || activeSection === "festival-prep") && (
+        <ChartErrorBoundary>
+          <FestivalPrepSection
+            items={festivals}
+            state={festivalPrep}
+            onDismiss={dismiss}
+            products={products}
+            productsLoading={productsLoading}
+            date={festivalPrep.data?.date ?? ""}
+            promptVersion={festivalPrep.data?.promptVersion ?? ""}
+          />
+        </ChartErrorBoundary>
+      )}
 
       {pendingSuggestionStatus && (
         <div

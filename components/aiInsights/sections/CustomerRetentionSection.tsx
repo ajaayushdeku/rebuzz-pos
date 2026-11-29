@@ -138,7 +138,7 @@ export default function CustomerRetentionSection({
     "
               >
                 <History size={14} />
-                Feedback history
+                <span className="hidden md:block">Feedback history</span>
               </button>
             )}
 

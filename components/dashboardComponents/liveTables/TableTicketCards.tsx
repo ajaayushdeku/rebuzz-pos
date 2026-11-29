@@ -163,7 +163,7 @@ function TableTicketCard({
 interface TableTicketCardsProps {
   tables: LiveTable[];
   /** Table selected in the grid / floor plan, so its card can be highlighted. */
-  selectedTableId?: number | null;
+  selectedTableId?: string | null;
   /**
    * Height of the scrollable strip. Cards vary in height with their line count,
    * so this caps the strip rather than counting rows — anything past it
@@ -207,9 +207,9 @@ export default function TableTicketCards({
         <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
           {ticketed.map((t) => (
             <TableTicketCard
-              key={t.id}
+              key={t._id}
               table={t}
-              isSelected={selectedTableId === t.id}
+              isSelected={selectedTableId === t._id}
             />
           ))}
         </div>
