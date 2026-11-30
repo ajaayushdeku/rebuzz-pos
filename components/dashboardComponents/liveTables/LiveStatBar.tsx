@@ -28,7 +28,7 @@ export default function LiveStatBar({
       {/* Occupancy */}
       <StatBox
         label="Occupancy"
-        value={`${occupancyPct}%`}
+        value={`${occupancyPct.toFixed(2)}% occupied`}
         icon={Gauge}
         iconClass="bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-[#7ba2e3]"
       >

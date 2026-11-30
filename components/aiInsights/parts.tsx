@@ -413,7 +413,8 @@ export function AiSectionBody<T>({
       </ul>
     ) : (
       <div
-        className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+        // className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+        className={STAT_ROW_AI_INSIGHTS}
         aria-label="Loading"
       >
         {[0, 1, 2].map((i) => (
@@ -487,7 +488,7 @@ export function AiSectionBody<T>({
             )}
 
             <span className="text-slate-300 dark:text-slate-600">·</span>
-            <span>Updated {updatedLabel(data.generatedAt)}</span>
+            <span>Generated on {updatedLabel(data.generatedAt)}</span>
           </div>
         ))}
     </>

@@ -73,6 +73,7 @@ import {
   formatNepalDateTime,
   nepalDateString,
 } from "@/lib/nepalDate";
+import InvoiceDetailSkeleton from "@/components/invoice/InvoiceDetailSkeleton";
 
 type InvoiceTypeKey = "proforma" | "invoice" | "tax";
 
@@ -447,15 +448,19 @@ const InvoiceDetailPage = () => {
     }
   };
 
+  // if (isLoading) {
+  //   return (
+  //     <div className="min-h-screen bg-gray-50 flex items-center justify-center dark:bg-white/5">
+  //       <div className="flex items-center gap-2 text-gray-400 text-sm dark:text-[#9aa6bd]">
+  //         <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+  //         Loading invoice...
+  //       </div>
+  //     </div>
+  //   );
+  // }
+
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center dark:bg-white/5">
-        <div className="flex items-center gap-2 text-gray-400 text-sm dark:text-[#9aa6bd]">
-          <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          Loading invoice...
-        </div>
-      </div>
-    );
+    return <InvoiceDetailSkeleton />;
   }
 
   if (error || !invoice) {
@@ -627,7 +632,7 @@ const InvoiceDetailPage = () => {
   return (
     <div className="min-h-screen dark:bg-[#0f1420] ">
       {/* ── Top bar ── */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-3 dark:border-white/15 dark:bg-[#161d2e] sm:px-6 sm:py-4 md:px-10 md:pt-6">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-3 dark:border-white/15 dark:bg-[#161d2e] sm:px-6 sm:py-4 md:px-10 md:pt-6">
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.back()}

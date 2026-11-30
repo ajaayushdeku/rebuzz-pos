@@ -2,12 +2,13 @@
 
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+// import { Loader2 } from "lucide-react";
 
 import { useBusiness } from "@/hooks/useBusiness";
 import { fetchCreditDetail } from "@/services/apiCredit.client";
 import PaymentReceiptViewer from "@/components/credit/detail/PaymentReceiptViewer";
 import { receiptContext } from "@/components/credit/detail/paymentReceiptActions";
+import ReceiptPreviewLoading from "./RecepitPreviewLoading";
 
 /**
  * The customer-facing view of one payment's receipt.
@@ -56,12 +57,16 @@ export default function ReceiptPublicPreview() {
     enabled: !!credit?.user?.email,
   });
 
+  // if (isLoading || bizLoading) {
+  //   return (
+  //     <div className="fixed inset-0 flex items-center justify-center">
+  //       <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
+  //     </div>
+  //   );
+  // }
+
   if (isLoading || bizLoading) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
-      </div>
-    );
+    return <ReceiptPreviewLoading />;
   }
 
   if (error || !credit) {

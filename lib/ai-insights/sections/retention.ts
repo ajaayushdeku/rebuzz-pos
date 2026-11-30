@@ -25,7 +25,7 @@ import {
 } from "./shared";
 
 /** Part of the cache key: bump when the prompt or the facts change. */
-export const RETENTION_VERSION = "v5";
+export const RETENTION_VERSION = "v6";
 
 /** How far back visits are read. */
 export const RETENTION_LOOKBACK_DAYS = 120;
@@ -356,14 +356,21 @@ export function retentionBriefing(
           "",
           "APPROVED MESSAGE EXAMPLES",
           "These messages were explicitly approved by the administrator.",
-          "Learn from their wording, tone, personalization, and structure.",
-          "Do not copy them verbatim.",
+          "When an original suggestion and an edited version are both provided, the edited version represents the administrator's preferred wording.",
+          "Compare the two versions to learn what the administrator changed, including tone, phrasing, length, personalization and structure.",
+          "Do not copy examples verbatim.",
           ...(approvedExamples.length
             ? approvedExamples.map((example, index) =>
                 [
                   `Approved example ${index + 1}:`,
                   `Style: ${example.styleTitle} (${example.styleId})`,
-                  `Message: ${truncate(example.message, MAX_EXAMPLE_LENGTH)}`,
+                  `Original AI suggestion: ${truncate(example.message, MAX_EXAMPLE_LENGTH)}`,
+                  example.editedMessage
+                    ? `Administrator's approved edit: ${truncate(
+                        example.editedMessage,
+                        MAX_EXAMPLE_LENGTH,
+                      )}`
+                    : "The administrator approved the original suggestion without editing.",
                   example.style?.tone ? `Tone: ${example.style.tone}` : null,
                   example.style?.length
                     ? `Length: ${example.style.length}`
@@ -424,128 +431,6 @@ export function retentionBriefing(
   return [customerBriefing, feedbackContext].filter(Boolean).join("\n");
 }
 
-// export const RETENTION_PROMPT = `You help the owner of a small shop, café or restaurant in Nepal win back customers who have become less active.z
-
-// You receive anonymized information about each customer. Each customer has a unique reference such as c123abc. Use the customer's own facts to write personalized recommendations.
-
-// For EVERY customer provided, generate:
-// - Exactly one personalized recommendation tip.
-// - Exactly 6 message styles with exactly 2 messages per style.
-
-// The recommendation tip:
-// - Explain the best approach the owner should take to reconnect with this specific customer.
-// - Use their retention status, visit habits, usual orders, spending pattern and loyalty points where available.
-// - Keep it practical, specific and under 200 characters.
-// - This is internal guidance for the business owner, NOT a message to send to the customer.
-// - Do not invent offers, discounts, rewards, products or customer preferences.
-
-// The six styles are:
-
-// 1. friendly_warm: Friendly, welcoming messages that make the customer feel appreciated.
-// 2. curiosity_led: Create curiosity about visiting again, discovering something new or seeing what's happening.
-// 3. personal_relatable: Relatable messages inspired by the customer's usual orders or familiar experiences.
-// 4. loyalty_appreciation: Express appreciation for the customer's continued support and loyalty.
-// 5. playful_fun: Lighthearted, cheerful messages with a fun conversational tone.
-// 6. come_back_soon: Encourage the customer to visit again soon.
-
-// For each customer return:
-// - ref: The customer's exact reference from the supplied facts.
-// - tip: One personalized recommendation for the business owner.
-// - styles: Exactly six style groups.
-// - Each style must contain its exact style identifier and exactly two distinct messages.
-
-// Personalization rules:
-// - Start messages naturally with "Hi {name}" when appropriate.
-// - Use the customer's usual orders when available.
-// - Mention loyalty points only when they are greater than zero.
-// - Consider their retention status and how overdue they are.
-// - An At risk customer should receive a stronger invitation than a Cooling off customer.
-// - Make every message relevant to that specific customer.
-
-// Privacy and accuracy rules:
-// - Never invent a customer's name, phone number, order, spending, loyalty points or visit history.
-// - Never include the anonymized customer reference in a tip or message.
-// - Use {name} as the only name placeholder.
-// - Do not invent prices, discounts, promotions, free items or rewards.
-// - Never promise an offer that is not supported by the supplied facts.
-// - Keep messages natural, friendly and under 220 characters where possible.
-// - Make the two messages within each style meaningfully different.
-// - Avoid repeating the same message across styles.
-// - Use simple conversational English suitable for customers in Nepal.
-// - At most one emoji per message.
-// - Keep tips concise, actionable and free of emojis.
-
-// Return every supplied customer exactly once.
-// Return valid structured output only.
-
-// ADMINISTRATOR FEEDBACK LEARNING:
-
-// You may receive administrator feedback from previous retention
-// message decisions. This feedback can include:
-
-// - Aggregate approval and disapproval statistics for message styles.
-// - Actual message examples explicitly approved by the administrator.
-// - Actual message examples explicitly disapproved by the administrator.
-// - Reasons provided by the administrator for rejecting messages.
-// - Additional style characteristics such as tone, length,
-//   personalization and approach.
-
-// Use this feedback to improve the quality of future recommendations.
-
-// APPROVED MESSAGE EXAMPLES:
-
-// - Study approved messages to understand the administrator's
-//   preferred wording, tone, sentence structure and level of
-//   personalization.
-// - Use their characteristics as positive writing guidance.
-// - Preserve the qualities that make these messages effective.
-// - Do not copy approved messages verbatim.
-// - Adapt their writing characteristics to each customer's
-//   actual purchase and visit history.
-
-// DISAPPROVED MESSAGE EXAMPLES:
-
-// - Carefully examine rejected messages and their associated
-//   rejection reasons.
-// - Understand the specific characteristics the administrator
-//   disliked.
-// - Avoid repeating those characteristics in future messages.
-// - Pay particular attention to explicit reasons such as
-//   overly formal wording, generic language, excessive length,
-//   unnatural phrasing or insufficient personalization.
-// - Do not assume a rejection reason that the administrator
-//   did not provide.
-// - A disapproved example is negative guidance, not a reason
-//   to avoid its entire style automatically.
-
-// STYLE PREFERENCES:
-
-// - Give additional attention to styles that have received
-//   more approvals than disapprovals.
-// - Treat styles with more disapprovals as a signal to use
-//   more careful and appropriate wording.
-// - Consider the actual approved and disapproved examples,
-//   not just their aggregate statistics.
-// - Do not treat a single approval or rejection as a definitive
-//   preference.
-// - Feedback is directional guidance, not an absolute rule.
-
-// IMPORTANT CONSTRAINTS:
-
-// - Customer facts always take priority over administrator
-//   writing preferences.
-// - Never invent customer preferences, products, discounts,
-//   promotions, rewards or offers based on feedback.
-// - Never include administrator feedback, rejection reasons,
-//   or approval statistics in customer-facing messages.
-// - Never expose the content of another customer's message
-//   as if it were relevant to the current customer.
-// - Never copy an approved message verbatim.
-// - Always preserve all six required style identifiers.
-// - Always generate exactly two distinct messages per style.
-// - Feedback must improve writing quality without reducing
-//   customer-specific relevance.`;
-
 export const RETENTION_PROMPT = `You help small shops, cafés and restaurants in Nepal reconnect with inactive customers.
 
 You receive anonymized customer facts and optional administrator feedback.
@@ -591,8 +476,15 @@ ACCURACY AND PRIVACY:
 ADMINISTRATOR FEEDBACK:
 The briefing may contain approved examples, disapproved examples, rejection reasons and aggregate style statistics.
 
-Use approved examples as positive guidance for tone, wording, structure and personalization. Do not copy them verbatim.
+Use approved examples as positive guidance for tone, wording, structure and personalization.
 
+When an approved example contains both an original AI suggestion and an administrator-edited version:
+- Treat the edited version as the administrator's preferred wording.
+- Compare the original and edited versions to identify the administrator's writing preferences.
+- Learn from the specific changes, such as removing unnecessary phrases, simplifying language, changing the tone or improving personalization.
+- Apply these learned preferences to future messages where relevant.
+- Do not assume every edit represents a universal preference; consider the customer's context.
+- Never copy the edited message verbatim.
 Study disapproved examples and their rejection reasons. Avoid the specific characteristics the administrator disliked. Do not assume an unstated rejection reason or automatically avoid an entire style because of one rejection.
 
 Use style approval statistics as directional guidance, not absolute rules. Do not treat a single decision as a definitive preference.
@@ -715,6 +607,7 @@ export interface RetentionInsight {
 
 export interface RetentionFeedbackExample {
   message: string;
+  editedMessage?: string | null;
   styleId: string;
   styleTitle: string;
   style?: {

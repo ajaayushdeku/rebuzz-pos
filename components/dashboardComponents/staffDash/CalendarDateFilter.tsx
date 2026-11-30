@@ -11,11 +11,17 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { FilterSelect } from "@/components/ui/FilterSelect";
 import { cn } from "@/lib/utils";
 import { formatDateRangeLabel } from "@/utils/helper";
 import { SectionLabel } from "@/components/ui/ModalShell";
+import { DialogTitle } from "@radix-ui/react-dialog";
 
 type DateMode = "single" | "range";
 
@@ -219,11 +225,13 @@ export function CalendarDateFilter({
         setTempEndDate(new Date(currentEndDate));
         setStartInput(currentStartDate);
         setEndInput(currentEndDate);
+        setPreset("");
       } else {
         setTempStartDate(undefined);
         setTempEndDate(undefined);
         setStartInput("");
         setEndInput("");
+        setPreset(currentPreset);
       }
     }
     setOpen(isOpen);
@@ -268,17 +276,22 @@ export function CalendarDateFilter({
 
   const handlePresetChange = (value: string) => {
     setPreset(value);
-    const { startDate, endDate, comparisonStartDate, comparisonEndDate } =
-      getPresetRange(value);
+    // const { startDate, endDate, comparisonStartDate, comparisonEndDate } =
+    //   getPresetRange(value);
+
+    const { startDate, endDate } = getPresetRange(value);
+
     setTempStartDate(new Date(startDate));
     setTempEndDate(new Date(endDate));
     setStartInput(startDate);
     setEndInput(endDate);
-    applyFilters({ range: value, comparisonStartDate, comparisonEndDate });
+    // applyFilters({ range: value, comparisonStartDate, comparisonEndDate });
   };
 
   // Handle text input changes
   const handleStartInputChange = (value: string) => {
+    setPreset("");
+
     setStartInput(value);
     const parsed = parseDateStr(value);
     if (parsed) {
@@ -291,6 +304,8 @@ export function CalendarDateFilter({
   };
 
   const handleEndInputChange = (value: string) => {
+    setPreset("");
+
     setEndInput(value);
     const parsed = parseDateStr(value);
     if (parsed) {
@@ -308,6 +323,9 @@ export function CalendarDateFilter({
 
   const handleSingleDateSelect = (date: Date | undefined) => {
     if (!date) return;
+
+    setPreset("");
+
     setTempStartDate(date);
     setTempEndDate(date);
     setStartInput(toDateStr(date));
@@ -315,6 +333,10 @@ export function CalendarDateFilter({
   };
 
   const handleRangeSelect = (range: { from?: Date; to?: Date } | undefined) => {
+    if (range?.from || range?.to) {
+      setPreset("");
+    }
+
     if (range?.from) {
       setTempStartDate(range.from);
       setStartInput(toDateStr(range.from));
@@ -329,27 +351,80 @@ export function CalendarDateFilter({
     }
   };
 
+  // const handleApply = () => {
+  //   // Apply the selected preset only after confirmation.
+  //   if (preset) {
+  //     const { comparisonStartDate, comparisonEndDate } = getPresetRange(preset);
+
+  //     applyFilters({
+  //       range: preset,
+  //       comparisonStartDate,
+  //       comparisonEndDate,
+  //     });
+
+  //     return;
+  //   }
+
+  //   if (mode === "single") {
+  //     const d = parseDateStr(startInput) || tempStartDate;
+  //     if (d) {
+  //       const dateStr = toDateStr(d);
+  //       setTempStartDate(d);
+  //       setTempEndDate(d);
+  //       setStartInput(dateStr);
+  //       setEndInput(dateStr);
+  //       applyFilters({ startDate: dateStr, endDate: dateStr });
+  //     }
+  //   } else {
+  //     const start = parseDateStr(startInput) || tempStartDate;
+  //     const end = parseDateStr(endInput) || tempEndDate;
+  //     if (start && end) {
+  //       const [s, e] = start <= end ? [start, end] : [end, start];
+  //       setTempStartDate(s);
+  //       setTempEndDate(e);
+  //       setStartInput(toDateStr(s));
+  //       setEndInput(toDateStr(e));
+  //       applyFilters({ startDate: toDateStr(s), endDate: toDateStr(e) });
+  //     }
+  //   }
+  // };
+
   const handleApply = () => {
+    // Apply the selected preset only after confirmation.
+    if (preset) {
+      const { comparisonStartDate, comparisonEndDate } = getPresetRange(preset);
+
+      applyFilters({
+        range: preset,
+        comparisonStartDate,
+        comparisonEndDate,
+      });
+
+      return;
+    }
+
     if (mode === "single") {
       const d = parseDateStr(startInput) || tempStartDate;
+
       if (d) {
         const dateStr = toDateStr(d);
-        setTempStartDate(d);
-        setTempEndDate(d);
-        setStartInput(dateStr);
-        setEndInput(dateStr);
-        applyFilters({ startDate: dateStr, endDate: dateStr });
+
+        applyFilters({
+          startDate: dateStr,
+          endDate: dateStr,
+        });
       }
     } else {
       const start = parseDateStr(startInput) || tempStartDate;
       const end = parseDateStr(endInput) || tempEndDate;
+
       if (start && end) {
         const [s, e] = start <= end ? [start, end] : [end, start];
-        setTempStartDate(s);
-        setTempEndDate(e);
-        setStartInput(toDateStr(s));
-        setEndInput(toDateStr(e));
-        applyFilters({ startDate: toDateStr(s), endDate: toDateStr(e) });
+
+        applyFilters({
+          startDate: toDateStr(s),
+          endDate: toDateStr(e),
+        });
       }
     }
   };
@@ -411,6 +486,25 @@ export function CalendarDateFilter({
             "sm:max-h-[calc(100dvh-2rem)]",
           )}
         >
+          <DialogHeader className="border-b border-gray-100 px-4 py-4 dark:border-white/10 sm:px-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                <CalendarDays size={19} />
+              </div>
+
+              <div className="min-w-0 text-left">
+                <DialogTitle className="text-sm font-medium text-gray-900 dark:text-[#e8ecf4]">
+                  Filter by Date
+                </DialogTitle>
+
+                <p className="mt-0.5 text-xs leading-relaxed text-gray-500 dark:text-[#929eb2]">
+                  Choose a specific date or select a date range to filter your
+                  results.
+                </p>
+              </div>
+            </div>
+          </DialogHeader>
+
           {/* Main content */}
 
           <div
@@ -520,7 +614,8 @@ export function CalendarDateFilter({
               {/* Preset dropdown */}
               {showPresets && (
                 <FilterSelect
-                  value={currentPreset || "month"}
+                  // value={currentPreset || "month"}
+                  value={preset || "month"}
                   options={PRESET_RANGES}
                   onChange={handlePresetChange}
                   placeholder="Quick select"

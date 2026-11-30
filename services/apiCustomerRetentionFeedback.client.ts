@@ -14,6 +14,7 @@ export interface CustomerRetentionFeedback {
   styleTitle: string;
   optionIndex: number;
   message: string;
+  editedMessage?: string | null;
   decision: RetentionFeedbackDecision;
   rejectionReason: string | null;
   style: {
@@ -37,6 +38,7 @@ export interface SaveRetentionFeedbackInput {
   styleTitle: string;
   optionIndex: number;
   message: string;
+  editedMessage?: string | null;
   decision: RetentionFeedbackDecision;
   rejectionReason?: string | null;
   style?: CustomerRetentionFeedback["style"];

@@ -73,7 +73,7 @@ function TableNode({
   const isLarge = table.isLarge;
 
   // Square (≤4 seats), rectangle (5–8), round (>8).
-  const width = isRound ? 84 : isRect ? 100 : 64;
+  const width = isRound ? 84 : isRect ? 120 : 100;
   const height = isRound ? 84 : isRect ? 58 : 64;
 
   // Fetch the open ticket when a mode needs its data (Total amount / Time seated).
@@ -210,11 +210,16 @@ function TableNode({
         style={{
           color: "white",
           fontWeight: 700,
-          fontSize: isLarge ? 17 : 15,
+          fontSize: isLarge ? 15 : 13,
           lineHeight: 1,
         }}
       >
-        {table.id}
+        {`${
+          table.name
+            ?.trim()
+            .replace(/[-\s]*\d+$/, "")
+            .slice(0, 8) || "Table"
+        }-${table.id}`}
       </span>
 
       {/* Sub content */}
@@ -295,7 +300,7 @@ const VIEW_MODES: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
 interface FloorPlanViewProps {
   indoorTables: LiveTable[];
   outdoorTables: LiveTable[];
-  selectedTableId: number | null;
+  selectedTableId: string | null;
   onSelectTable: (table: LiveTable) => void;
   onViewDetails: (table: LiveTable) => void;
 }
@@ -465,7 +470,7 @@ export default function FloorPlanView({
           {editing && (
             <button
               onClick={resetLayout}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full  border border-rose-600 bg-rose-600 px-2.5 py-1 text-[11px] text-white transition-colors hover:bg-[#f8f9fa] "
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-600 bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:border-rose-700 hover:bg-rose-700 dark:border-rose-500 dark:bg-rose-600 dark:hover:border-rose-400 dark:hover:bg-rose-500"
             >
               <RotateCcw size={13} />
               Reset
@@ -473,10 +478,10 @@ export default function FloorPlanView({
           )}
           <button
             onClick={() => setEditing((v) => !v)}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
               editing
-                ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-                : "border-[#dadce0] bg-white dark:bg-white/5 text-[#3c4043] hover:bg-[#f8f9fa] dark:border-white/15 dark:text-[#e8ecf4] dark:hover:bg-white/10"
+                ? "border-blue-700 bg-blue-700 text-white hover:border-blue-800 hover:bg-blue-800 dark:border-blue-500 dark:bg-blue-600 dark:hover:border-blue-400 dark:hover:bg-blue-500"
+                : "border-blue-600 bg-blue-600 text-white hover:border-blue-700 hover:bg-blue-700 dark:border-blue-500 dark:bg-blue-600 dark:hover:border-blue-400 dark:hover:bg-blue-500"
             }`}
           >
             {editing ? <Check size={13} /> : <Move size={13} />}
@@ -495,7 +500,7 @@ export default function FloorPlanView({
       <div className="scrollbar-hide overflow-x-auto px-4 py-4 sm:px-5 sm:py-5">
         <div
           ref={canvasRef}
-          className="relative h-[420px] min-w-[560px] overflow-hidden rounded-2xl sm:h-[500px] bg-[#0d1b2a] dark:bg-[#0F1420]"
+          className="relative h-[420px] min-w-[560px] overflow-hidden rounded-2xl sm:h-[800px] bg-[#0d1b2a] dark:bg-[#0F1420]"
           // style={{ background: "#0d1b2a" }}
         >
           {/* Edit-mode hint */}
@@ -556,10 +561,10 @@ export default function FloorPlanView({
           {/* Table nodes */}
           {tables.map((table) => (
             <TableNode
-              key={table.id}
+              key={table._id}
               table={table}
               mode={mode}
-              isSelected={selectedTableId === table.id}
+              isSelected={selectedTableId === table._id}
               editing={editing}
               pos={posFor(table)}
               onClick={() => onSelectTable(table)}

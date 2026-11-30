@@ -31,7 +31,7 @@ function NavDivider() {
 export default function HomeNavbar({ token }: { token?: string }) {
   return (
     <nav className="sticky top-0 z-40 bg-[#f7f8fb]/80 backdrop-blur-md dark:bg-[#131a29]/80">
-      <div className="mx-auto flex max-w-full items-center justify-between gap-4 px-6 py-3">
+      <div className="mx-auto flex max-w-full items-center justify-between gap-4 px-6 py-1.5">
         <Link href="/" className="flex min-w-0 items-end gap-1.5">
           <Image
             src="/rebuzz.png"

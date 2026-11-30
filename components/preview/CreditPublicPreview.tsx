@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+// import { Loader2 } from "lucide-react";
 
 import { useBusiness } from "@/hooks/useBusiness";
 import { fetchCreditDetail } from "@/services/apiCredit.client";
@@ -10,6 +10,7 @@ import { getTransactionDetail } from "@/services/dashboardServices/apiTransactio
 import CreditDocumentViewer from "@/components/credit/detail/CreditDocumentViewer";
 import { creditState } from "@/components/credit/detail/creditDetailHelpers";
 import type { CreditDocumentType } from "@/components/credit/detail/CreditInvoiceDocument";
+import PublicPreviewSkeleton from "./PublicPreviewSkeleton";
 
 /**
  * The customer-facing view of a credit, living beside the invoice previews at
@@ -67,12 +68,16 @@ export default function CreditPublicPreview({
     enabled: !!credit?.user?.email,
   });
 
+  // if (isLoading || bizLoading) {
+  //   return (
+  //     <div className="fixed inset-0 flex items-center justify-center">
+  //       <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
+  //     </div>
+  //   );
+  // }
+
   if (isLoading || bizLoading) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
-      </div>
-    );
+    return <PublicPreviewSkeleton />;
   }
 
   if (error || !credit) {

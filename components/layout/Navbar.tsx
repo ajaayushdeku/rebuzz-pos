@@ -18,7 +18,7 @@ export default function Navbar() {
 
   return (
     <nav className="w-full border-b bg-white z-200 dark:border-white/10 dark:bg-[#0f1420]">
-      <div className="flex items-center justify-between pl-3 pr-4 py-3">
+      <div className="flex items-center justify-between pl-3 pr-4 py-1.5">
         <div className="flex items-center ">
           <MobileButton />
           <Link

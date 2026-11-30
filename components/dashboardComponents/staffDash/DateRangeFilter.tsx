@@ -10,11 +10,17 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { FilterSelect } from "@/components/ui/FilterSelect";
 import { cn } from "@/lib/utils";
 import { formatDateRangeLabel } from "@/utils/helper";
 import { SectionLabel } from "@/components/ui/ModalShell";
+import { DialogTitle } from "@radix-ui/react-dialog";
 
 export type DateRangeValue = {
   startDate: string;
@@ -231,10 +237,11 @@ export function DateRangeFilter({
     setTempEndDate(new Date(range.endDate));
     setStartInput(range.startDate);
     setEndInput(range.endDate);
-    applyFilters(range, value);
+    // applyFilters(range, value);
   };
 
   const handleStartInputChange = (newValue: string) => {
+    setPreset("");
     setStartInput(newValue);
     const parsed = parseDateStr(newValue);
     if (parsed) {
@@ -247,6 +254,7 @@ export function DateRangeFilter({
   };
 
   const handleEndInputChange = (newValue: string) => {
+    setPreset("");
     setEndInput(newValue);
     const parsed = parseDateStr(newValue);
     if (parsed) {
@@ -263,6 +271,8 @@ export function DateRangeFilter({
 
   const handleSingleDateSelect = (date: Date | undefined) => {
     if (!date) return;
+
+    setPreset("");
     setTempStartDate(date);
     setTempEndDate(date);
     setStartInput(toDateStr(date));
@@ -270,6 +280,10 @@ export function DateRangeFilter({
   };
 
   const handleRangeSelect = (range: { from?: Date; to?: Date } | undefined) => {
+    if (range?.from || range?.to) {
+      setPreset("");
+    }
+
     if (range?.from) {
       setTempStartDate(range.from);
       setStartInput(toDateStr(range.from));
@@ -284,27 +298,72 @@ export function DateRangeFilter({
     }
   };
 
+  // const handleApply = () => {
+  //   if (mode === "single") {
+  //     const d = parseDateStr(startInput) || tempStartDate;
+  //     if (d) {
+  //       const dateStr = toDateStr(d);
+  //       setTempStartDate(d);
+  //       setTempEndDate(d);
+  //       setStartInput(dateStr);
+  //       setEndInput(dateStr);
+  //       applyFilters({ startDate: dateStr, endDate: dateStr });
+  //     }
+  //   } else {
+  //     const start = parseDateStr(startInput) || tempStartDate;
+  //     const end = parseDateStr(endInput) || tempEndDate;
+  //     if (start && end) {
+  //       const [s, e] = start <= end ? [start, end] : [end, start];
+  //       setTempStartDate(s);
+  //       setTempEndDate(e);
+  //       setStartInput(toDateStr(s));
+  //       setEndInput(toDateStr(e));
+  //       applyFilters({ startDate: toDateStr(s), endDate: toDateStr(e) });
+  //     }
+  //   }
+  // };
+
   const handleApply = () => {
+    // Apply a preset only after the user confirms.
+    if (preset) {
+      const start = parseDateStr(startInput) || tempStartDate;
+      const end = parseDateStr(endInput) || tempEndDate;
+
+      if (start && end) {
+        applyFilters(
+          {
+            startDate: toDateStr(start),
+            endDate: toDateStr(end),
+          },
+          preset,
+        );
+      }
+
+      return;
+    }
+
     if (mode === "single") {
       const d = parseDateStr(startInput) || tempStartDate;
+
       if (d) {
         const dateStr = toDateStr(d);
-        setTempStartDate(d);
-        setTempEndDate(d);
-        setStartInput(dateStr);
-        setEndInput(dateStr);
-        applyFilters({ startDate: dateStr, endDate: dateStr });
+
+        applyFilters({
+          startDate: dateStr,
+          endDate: dateStr,
+        });
       }
     } else {
       const start = parseDateStr(startInput) || tempStartDate;
       const end = parseDateStr(endInput) || tempEndDate;
+
       if (start && end) {
         const [s, e] = start <= end ? [start, end] : [end, start];
-        setTempStartDate(s);
-        setTempEndDate(e);
-        setStartInput(toDateStr(s));
-        setEndInput(toDateStr(e));
-        applyFilters({ startDate: toDateStr(s), endDate: toDateStr(e) });
+
+        applyFilters({
+          startDate: toDateStr(s),
+          endDate: toDateStr(e),
+        });
       }
     }
   };
@@ -354,6 +413,25 @@ export function DateRangeFilter({
             "sm:max-h-[calc(100dvh-2rem)]",
           )}
         >
+          <DialogHeader className="border-b border-gray-100 px-4 py-4 dark:border-white/10 sm:px-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                <CalendarDays size={19} />
+              </div>
+
+              <div className="min-w-0 text-left">
+                <DialogTitle className="text-sm font-medium text-gray-900 dark:text-[#e8ecf4]">
+                  Filter by Date
+                </DialogTitle>
+
+                <p className="mt-0.5 text-xs leading-relaxed text-gray-500 dark:text-[#929eb2]">
+                  Choose a specific date or select a date range to filter your
+                  results.
+                </p>
+              </div>
+            </div>
+          </DialogHeader>
+
           {/* Main content */}
           <div
             className={cn(
@@ -423,6 +501,8 @@ export function DateRangeFilter({
                   role="tab"
                   aria-selected={mode === "single"}
                   onClick={() => {
+                    setPreset("");
+
                     setMode("single");
                     const d = tempStartDate || parseDateStr(startInput);
                     if (d) {
@@ -445,7 +525,10 @@ export function DateRangeFilter({
                   type="button"
                   role="tab"
                   aria-selected={mode === "range"}
-                  onClick={() => setMode("range")}
+                  onClick={() => {
+                    setPreset("");
+                    setMode("range");
+                  }}
                   className={cn(
                     "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13px] transition-colors",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
