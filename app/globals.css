@@ -394,3 +394,47 @@
     transform: translateX(4px);
   }
 }
+
+@keyframes splash-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+
+  50% {
+    transform: translateX(100%);
+  }
+
+  100% {
+    transform: translateX(310%);
+  }
+}
+
+.animate-splash-progress {
+  animation: splash-progress 1.8s ease-in-out infinite;
+}
+
+@keyframes invoice-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.animate-invoice-progress {
+  animation: invoice-progress 1.8s ease-in-out infinite;
+}
+
+@keyframes invoice-scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(300%);
+  }
+}
+
+.animate-invoice-scan {
+  animation: invoice-scan 2s ease-in-out infinite;
+}

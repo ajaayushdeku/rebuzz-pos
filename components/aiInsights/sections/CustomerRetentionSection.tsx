@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Copy,
@@ -55,22 +55,6 @@ function copyMessage(message: string) {
     .catch(() => toast.error("Couldn't copy the message"));
 }
 
-// function copyAllMessages(item: RetentionInsight) {
-//   const content = item.styles
-//     .map(
-//       (style) =>
-//         `${style.title}\n${style.messages
-//           .map((message, index) => `Option ${index + 1}: ${message.text}`)
-//           .join("\n")}`,
-//     )
-//     .join("\n\n");
-
-//   navigator.clipboard
-//     .writeText(content)
-//     .then(() => toast.success("All messages copied"))
-//     .catch(() => toast.error("Couldn't copy the messages"));
-// }
-
 const everyText = (days: number) =>
   days <= 1 ? "every day" : `every ${days} days`;
 
@@ -96,7 +80,6 @@ export default function CustomerRetentionSection({
   const money = useMoney();
 
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
-
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   return (
@@ -122,27 +105,25 @@ export default function CustomerRetentionSection({
                 type="button"
                 onClick={() => setIsHistoryOpen(true)}
                 className="
-      inline-flex shrink-0 items-center gap-2
-      rounded-lg border border-[#e2e6ed]
-      bg-white px-3 py-2
-      text-xs font-semibold text-[#596579]
-      transition-all duration-200
-      hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700
-
-      dark:border-[#293750]
-      dark:bg-[#182338]
-      dark:text-[#aab4c4]
-      dark:hover:border-blue-400/40
-      dark:hover:bg-blue-400/10
-      dark:hover:text-blue-300
-    "
+                  inline-flex shrink-0 items-center gap-2
+                  rounded-lg border border-[#e2e6ed]
+                  bg-white px-3 py-2
+                  text-xs font-semibold text-[#596579]
+                  transition-all duration-200
+                  hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700
+                  dark:border-[#293750]
+                  dark:bg-[#182338]
+                  dark:text-[#aab4c4]
+                  dark:hover:border-blue-400/40
+                  dark:hover:bg-blue-400/10
+                  dark:hover:text-blue-300
+                "
               >
                 <History size={14} />
                 <span className="hidden md:block">Feedback history</span>
               </button>
             )}
 
-            {/* Collapse / Expand */}
             <button
               type="button"
               onClick={() => setIsBodyExpanded((prev) => !prev)}
@@ -152,16 +133,16 @@ export default function CustomerRetentionSection({
               }
               title={isBodyExpanded ? "Collapse section" : "Expand section"}
               className="
-  inline-flex shrink-0 items-center justify-center
-  rounded-lg border border-[#e2e6ed]
-  bg-white p-2 text-[#737b89]
-  transition-all duration-200
-  hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600
-  dark:border-[#293750] dark:bg-[#182338]
-  dark:text-[#aab4c4]
-  dark:hover:border-blue-400/40
-  dark:hover:bg-blue-400/10 dark:hover:text-blue-300
-      "
+                inline-flex shrink-0 items-center justify-center
+                rounded-lg border border-[#e2e6ed]
+                bg-white p-2 text-[#737b89]
+                transition-all duration-200
+                hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600
+                dark:border-[#293750] dark:bg-[#182338]
+                dark:text-[#aab4c4]
+                dark:hover:border-blue-400/40
+                dark:hover:bg-blue-400/10 dark:hover:text-blue-300
+              "
             >
               {isBodyExpanded ? (
                 <ChevronUp size={15} />
@@ -239,14 +220,6 @@ export default function CustomerRetentionSection({
                         note: "at their usual pace",
                       },
                     ]}
-                    // footer={
-                    //   <div className="flex flex-wrap items-center gap-2">
-                    //     <CardAction onClick={() => copyAllMessages(item)}>
-                    //       <Copy size={14} aria-hidden />
-                    //       Copy all 12 messages
-                    //     </CardAction>
-                    //   </div>
-                    // }
                     footer={
                       item.phone && item.styles[0]?.messages[0] ? (
                         <CardAction
@@ -273,8 +246,8 @@ export default function CustomerRetentionSection({
                         {item.loyaltyPoints > 0 && (
                           <div>
                             <BodyLabel>Loyalty points</BodyLabel>
-                            <p className="text-[13px] font-semibold tabular-nums flex flex-row items-center gap-1   text-[#3c4043] dark:text-[#e8ecf4]">
-                              <Star className="h-3.5 w-3.5" />{" "}
+                            <p className="flex flex-row items-center gap-1 text-[13px] font-semibold tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                              <Star className="h-3.5 w-3.5" />
                               {item.loyaltyPoints.toLocaleString("en-US")}
                             </p>
                           </div>
@@ -284,7 +257,6 @@ export default function CustomerRetentionSection({
 
                     <MessageSelector
                       styles={item.styles}
-                      // phone={item.phone}
                       tip={item.tip}
                       itemId={item.id}
                       kind={kind}
@@ -323,6 +295,13 @@ function MessageSelector({
   const [showRejectionForm, setShowRejectionForm] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
 
+  // Locally saved edited message.
+  const [editedMessage, setEditedMessage] = useState("");
+
+  // Temporary textarea draft while editing.
+  const [editingDraft, setEditingDraft] = useState("");
+  const [isEditingMessage, setIsEditingMessage] = useState(false);
+
   const { data: feedback = [], isLoading: isFeedbackLoading } =
     useCustomerRetentionFeedback(kind, periodId);
 
@@ -331,20 +310,81 @@ function MessageSelector({
   const activeStyle = styles[selectedStyle];
   const activeMessage = activeStyle?.messages[selectedOption];
 
-  if (!activeStyle || !activeMessage) return null;
-
-  // Find the saved decision for this exact message.
   const savedFeedback = feedback.find(
-    (entry) => entry.messageId === activeMessage.id,
+    (entry) => entry.messageId === activeMessage?.id,
   );
 
+  const displayMessage =
+    savedFeedback?.decision === "approved" && savedFeedback.editedMessage
+      ? savedFeedback.editedMessage
+      : (activeMessage?.text ?? "");
+
+  const originalMessage = activeMessage?.text ?? "";
+
+  const hasEditedMessage = editedMessage.trim() !== originalMessage.trim();
+
+  useEffect(() => {
+    setEditedMessage(displayMessage);
+    setEditingDraft(displayMessage);
+    setIsEditingMessage(false);
+  }, [activeMessage?.id, displayMessage]);
+
+  if (!activeStyle || !activeMessage) return null;
+
   const isSaving = saveFeedback.isPending || isFeedbackLoading;
+
+  // Reset temporary UI state when changing messages or actions.
+  function resetMessageActions() {
+    setShowRejectionForm(false);
+    setRejectionReason("");
+    setIsEditingMessage(false);
+    setEditingDraft(editedMessage);
+  }
+
+  function startEditing() {
+    setEditingDraft(editedMessage);
+    setShowRejectionForm(false);
+    setRejectionReason("");
+    setIsEditingMessage(true);
+  }
+
+  function cancelEditing() {
+    setEditingDraft(editedMessage);
+    setIsEditingMessage(false);
+  }
+
+  function saveEditedMessage() {
+    const normalized = editingDraft.trim();
+
+    if (!normalized) {
+      toast.error("Message cannot be empty");
+      return;
+    }
+
+    setEditedMessage(normalized);
+    setIsEditingMessage(false);
+
+    toast.success("Edit saved. Approve the message to record your changes.");
+  }
 
   async function handleFeedback(
     decision: "approved" | "disapproved",
     reason: string | null = null,
   ) {
     if (!isAdmin || !periodId || isSaving) return;
+
+    const normalizedEditedMessage = editedMessage.trim();
+
+    const finalEditedMessage =
+      decision === "approved" &&
+      normalizedEditedMessage !== originalMessage.trim()
+        ? normalizedEditedMessage
+        : null;
+
+    if (decision === "approved" && !normalizedEditedMessage) {
+      toast.error("Message cannot be empty");
+      return;
+    }
 
     try {
       await saveFeedback.mutateAsync({
@@ -355,7 +395,13 @@ function MessageSelector({
         styleId: activeStyle.id,
         styleTitle: activeStyle.title,
         optionIndex: selectedOption,
+
+        // Always preserve the original AI suggestion.
         message: activeMessage.text,
+
+        // Only persist the edited version when it differs.
+        editedMessage: finalEditedMessage,
+
         decision,
         rejectionReason: decision === "disapproved" ? reason : null,
         style: null,
@@ -363,10 +409,13 @@ function MessageSelector({
 
       setShowRejectionForm(false);
       setRejectionReason("");
+      setIsEditingMessage(false);
 
       toast.success(
         decision === "approved"
-          ? "Message approved"
+          ? finalEditedMessage
+            ? "Edited message approved"
+            : "Message approved"
           : "Message marked as not suitable",
       );
     } catch (error) {
@@ -403,8 +452,7 @@ function MessageSelector({
                 onClick={() => {
                   setSelectedStyle(index);
                   setSelectedOption(0);
-                  setShowRejectionForm(false);
-                  setRejectionReason("");
+                  resetMessageActions();
                 }}
                 className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-left transition-all duration-200 ${
                   active
@@ -455,8 +503,7 @@ function MessageSelector({
                           type="button"
                           onClick={() => {
                             setSelectedOption(index);
-                            setShowRejectionForm(false);
-                            setRejectionReason("");
+                            resetMessageActions();
                           }}
                           aria-pressed={active}
                           className={`rounded-md px-3 py-1.5 text-[10px] font-semibold transition-all duration-200 ${
@@ -472,39 +519,144 @@ function MessageSelector({
                   </div>
                 </div>
 
-                {/* Preview heading and copy */}
+                {/* Preview heading and actions */}
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9299a5] dark:text-[#8491a6]">
-                    Message preview
+                    {isEditingMessage ? "Edit message" : "Message preview"}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => copyMessage(activeMessage.text)}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
-                  >
-                    <Copy size={11} aria-hidden />
-                    Copy
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {!isEditingMessage && isAdmin && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={startEditing}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
+                      >
+                        Edit
+                      </button>
+                    )}
+
+                    {!isEditingMessage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyMessage(
+                            hasEditedMessage ? editedMessage : originalMessage,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
+                      >
+                        <Copy size={11} aria-hidden />
+                        Copy
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <p className="mt-1 rounded-md border border-[#e8eaed] bg-white px-3 py-2 text-[12px] italic leading-relaxed text-[#5f6368] dark:border-white/10 dark:bg-white/5 dark:text-[#a9b4c7]">
-                  “{activeMessage.text}”
-                </p>
+                {/* Editing area */}
+                {isEditingMessage ? (
+                  <div className="mt-1 space-y-2">
+                    <textarea
+                      value={editingDraft}
+                      onChange={(event) => setEditingDraft(event.target.value)}
+                      maxLength={2000}
+                      rows={5}
+                      disabled={isSaving}
+                      placeholder="Edit the suggested message..."
+                      className="
+                        w-full resize-y rounded-lg
+                        border border-blue-200 bg-white
+                        px-3 py-2.5 text-[12px] leading-relaxed
+                        text-[#5f6368] outline-none
+                        transition-all
+                        focus:border-blue-400 focus:ring-2 focus:ring-blue-100
+                        disabled:cursor-not-allowed disabled:opacity-50
+                        dark:border-blue-400/20 dark:bg-[#182338]
+                        dark:text-[#e8ecf4]
+                        dark:focus:border-blue-400/50
+                        dark:focus:ring-blue-400/10
+                      "
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9299a5] dark:text-[#8491a6]">
+                        {editingDraft.length}/2000 characters
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={cancelEditing}
+                          className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#737b89] transition-colors hover:bg-[#f1f3f6] disabled:opacity-50 dark:text-[#aab4c4] dark:hover:bg-white/5"
+                        >
+                          Cancel
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isSaving || !editingDraft.trim()}
+                          onClick={saveEditedMessage}
+                          className="
+                            inline-flex items-center gap-1.5
+                            rounded-lg bg-blue-600 px-3 py-1.5
+                            text-[11px] font-semibold text-white
+                            transition-colors hover:bg-blue-700
+                            disabled:cursor-not-allowed disabled:opacity-50
+                          "
+                        >
+                          <Check size={12} />
+                          Save edit
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* Original AI suggestion */}
+                    <div className="space-y-1.5">
+                      <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#899fb5]">
+                        Original suggestion
+                      </p>
+
+                      <p className="mt-1 whitespace-pre-wrap rounded-md border border-[#e8eaed] bg-white px-3 py-2 text-[12px] italic leading-relaxed text-[#5f6368] dark:border-white/10 dark:bg-white/5 dark:text-[#a9b4c7]">
+                        “{originalMessage}”
+                      </p>
+                    </div>
+
+                    {/* Locally edited message */}
+                    {hasEditedMessage && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#244074] dark:text-blue-300">
+                            Edited message
+                          </p>
+
+                          <span className="text-[10px] font-medium text-[#89909c] dark:text-[#8491a6]">
+                            Not yet approved
+                          </span>
+                        </div>
+
+                        <p className="mt-1 whitespace-pre-wrap rounded-md border border-[#e8eaed] bg-white px-3 py-2 text-[12px] italic leading-relaxed text-[#5f6368] dark:border-white/10 dark:bg-white/5 dark:text-[#a9b4c7]">
+                          “{editedMessage}”
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Feedback controls */}
                 {isAdmin && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0f3] pt-3 dark:border-white/10">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-medium text-[#9299a5] dark:text-[#8491a6]">
-                        Is this message suitable?
-                      </span>
-                    </div>
+                    <span className="text-[10px] font-medium text-[#9299a5] dark:text-[#8491a6]">
+                      Is this message suitable?
+                    </span>
 
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || isEditingMessage}
                         onClick={() => handleFeedback("approved")}
                         aria-pressed={savedFeedback?.decision === "approved"}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -519,7 +671,7 @@ function MessageSelector({
 
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || isEditingMessage}
                         onClick={() => {
                           if (showRejectionForm) {
                             setShowRejectionForm(false);
@@ -548,24 +700,25 @@ function MessageSelector({
                   </div>
                 )}
 
+                {/* Rejection form */}
                 {showRejectionForm && (
                   <div
                     className="
-      mt-3 space-y-3 rounded-xl
-      border border-rose-200/80
-      bg-gradient-to-br from-rose-50 via-white to-[#fff7f7]
-      p-3.5 shadow-sm shadow-rose-100/60
-
-      dark:border-rose-400/20
-      dark:bg-gradient-to-br dark:from-[#2b202b]
-      dark:via-[#241e2a] dark:to-[#211e2a]
-      dark:shadow-black/10
-    "
+                      mt-3 space-y-3 rounded-xl
+                      border border-rose-200/80
+                      bg-gradient-to-br from-rose-50 via-white to-[#fff7f7]
+                      p-3.5 shadow-sm shadow-rose-100/60
+                      dark:border-rose-400/20
+                      dark:bg-gradient-to-br dark:from-[#2b202b]
+                      dark:via-[#241e2a] dark:to-[#211e2a]
+                      dark:shadow-black/10
+                    "
                   >
                     <div>
                       <p className="text-[12px] font-semibold text-rose-800 dark:text-rose-200">
                         Why is this message not suitable?
                       </p>
+
                       <p className="mt-0.5 text-[11px] leading-relaxed text-rose-700/70 dark:text-[#b9aab9]">
                         Optionally explain what should be improved.
                       </p>
@@ -579,24 +732,23 @@ function MessageSelector({
                       placeholder="e.g. The message doesn't reflect this customer's usual preferences..."
                       maxLength={500}
                       rows={3}
-                      disabled={isSaving}
+                      disabled={isSaving || isEditingMessage}
                       className="
-        w-full resize-none rounded-lg
-        border border-rose-200/90
-        bg-white/90 px-3 py-2.5
-        text-[12px] leading-relaxed text-[#37313a]
-        outline-none transition-all duration-200
-        placeholder:text-[#aaa0a7]
-        focus:border-rose-400 focus:ring-2 focus:ring-rose-100
-        disabled:cursor-not-allowed disabled:opacity-50
-
-        dark:border-[#51404e]
-        dark:bg-[#191923]/80
-        dark:text-[#eee7ef]
-        dark:placeholder:text-[#887c8b]
-        dark:focus:border-rose-400/60
-        dark:focus:ring-rose-400/10
-      "
+                        w-full resize-none rounded-lg
+                        border border-rose-200/90
+                        bg-white/90 px-3 py-2.5
+                        text-[12px] leading-relaxed text-[#37313a]
+                        outline-none transition-all duration-200
+                        placeholder:text-[#aaa0a7]
+                        focus:border-rose-400 focus:ring-2 focus:ring-rose-100
+                        disabled:cursor-not-allowed disabled:opacity-50
+                        dark:border-[#51404e]
+                        dark:bg-[#191923]/80
+                        dark:text-[#eee7ef]
+                        dark:placeholder:text-[#887c8b]
+                        dark:focus:border-rose-400/60
+                        dark:focus:ring-rose-400/10
+                      "
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -607,27 +759,27 @@ function MessageSelector({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={isSaving}
+                          disabled={isSaving || isEditingMessage}
                           onClick={() => {
                             setShowRejectionForm(false);
                             setRejectionReason("");
                           }}
                           className="
-            rounded-lg px-3 py-1.5
-            text-[11px] font-semibold
-            text-[#756773] transition-colors
-            hover:bg-rose-100/70
-            disabled:cursor-not-allowed disabled:opacity-50
-            dark:text-[#c0b2c1]
-            dark:hover:bg-white/[0.06]
-          "
+                            rounded-lg px-3 py-1.5
+                            text-[11px] font-semibold
+                            text-[#756773] transition-colors
+                            hover:bg-rose-100/70
+                            disabled:cursor-not-allowed disabled:opacity-50
+                            dark:text-[#c0b2c1]
+                            dark:hover:bg-white/[0.06]
+                          "
                         >
                           Cancel
                         </button>
 
                         <button
                           type="button"
-                          disabled={isSaving}
+                          disabled={isSaving || isEditingMessage}
                           onClick={() =>
                             handleFeedback(
                               "disapproved",
@@ -635,19 +787,19 @@ function MessageSelector({
                             )
                           }
                           className="
-            inline-flex items-center gap-1.5
-            rounded-lg border border-rose-700/10
-            bg-rose-600 px-3 py-1.5
-            text-[11px] font-semibold text-white
-            shadow-sm shadow-rose-900/10
-            transition-all duration-200
-            hover:bg-rose-700 hover:shadow-md
-            active:scale-[0.98]
-            disabled:cursor-not-allowed disabled:opacity-50
-            dark:border-rose-300/10
-            dark:bg-rose-500/90
-            dark:hover:bg-rose-500
-          "
+                            inline-flex items-center gap-1.5
+                            rounded-lg border border-rose-700/10
+                            bg-rose-600 px-3 py-1.5
+                            text-[11px] font-semibold text-white
+                            shadow-sm shadow-rose-900/10
+                            transition-all duration-200
+                            hover:bg-rose-700 hover:shadow-md
+                            active:scale-[0.98]
+                            disabled:cursor-not-allowed disabled:opacity-50
+                            dark:border-rose-300/10
+                            dark:bg-rose-500/90
+                            dark:hover:bg-rose-500
+                          "
                         >
                           <ThumbsDown size={12} />
                           Confirm rejection
@@ -657,11 +809,14 @@ function MessageSelector({
                   </div>
                 )}
 
+                {/* Saved feedback status */}
                 {savedFeedback && (
                   <div className="mt-2 space-y-1">
                     <p className="text-[10px] text-[#9299a5] dark:text-[#8491a6]">
                       {savedFeedback.decision === "approved"
-                        ? "This message has been approved."
+                        ? savedFeedback.editedMessage
+                          ? "This message has been approved with your edits."
+                          : "This message has been approved."
                         : "This message has been marked as not suitable."}
                     </p>
 

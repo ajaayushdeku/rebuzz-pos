@@ -227,7 +227,7 @@ export default function User({ initialBusinessName, businessLogo }: UserProps) {
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            className="group flex h-auto items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-white/[0.07]"
+            className="group flex h-auto items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-white/[0.07] cursor-pointer"
           >
             {businessLogo ? (
               <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-gray-200 bg-white dark:border-white/15">

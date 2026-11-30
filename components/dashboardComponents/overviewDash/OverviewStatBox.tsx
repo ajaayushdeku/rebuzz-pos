@@ -166,9 +166,9 @@ const OverviewStatBox = ({
                 {comparisonDateRangeLabel}
               </span>
               {periodLabel && (
-                <p className="text-[11px] text-gray-400 dark:text-[#7b869b]">
+                <span className="text-[11px] text-gray-400 dark:text-[#7b869b]">
                   {periodLabel}
-                </p>
+                </span>
               )}
             </p>
           )}

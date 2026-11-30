@@ -154,21 +154,76 @@ function Section({
 function ProfileSkeleton() {
   return (
     <div className="overflow-hidden rounded-2xl border border-[#e3e3e3] bg-white dark:border-white/10 dark:bg-[#161d2e]">
-      <div className="flex items-center gap-5 p-6">
-        <div className="h-20 w-20 shrink-0 animate-pulse rounded-xl bg-gray-100 dark:bg-white/10" />
-        <div className="space-y-2">
-          <div className="h-5 w-48 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
-          <div className="h-3 w-24 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+      {/* Business identity */}
+      <div className="relative flex flex-col items-center gap-4 overflow-hidden px-6 pb-6 pt-10">
+        {/* Ambient background */}
+        <div className="pointer-events-none absolute left-1/2 top-2 h-44 w-44 -translate-x-1/2 rounded-full bg-gradient-to-br from-blue-400/20 via-indigo-400/15 to-violet-400/20 blur-3xl" />
+
+        <div className="pointer-events-none absolute left-1/2 top-6 h-44 w-44 -translate-x-1/2 rounded-full border border-[#dadce0]/70 dark:border-white/10" />
+
+        {/* Logo */}
+        <div className="relative z-10 h-36 w-36 shrink-0 animate-pulse rounded-full border-4 border-white bg-gray-100 ring-1 ring-[#dadce0]/80 dark:border-[#161d2e] dark:bg-white/10 dark:ring-white/15" />
+
+        {/* Business name and badges */}
+        <div className="relative z-10 flex w-full flex-col items-center gap-3">
+          <div className="h-6 w-52 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+
+          <div className="flex items-center justify-center gap-2">
+            <div className="h-6 w-24 animate-pulse rounded-full bg-gray-100 dark:bg-white/10" />
+            <div className="h-6 w-36 animate-pulse rounded-full bg-gray-100 dark:bg-white/10" />
+          </div>
         </div>
       </div>
-      <div className="border-t border-[#e8eaed] p-6 dark:border-white/10">
-        <div className="grid gap-6 sm:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, i) => (
+
+      {/* Owner & contact */}
+      <div className="border-t border-[#e8eaed] px-6 py-5 dark:border-white/10">
+        <div className="mb-4 space-y-2">
+          <div className="h-4 w-32 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          <div className="h-3 w-64 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, i) => (
             <div key={i} className="space-y-2">
-              <div className="h-2.5 w-16 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
-              <div className="h-4 w-32 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+              <div className="h-3 w-28 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+              <div className="h-4 w-40 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Location */}
+      <div className="border-t border-[#e8eaed] px-6 py-5 dark:border-white/10">
+        <div className="mb-4 space-y-2">
+          <div className="h-4 w-20 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          <div className="h-3 w-72 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="h-3 w-20 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-4 w-40 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          </div>
+
+          <div className="space-y-2 sm:col-span-2">
+            <div className="h-3 w-28 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-10 w-full animate-pulse rounded-lg bg-gray-100 dark:bg-white/10" />
+          </div>
+        </div>
+      </div>
+
+      {/* Tax details */}
+      <div className="border-t border-[#e8eaed] px-6 py-5 dark:border-white/10">
+        <div className="mb-4 space-y-2">
+          <div className="h-4 w-24 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          <div className="h-3 w-72 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="h-3 w-20 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-4 w-36 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          </div>
         </div>
       </div>
     </div>

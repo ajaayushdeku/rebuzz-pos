@@ -71,7 +71,7 @@ export default function Sidebar() {
     >
       <div
         className={cn(
-          "my-1  pt-3 pb-2 flex shrink-0 items-center border-b border-gray-100 px-1  dark:border-white/10 sm:my-2",
+          "my-1   pb-2 flex shrink-0 items-center border-b border-gray-100 px-1  dark:border-white/10 sm:my-2",
           "transition-all duration-300 ease-in-out motion-reduce:transition-none",
           isCollapsed ? "justify-center" : "justify-between",
         )}

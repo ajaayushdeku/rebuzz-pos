@@ -43,6 +43,7 @@ import PaymentReceiptModal from "@/components/credit/detail/PaymentReceiptModal"
 import CreditSendModal from "@/components/credit/detail/CreditSendModal";
 import CreditCustomerPreviewModal from "@/components/credit/detail/CreditCustomerPreviewModal";
 import ErrorState from "@/components/ui/ErrorState";
+import CreditDetailSkeleton from "@/components/credit/detail/CreditDetailSkeleton";
 
 /**
  * Credit detail — the invoice detail page seen from the credit's side.
@@ -284,15 +285,19 @@ export default function CreditDetailPage() {
   };
 
   // ── States ──────────────────────────────────────────────────────────────
+  // if (isLoading) {
+  //   return (
+  //     <div className="min-h-screen bg-gray-50 flex items-center justify-center dark:bg-[#0f1420]">
+  //       <div className="flex items-center gap-2 text-gray-400 text-sm dark:text-[#9aa6bd]">
+  //         <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent dark:border-[#7ba2e3] dark:border-t-transparent rounded-full animate-spin" />
+  //         Loading credit...
+  //       </div>
+  //     </div>
+  //   );
+  // }
+
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center dark:bg-[#0f1420]">
-        <div className="flex items-center gap-2 text-gray-400 text-sm dark:text-[#9aa6bd]">
-          <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent dark:border-[#7ba2e3] dark:border-t-transparent rounded-full animate-spin" />
-          Loading credit...
-        </div>
-      </div>
-    );
+    return <CreditDetailSkeleton />;
   }
 
   if (error || !credit) {

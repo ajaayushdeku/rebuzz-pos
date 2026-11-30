@@ -2,13 +2,14 @@
 
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+// import { Loader2 } from "lucide-react";
 
 import { useBusiness } from "@/hooks/useBusiness";
 import { getTicketByInvoice } from "@/services/apiTicket.client";
 import { getTransactionDetail } from "@/services/dashboardServices/apiTransactionClient";
 import { useInvoiceCredit } from "../invoice/modals/useInvoiceTicket";
 import InvoicePreview from "../invoice/InvoicePreview";
+import PublicPreviewSkeleton from "./PublicPreviewSkeleton";
 
 type InvoiceType = "proforma" | "invoice" | "tax";
 
@@ -81,12 +82,17 @@ const PublicPreviewPage = ({ type }: { type: InvoiceType }) => {
 
   // console.log("Bill Data:", billData);
 
-  if (invLoading || bizLoading || billLoading)
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
-      </div>
-    );
+  // if (invLoading || bizLoading || billLoading)
+  //   return (
+  //     <div className="fixed inset-0 flex items-center justify-center">
+  //       <Loader2 className="h-8 w-8 animate-spin dark:text-[#7ba2e3]" />
+  //     </div>
+  //   );
+
+  if (invLoading || bizLoading || billLoading) {
+    return <PublicPreviewSkeleton />;
+  }
+
   if (!invoice)
     return (
       <div className="p-20 text-center dark:text-[#c3ccdc]">

@@ -23,6 +23,7 @@ export function useCachedOverviewInsight() {
     queryFn: fetchCachedOverviewInsight,
     staleTime: Infinity,
     gcTime: 24 * 60 * 60 * 1000,
+    // refetchOnMount: "always",
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
