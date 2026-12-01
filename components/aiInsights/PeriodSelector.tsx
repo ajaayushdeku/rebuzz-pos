@@ -127,9 +127,13 @@ export default function PeriodSelector({
     };
   });
 
-  const kinds = data?.kinds ?? [
-    { kind: "month" as PeriodKind, label: "Monthly" },
+  const DEFAULT_KINDS: { kind: PeriodKind; label: string }[] = [
+    { kind: "month", label: "Monthly" },
+    { kind: "quarter", label: "Quarterly" },
+    { kind: "year", label: "Yearly" },
   ];
+
+  const kinds = data?.kinds?.length ? data.kinds : DEFAULT_KINDS;
 
   const allGenerated =
     !!current && total > 0 && current.generatedSections >= total;
@@ -258,7 +262,7 @@ export default function PeriodSelector({
 
               <div className="grid w-full min-w-0 grid-cols-2 items-center gap-2">
                 {/* Period type */}
-                <div className="flex h-10 min-w-0 w-full items-center rounded-lg bg-slate-100 p-1 dark:bg-[#101827]">
+                <div className="flex h-10 min-w-0 w-full items-center gap-0.5 rounded-lg bg-slate-100 p-1 dark:bg-[#101827]">
                   {kinds.map((option) => {
                     const active = option.kind === kind;
 
@@ -275,22 +279,21 @@ export default function PeriodSelector({
                           })
                         }
                         className={`
-            min-w-0 flex-1 cursor-pointer truncate rounded-md px-1.5 py-2
-            text-[10px] font-semibold transition-all duration-200
-            sm:px-2 sm:text-[11px]
-            ${
-              active
-                ? "bg-white text-[#244074] shadow-sm dark:bg-[#293750] dark:text-blue-200"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
-            }
-          `}
+          min-w-0 flex-1 cursor-pointer truncate rounded-md px-1.5 py-2
+          text-[10px] font-semibold transition-all duration-200
+          sm:px-2 sm:text-[11px]
+          ${
+            active
+              ? "bg-white text-[#244074] shadow-sm dark:bg-[#293750] dark:text-blue-200"
+              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+          }
+        `}
                       >
-                        {option.label.replace("ly", "")}
+                        {option.label}
                       </button>
                     );
                   })}
                 </div>
-
                 {/* Period dropdown */}
                 <div className="relative z-40 min-w-0 w-full">
                   <FilterSelect

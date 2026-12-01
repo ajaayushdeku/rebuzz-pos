@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import ProductFormModal from "@/components/product/ProductFormModal";
 import { useProductsList } from "@/hooks/useProductsList";
 import { useSubscriptionType } from "@/hooks/useSubscriptionType";
@@ -42,14 +43,14 @@ import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
 import type { StaffingInsight } from "@/lib/ai-insights/sections/staffing";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
-import ProviderSwitchNotice from "./sections/ProviderSwitchNotice";
+// import ProviderSwitchNotice from "./sections/ProviderSwitchNotice";
 import type { Product } from "@/lib/types/product";
 import ProductDetailModal from "../product/ProductDetailModal";
 import EditAddonModal, {
   AddonFormValues,
 } from "../settingsComponents/addons/EditAddonModal";
 import { useCreateAddon } from "@/hooks/useAddons";
-import PeriodInsightsOverview from "./PeriodInsightsOverview";
+// import PeriodInsightsOverview from "./PeriodInsightsOverview";
 import ProviderMarkDefs from "../settingsComponents/apiKeys/ProviderMarkDefs";
 import type {
   FestivalPrep,
@@ -387,13 +388,42 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   };
 
   // ── Which period ────────────────────────────────────────────────────────
-  const [kind, setKind] = useState<PeriodKind>("month");
-  const [chosenId, setChosenId] = useState<string | null>(null);
+
+  // ── Which period ────────────────────────────────────────────────────────
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const urlKind = searchParams.get("kind");
+  const urlPeriod = searchParams.get("period");
+
+  const kind: PeriodKind =
+    urlKind === "month" || urlKind === "quarter" || urlKind === "year"
+      ? urlKind
+      : "month";
+
+  const [chosenId, setChosenId] = useState<string | null>(urlPeriod);
 
   const periodList = usePeriodList(kind);
-  // The service names its own default — the most recent completed period. Waited
-  // for rather than guessed, so every cache key is a real period id.
+
   const periodId = chosenId ?? periodList.data?.default ?? null;
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams.toString());
+
+    params.set("kind", kind);
+
+    if (periodId) {
+      params.set("period", periodId);
+    } else {
+      params.delete("period");
+    }
+
+    const nextUrl = `?${params.toString()}`;
+
+    if (nextUrl !== `?${searchParams.toString()}`) {
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [kind, periodId, searchParams, router]);
 
   const insights = usePeriodInsights(kind, periodId);
   const stored = insights.data?.sections ?? {};
@@ -508,6 +538,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           kind={kind}
           periodId={periodId ?? ""}
           isAdmin={isAdmin}
+          resultType={retentionSection.data?.resultType}
+          guidance={
+            typeof retentionSection.data?.extra?.guidance === "string"
+              ? retentionSection.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -524,6 +560,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           onAddToMenu={handleAddToMenu}
           onViewProduct={handleViewProduct}
           productLimitLoading={productLimitLoading}
+          resultType={menuSuggestions.data?.resultType}
+          guidance={
+            typeof menuSuggestions.data?.extra?.guidance === "string"
+              ? menuSuggestions.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -538,6 +580,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           kind={kind}
           periodId={periodId ?? ""}
           promptVersion={stored["slow-items"]?.promptVersion ?? ""}
+          resultType={slowItems.data?.resultType}
+          guidance={
+            typeof slowItems.data?.extra?.guidance === "string"
+              ? slowItems.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -552,6 +600,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           kind={kind}
           periodId={periodId ?? ""}
           promptVersion={stored.pricing?.promptVersion ?? "v4"}
+          resultType={pricingSection.data?.resultType}
+          guidance={
+            typeof pricingSection.data?.extra?.guidance === "string"
+              ? pricingSection.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -563,6 +617,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={hours}
           state={hourPlaybook}
           onDismiss={dismiss}
+          resultType={hourPlaybook.data?.resultType}
+          guidance={
+            typeof hourPlaybook.data?.extra?.guidance === "string"
+              ? hourPlaybook.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -574,6 +634,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={sales}
           state={salesRecommendations}
           onDismiss={dismiss}
+          resultType={salesRecommendations.data?.resultType}
+          guidance={
+            typeof salesRecommendations.data?.extra?.guidance === "string"
+              ? salesRecommendations.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -585,6 +651,12 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={staffing}
           state={staffingSection}
           onDismiss={dismiss}
+          resultType={staffingSection.data?.resultType}
+          guidance={
+            typeof staffingSection.data?.extra?.guidance === "string"
+              ? staffingSection.data.extra.guidance
+              : null
+          }
         />
       ),
     },
@@ -709,12 +781,14 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         kind={kind}
         periodId={periodId}
         onChange={(next) => {
-          if (next.kind !== kind) {
-            setKind(next.kind);
-            setChosenId(null);
-          } else {
-            setChosenId(next.periodId);
-          }
+          const params = new URLSearchParams(searchParams.toString());
+
+          params.set("kind", next.kind);
+          params.set("period", next.periodId);
+
+          router.push(`?${params.toString()}`, { scroll: false });
+
+          setChosenId(next.periodId);
 
           // Dismissals belong to the period they were made in.
           setDismissed(new Set());

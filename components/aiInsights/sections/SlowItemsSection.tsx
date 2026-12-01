@@ -70,6 +70,8 @@ export default function SlowItemsSection({
   kind,
   periodId,
   promptVersion,
+  guidance,
+  resultType,
 }: {
   items: SlowItemInsight[];
   state: AiSectionState<SlowItemInsight>;
@@ -77,6 +79,8 @@ export default function SlowItemsSection({
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
 
@@ -241,103 +245,115 @@ export default function SlowItemsSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="cards"
-            noSalesMessage={`No sales in ${windowText}, so there is nothing to compare.`}
-            nothingFlaggedMessage="Every item on your menu is selling steadily. Nothing to fix right now."
-            emptyMessage="No slow items flagged right now."
-          >
-            <CardGrid>
-              {items.map((item) => {
-                const move = item.move;
-                const isDismissed = item.status === "dismissed";
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                How to build better slow-moving item insights
+              </p>
+              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
+                {guidance}
+              </p>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="cards"
+              noSalesMessage={`No sales in ${windowText}, so there is nothing to compare.`}
+              nothingFlaggedMessage="Every item on your menu is selling steadily. Nothing to fix right now."
+              emptyMessage="No slow items flagged right now."
+            >
+              <CardGrid>
+                {items.map((item) => {
+                  const move = item.move;
+                  const isDismissed = item.status === "dismissed";
 
-                const isApplied =
-                  item.status === "applied" ||
-                  completedFreebieIds.has(item.id) ||
-                  completedDiscountIds.has(item.id);
+                  const isApplied =
+                    item.status === "applied" ||
+                    completedFreebieIds.has(item.id) ||
+                    completedDiscountIds.has(item.id);
 
-                return (
-                  <InsightCard
-                    key={item.id}
-                    accent={KIND[item.kind].accent}
-                    lead={
-                      <LeadTile accent={KIND[item.kind].accent}>
-                        {item.icon}
-                      </LeadTile>
-                    }
-                    label={KIND[item.kind].label}
-                    title={item.name}
-                    onDismiss={() => onDismiss(item.id)}
-                    dismissLabel={item.name}
-                    metrics={[
-                      {
-                        label: item.kind === "drop" ? "Sales change" : "Status",
-                        value: item.signal,
-                        valueClassName: "text-red-600 dark:text-red-300",
-                      },
-                      { label: "Pace", value: item.context },
-                    ]}
-                    footer={
-                      isApplied ? (
-                        <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-                          <CheckCircle2 size={14} aria-hidden />
-                          {item.actionType === "discount-applied" ||
-                          completedDiscountIds.has(item.id)
-                            ? "Discount applied"
-                            : item.actionType === "freebie-created" ||
-                                completedFreebieIds.has(item.id)
-                              ? "Free-item offer created"
-                              : "Action completed"}
-                        </div>
-                      ) : isDismissed ? (
-                        <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f8f9fa] px-3 py-2.5 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
-                          <CheckCircle2 size={14} aria-hidden />
-                          Dismissed
-                        </div>
-                      ) : move === "freebie" ? (
-                        <CardAction
-                          onClick={() => handleFreebieSuggestion(item)}
+                  return (
+                    <InsightCard
+                      key={item.id}
+                      accent={KIND[item.kind].accent}
+                      lead={
+                        <LeadTile accent={KIND[item.kind].accent}>
+                          {item.icon}
+                        </LeadTile>
+                      }
+                      label={KIND[item.kind].label}
+                      title={item.name}
+                      onDismiss={() => onDismiss(item.id)}
+                      dismissLabel={item.name}
+                      metrics={[
+                        {
+                          label:
+                            item.kind === "drop" ? "Sales change" : "Status",
+                          value: item.signal,
+                          valueClassName: "text-red-600 dark:text-red-300",
+                        },
+                        { label: "Pace", value: item.context },
+                      ]}
+                      footer={
+                        isApplied ? (
+                          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                            <CheckCircle2 size={14} aria-hidden />
+                            {item.actionType === "discount-applied" ||
+                            completedDiscountIds.has(item.id)
+                              ? "Discount applied"
+                              : item.actionType === "freebie-created" ||
+                                  completedFreebieIds.has(item.id)
+                                ? "Free-item offer created"
+                                : "Action completed"}
+                          </div>
+                        ) : isDismissed ? (
+                          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f8f9fa] px-3 py-2.5 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
+                            <CheckCircle2 size={14} aria-hidden />
+                            Dismissed
+                          </div>
+                        ) : move === "freebie" ? (
+                          <CardAction
+                            onClick={() => handleFreebieSuggestion(item)}
+                          >
+                            {pendingFreebieOffers[item.id]
+                              ? "Finish offer setup"
+                              : item.action}
+                          </CardAction>
+                        ) : move === "discount" ? (
+                          <CardAction
+                            onClick={() => handleDiscountSuggestion(item)}
+                          >
+                            {item.action}
+                          </CardAction>
+                        ) : (
+                          <CardAction href={MOVE_HREF[move]}>
+                            {item.action}
+                          </CardAction>
+                        )
+                      }
+                    >
+                      <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
+                        {item.description}
+                      </p>
+
+                      <div className="mt-auto">
+                        <Recommendation
+                          title={
+                            item.tips.length > 1
+                              ? "Things to try"
+                              : "Recommendation"
+                          }
                         >
-                          {pendingFreebieOffers[item.id]
-                            ? "Finish offer setup"
-                            : item.action}
-                        </CardAction>
-                      ) : move === "discount" ? (
-                        <CardAction
-                          onClick={() => handleDiscountSuggestion(item)}
-                        >
-                          {item.action}
-                        </CardAction>
-                      ) : (
-                        <CardAction href={MOVE_HREF[move]}>
-                          {item.action}
-                        </CardAction>
-                      )
-                    }
-                  >
-                    <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-                      {item.description}
-                    </p>
-
-                    <div className="mt-auto">
-                      <Recommendation
-                        title={
-                          item.tips.length > 1
-                            ? "Things to try"
-                            : "Recommendation"
-                        }
-                      >
-                        <TipList tips={item.tips} />
-                      </Recommendation>
-                    </div>
-                  </InsightCard>
-                );
-              })}
-            </CardGrid>
-          </AiSectionBody>
+                          <TipList tips={item.tips} />
+                        </Recommendation>
+                      </div>
+                    </InsightCard>
+                  );
+                })}
+              </CardGrid>
+            </AiSectionBody>
+          )}
         </div>
       </div>
 

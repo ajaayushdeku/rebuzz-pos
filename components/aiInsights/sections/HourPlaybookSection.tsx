@@ -98,11 +98,14 @@ export default function HourPlaybookSection({
   items,
   state,
   onDismiss,
+  guidance,
+  resultType,
 }: {
-  /** The hours still on the page, after dismissals. */
   items: HourInsight[];
   state: AiSectionState<HourInsight>;
   onDismiss: (id: string) => void;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   // The period these cards describe, or this section's own rolling window
   // when there is none — see components/aiInsights/periodLabel.tsx.
@@ -169,72 +172,84 @@ export default function HourPlaybookSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="cards"
-            noSalesMessage={`Not enough orders in ${windowText} to read an hourly pattern. It needs at least 20 orders over 7 trading days.`}
-            nothingFlaggedMessage="Your hours are evenly busy. No hour stands out right now."
-            emptyMessage="No hourly plays right now."
-          >
-            <CardGrid>
-              {items.map((item) => {
-                const tone = busynessTone(item.busynessPct);
-                const Icon = KIND_ICON[item.kind];
-                return (
-                  <InsightCard
-                    key={item.id}
-                    accent={tone.accent}
-                    lead={
-                      <span
-                        className={`flex h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[14px] font-bold ${tone.pill}`}
-                      >
-                        <Icon
-                          size={15}
-                          strokeWidth={2.5}
-                          aria-hidden
-                          className="shrink-0"
-                        />
-                        {item.time}
-                      </span>
-                    }
-                    label={<KindLabel kind={item.kind} />}
-                    title={item.title}
-                    onDismiss={() => onDismiss(item.id)}
-                    dismissLabel={`${item.time} ${item.title}`}
-                    // Busyness, not occupancy: the POS counts orders, not seats,
-                    // so this hour is compared with the busiest one.
-                    metrics={[
-                      {
-                        label: "Busyness",
-                        value: `${item.busynessPct}%`,
-                        valueClassName: tone.text,
-                        note: "of busiest hour",
-                      },
-                      {
-                        label: "Orders / day",
-                        value: ordersLabel(item.ordersPerDay),
-                      },
-                      {
-                        label: "Per order",
-                        value:
-                          item.avgOrder === null ? "—" : money(item.avgOrder),
-                      },
-                    ]}
-                  >
-                    <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-                      {item.description}
-                    </p>
-                    <div className="mt-auto">
-                      <Recommendation title="Play for this hour">
-                        <TipList tips={item.tips} />
-                      </Recommendation>
-                    </div>
-                  </InsightCard>
-                );
-              })}
-            </CardGrid>
-          </AiSectionBody>
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                How to build better hourly insights
+              </p>
+
+              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
+                {guidance}
+              </p>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="cards"
+              noSalesMessage={`Not enough orders in ${windowText} to read an hourly pattern. It needs at least 20 orders over 7 trading days.`}
+              nothingFlaggedMessage="Your hours are evenly busy. No hour stands out right now."
+              emptyMessage="No hourly plays right now."
+            >
+              <CardGrid>
+                {items.map((item) => {
+                  const tone = busynessTone(item.busynessPct);
+                  const Icon = KIND_ICON[item.kind];
+
+                  return (
+                    <InsightCard
+                      key={item.id}
+                      accent={tone.accent}
+                      lead={
+                        <span
+                          className={`flex h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[14px] font-bold ${tone.pill}`}
+                        >
+                          <Icon
+                            size={15}
+                            strokeWidth={2.5}
+                            aria-hidden
+                            className="shrink-0"
+                          />
+                          {item.time}
+                        </span>
+                      }
+                      label={<KindLabel kind={item.kind} />}
+                      title={item.title}
+                      onDismiss={() => onDismiss(item.id)}
+                      dismissLabel={`${item.time} ${item.title}`}
+                      metrics={[
+                        {
+                          label: "Busyness",
+                          value: `${item.busynessPct}%`,
+                          valueClassName: tone.text,
+                          note: "of busiest hour",
+                        },
+                        {
+                          label: "Orders / day",
+                          value: ordersLabel(item.ordersPerDay),
+                        },
+                        {
+                          label: "Per order",
+                          value:
+                            item.avgOrder === null ? "—" : money(item.avgOrder),
+                        },
+                      ]}
+                    >
+                      <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
+                        {item.description}
+                      </p>
+
+                      <div className="mt-auto">
+                        <Recommendation title="Play for this hour">
+                          <TipList tips={item.tips} />
+                        </Recommendation>
+                      </div>
+                    </InsightCard>
+                  );
+                })}
+              </CardGrid>
+            </AiSectionBody>
+          )}
         </div>
       </div>
     </section>

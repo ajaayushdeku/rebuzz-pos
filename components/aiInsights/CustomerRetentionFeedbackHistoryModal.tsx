@@ -685,10 +685,19 @@ export default function CustomerRetentionFeedbackHistoryModal({
                       </div>
 
                       {/* Message */}
-                      <div className="relative mt-4">
-                        <span
-                          aria-hidden="true"
-                          className={`
+                      <div className="relative mt-4 space-y-4">
+                        {/* Original AI suggestion */}
+                        <div>
+                          <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8995A6] dark:text-[#91A2B8]">
+                            {approved && item.editedMessage
+                              ? "Original AI suggestion"
+                              : "Message"}
+                          </p>
+
+                          <div className="relative mt-4">
+                            <span
+                              aria-hidden="true"
+                              className={`
           absolute -left-0.5 -top-3
           select-none font-serif text-[34px]
           leading-none opacity-40
@@ -698,13 +707,36 @@ export default function CustomerRetentionFeedbackHistoryModal({
               : "text-[#DB596E] dark:text-[#FB8294]"
           }
         `}
-                        >
-                          “
-                        </span>
+                            >
+                              “
+                            </span>
 
-                        <p className="whitespace-pre-wrap break-words pl-5 text-[12px] leading-[1.9] text-[#35445A] dark:text-[#DCE5F0]">
-                          {item.message}
-                        </p>
+                            <p className="whitespace-pre-wrap break-words pl-5 text-[12px] leading-[1.9] text-[#35445A] dark:text-[#DCE5F0]">
+                              {item.message}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Administrator's edited version */}
+                        {approved && item.editedMessage && (
+                          <div>
+                            <div className="mb-2 flex items-center gap-2">
+                              <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
+                                Approved edit
+                              </p>
+
+                              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                Edited
+                              </span>
+                            </div>
+
+                            <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 dark:border-emerald-400/20 dark:bg-emerald-400/[0.05]">
+                              <p className="whitespace-pre-wrap break-words text-[12px] leading-[1.9] text-[#35445A] dark:text-[#DCE5F0]">
+                                {item.editedMessage}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Rejection reason */}

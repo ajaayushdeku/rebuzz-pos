@@ -53,6 +53,10 @@ export interface StoredSection<T = unknown> {
    */
   promptVersion: string;
   items: T[];
+
+  resultType?: "insight" | "empty_state_guidance";
+  extra?: Record<string, unknown> | null;
+
   /** Why there are no cards, when there are none: "NO_SALES". */
   reason?: string;
   /** The figures the answer was based on, for "based on 1,240 orders". */
@@ -97,6 +101,8 @@ export interface SavedPeriodInsight {
   settingsModel: string | null;
   revision: number;
   batches: number;
+  resultType?: "insight" | "empty_state_guidance";
+  extra?: Record<string, unknown> | null;
   itemCount: number;
 }
 
