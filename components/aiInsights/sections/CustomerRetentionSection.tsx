@@ -12,6 +12,7 @@ import {
   Check,
   ThumbsDown,
   History,
+  Pencil,
 } from "lucide-react";
 
 import {
@@ -65,6 +66,8 @@ export default function CustomerRetentionSection({
   kind,
   periodId,
   isAdmin,
+  guidance,
+  resultType,
 }: {
   items: RetentionInsight[];
   state: AiSectionState<RetentionInsight>;
@@ -72,6 +75,8 @@ export default function CustomerRetentionSection({
   kind: PeriodKind;
   periodId: string;
   isAdmin: boolean;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(
     `the last ${RETENTION_LOOKBACK_DAYS} days`,
@@ -168,106 +173,127 @@ export default function CustomerRetentionSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="cards"
-            noSalesMessage={`No bills linked to a customer in ${windowText}. Add customers to bills to track their visits.`}
-            nothingFlaggedMessage="Your regulars are all coming in at their usual pace. Nobody to win back right now."
-            emptyMessage="No regulars going quiet right now."
-          >
-            <CardGrid>
-              {items.map((item) => {
-                const tone = STATUS[item.status] ?? STATUS["Cooling off"];
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-white text-blue-600 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300">
+                  <HeartHandshake size={17} />
+                </div>
 
-                return (
-                  <InsightCard
-                    key={item.id}
-                    accent={tone.accent}
-                    lead={
-                      <LeadTile accent={tone.accent}>
-                        <span className="text-sm font-bold">
-                          {item.name.charAt(0).toUpperCase()}
-                        </span>
-                      </LeadTile>
-                    }
-                    label={
-                      <>
-                        {item.status}
-                        <LabelNote>{item.profile}</LabelNote>
-                      </>
-                    }
-                    title={item.name}
-                    onDismiss={() => onDismiss(item.id)}
-                    dismissLabel={item.name}
-                    metrics={[
-                      {
-                        label: "Last visit",
-                        value: `${item.daysSinceVisit} days ago`,
-                        valueClassName:
-                          item.status === "At risk"
-                            ? "text-red-600 dark:text-red-300"
-                            : "text-amber-700 dark:text-amber-300",
-                        note: `usually ${everyText(item.usualGapDays)}`,
-                      },
-                      {
-                        label: "Per visit",
-                        value: money(item.spendPerVisit),
-                      },
-                      {
-                        label: "A month",
-                        value: money(item.monthlyValue),
-                        note: "at their usual pace",
-                      },
-                    ]}
-                    footer={
-                      item.phone && item.styles[0]?.messages[0] ? (
-                        <CardAction
-                          href={`https://wa.me/${item.phone}?text=${encodeURIComponent(item.styles[0].messages[0].text)}`}
-                          external
-                        >
-                          <MessageCircle size={14} aria-hidden />
-                          Send on WhatsApp
-                        </CardAction>
-                      ) : undefined
-                    }
-                  >
-                    {(item.usualOrder.length > 0 || item.loyaltyPoints > 0) && (
-                      <div className="flex flex-wrap justify-between gap-x-6 gap-y-3">
-                        {item.usualOrder.length > 0 && (
-                          <div>
-                            <BodyLabel>Usually orders</BodyLabel>
-                            <p className="text-[13px] font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
-                              {item.usualOrder.join(" + ")}
-                            </p>
-                          </div>
-                        )}
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold text-blue-900 dark:text-blue-200">
+                    How to build better customer retention insights
+                  </p>
 
-                        {item.loyaltyPoints > 0 && (
-                          <div>
-                            <BodyLabel>Loyalty points</BodyLabel>
-                            <p className="flex flex-row items-center gap-1 text-[13px] font-semibold tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
-                              <Star className="h-3.5 w-3.5" />
-                              {item.loyaltyPoints.toLocaleString("en-US")}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                  <p className="mt-1.5 whitespace-pre-wrap text-[12px] leading-relaxed text-[#536174] dark:text-[#b3bdcc]">
+                    {guidance}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="cards"
+              noSalesMessage={`No eligible customer sales were found in ${windowText}. Link customers to bills to build their visit history.`}
+              nothingFlaggedMessage="Your regular customers are coming in at their usual pace. There are no customers who need a follow-up right now."
+              emptyMessage="No customer retention recommendations are available right now."
+            >
+              <CardGrid>
+                {items.map((item) => {
+                  const tone = STATUS[item.status] ?? STATUS["Cooling off"];
 
-                    <MessageSelector
-                      styles={item.styles}
-                      tip={item.tip}
-                      itemId={item.id}
-                      kind={kind}
-                      periodId={periodId}
-                      isAdmin={isAdmin}
-                    />
-                  </InsightCard>
-                );
-              })}
-            </CardGrid>
-          </AiSectionBody>
+                  return (
+                    <InsightCard
+                      key={item.id}
+                      accent={tone.accent}
+                      lead={
+                        <LeadTile accent={tone.accent}>
+                          <span className="text-sm font-bold">
+                            {item.name.charAt(0).toUpperCase()}
+                          </span>
+                        </LeadTile>
+                      }
+                      label={
+                        <>
+                          {item.status}
+                          <LabelNote>{item.profile}</LabelNote>
+                        </>
+                      }
+                      title={item.name}
+                      onDismiss={() => onDismiss(item.id)}
+                      dismissLabel={item.name}
+                      metrics={[
+                        {
+                          label: "Last visit",
+                          value: `${item.daysSinceVisit} days ago`,
+                          valueClassName:
+                            item.status === "At risk"
+                              ? "text-red-600 dark:text-red-300"
+                              : "text-amber-700 dark:text-amber-300",
+                          note: `usually ${everyText(item.usualGapDays)}`,
+                        },
+                        {
+                          label: "Per visit",
+                          value: money(item.spendPerVisit),
+                        },
+                        {
+                          label: "A month",
+                          value: money(item.monthlyValue),
+                          note: "at their usual pace",
+                        },
+                      ]}
+                      footer={
+                        item.phone && item.styles[0]?.messages[0] ? (
+                          <CardAction
+                            href={`https://wa.me/${item.phone}?text=${encodeURIComponent(item.styles[0].messages[0].text)}`}
+                            external
+                          >
+                            <MessageCircle size={14} aria-hidden />
+                            Send on WhatsApp
+                          </CardAction>
+                        ) : undefined
+                      }
+                    >
+                      {(item.usualOrder.length > 0 ||
+                        item.loyaltyPoints > 0) && (
+                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-3">
+                          {item.usualOrder.length > 0 && (
+                            <div>
+                              <BodyLabel>Usually orders</BodyLabel>
+                              <p className="text-[13px] font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
+                                {item.usualOrder.join(" + ")}
+                              </p>
+                            </div>
+                          )}
+
+                          {item.loyaltyPoints > 0 && (
+                            <div>
+                              <BodyLabel>Loyalty points</BodyLabel>
+                              <p className="flex flex-row items-center gap-1 text-[13px] font-semibold tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                                <Star className="h-3.5 w-3.5" />
+                                {item.loyaltyPoints.toLocaleString("en-US")}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <MessageSelector
+                        styles={item.styles}
+                        tip={item.tip}
+                        itemId={item.id}
+                        kind={kind}
+                        periodId={periodId}
+                        isAdmin={isAdmin}
+                      />
+                    </InsightCard>
+                  );
+                })}
+              </CardGrid>
+            </AiSectionBody>
+          )}
         </div>
       </div>
     </section>
@@ -525,7 +551,7 @@ function MessageSelector({
                     {isEditingMessage ? "Edit message" : "Message preview"}
                   </span>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     {!isEditingMessage && isAdmin && (
                       <button
                         type="button"
@@ -533,9 +559,15 @@ function MessageSelector({
                         onClick={startEditing}
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
                       >
+                        <Pencil size={11} strokeWidth={2} />
                         Edit
                       </button>
                     )}
+
+                    <span
+                      aria-hidden
+                      className=" h-3.5 w-px shrink-0 bg-gray-200 dark:bg-white/35"
+                    />
 
                     {!isEditingMessage && (
                       <button
@@ -633,8 +665,16 @@ function MessageSelector({
                             Edited message
                           </p>
 
-                          <span className="text-[10px] font-medium text-[#89909c] dark:text-[#8491a6]">
-                            Not yet approved
+                          <span
+                            className={`text-[10px] font-medium ${
+                              savedFeedback?.decision === "approved"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-[#89909c] dark:text-[#8491a6]"
+                            }`}
+                          >
+                            {savedFeedback?.decision === "approved"
+                              ? "Approved"
+                              : "Not yet approved"}
                           </span>
                         </div>
 
@@ -666,7 +706,9 @@ function MessageSelector({
                         }`}
                       >
                         <Check size={13} />
-                        Approve
+                        {savedFeedback?.decision === "approved"
+                          ? "Approved"
+                          : "Approve"}
                       </button>
 
                       <button
@@ -694,7 +736,9 @@ function MessageSelector({
                         }`}
                       >
                         <ThumbsDown size={13} />
-                        Not suitable
+                        {savedFeedback?.decision === "disapproved"
+                          ? "Disapproved"
+                          : "Disapprove"}
                       </button>
                     </div>
                   </div>

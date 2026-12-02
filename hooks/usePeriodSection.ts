@@ -54,6 +54,8 @@ export function usePeriodSection<T>(options: {
       stored
         ? {
             items: (stored.items ?? []) as T[],
+            resultType: stored.resultType ?? "insight",
+            extra: stored.extra ?? null,
             windows: (stored as unknown as { windows?: SalesWindows })
               .windows ?? {
               current: { startDate: "", endDate: "" },

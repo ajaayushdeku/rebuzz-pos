@@ -212,6 +212,7 @@ export interface DraftInput {
   systemInstruction: string;
   responseSchema: object;
   mode?: "ensure" | "regenerate" | "more";
+  purpose?: "insight" | "empty_state_guidance";
   /** Cards already shown, so a further batch does not repeat them. */
   exclude?: string[];
 }
@@ -245,6 +246,7 @@ export interface StoreInput {
   /** The figures behind it, kept so the answer stays explicable later. */
   basis?: Record<string, unknown>;
   mode?: "ensure" | "regenerate" | "more";
+  resultType?: "insight" | "empty_state_guidance";
   model?: string | null;
   provider?: string | null;
   settingsModel?: string | null;
@@ -331,6 +333,7 @@ export async function draftSection(input: DraftInput): Promise<DraftResult> {
     input.token,
     {
       mode: input.mode ?? "ensure",
+      purpose: input.purpose ?? "insight",
       promptVersion: input.promptVersion,
       briefing: input.briefing,
       systemInstruction: input.systemInstruction,
@@ -368,6 +371,7 @@ export async function storeSection(input: StoreInput): Promise<StoreResult> {
     input.token,
     {
       mode: input.mode ?? "ensure",
+      resultType: input.resultType ?? "insight",
       promptVersion: input.promptVersion,
       items: input.items,
       ...(input.extra ? { extra: input.extra } : {}),

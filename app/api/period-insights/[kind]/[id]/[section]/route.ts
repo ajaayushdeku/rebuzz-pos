@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import {
+  draftSection,
   fetchPeriodContext,
   generateSection,
   periodSlices,
   periodWindows,
   storeEmptyPeriod,
+  storeSection,
 } from "@/lib/ai-insights/periodData.server";
 import {
   getBuilder,
@@ -17,27 +19,98 @@ import { aiApiUrl } from "@/lib/ai-insights/posAiApi.server";
 /**
  * Generate one section for one analytics period.
  *
- * The order here is the whole design, and each step exists to avoid paying for
- * something:
- *
- *   1. ask what is stored — and stop if the answer is already there
- *   2. read the POS for the period's own windows
- *   3. nothing sold? store that, and never ask a model about an empty month
- *   4. draft, join the answer onto the figures, store the finished cards
- *
- * Step 1 is the one that changes the economics. Under the day-scoped flow every
- * visit rebuilt the briefing from scratch — thirteen sales reports for pricing
- * alone — and leaned on a cache that expired after a day. A closed period's
- * figures are final, so once an answer exists there is nothing to recompute.
- *
- * One route for every section rather than one route each: what differs between
- * them is which reports to read and how to phrase the question, and that lives in
- * `builders.server.ts`.
- *
- * Admin-only is enforced by the service, which compares the token's subject with
- * the business's admin. A staff member's request is refused there with 403
- * ADMIN_ONLY and that is passed straight back — reading stays open to everyone.
+ * 1. Check whether a result is already stored.
+ * 2. Read the POS data for the period.
+ * 3. Handle empty sections:
+ *    - NO_SALES: generate and store AI guidance.
+ *    - NOTHING_FLAGGED: store the empty result without an AI call.
+ * 4. Generate, join, and store normal insights.
  */
+
+const EMPTY_STATE_GUIDANCE_PROMPT = `
+You help a small business owner understand their business analytics.
+
+Your task is to explain why a specific analytics section cannot produce
+meaningful insights for the selected period and what the owner can do to
+make future analysis more useful.
+
+Rules:
+- Use only the supplied period, section, reason, and available data.
+- Explain the actual limitation shown by the data. Do not assume that the
+  business had zero sales unless the supplied data supports that conclusion.
+- Give practical actions relevant to the specific analytics section.
+- Explain what kind of business activity or records would make future
+  analysis possible.
+- Do not invent sales figures, customer activity, products, employees,
+  targets, or business events.
+- Do not suggest changing AI providers, API keys, or technical settings.
+- Do not give generic business advice unrelated to the section.
+- Be encouraging, clear, and concise.
+- Do not claim that taking an action will guarantee a particular result.
+- Refer to the selected period, not the current date.
+
+Return one useful guidance message, not a list of generated insight cards.
+`;
+
+const EMPTY_STATE_GUIDANCE_SCHEMA = {
+  type: "object",
+  properties: {
+    guidance: {
+      type: "string",
+      description:
+        "A concise, section-specific explanation and practical guidance for improving future analysis.",
+    },
+  },
+  required: ["guidance"],
+  additionalProperties: false,
+};
+
+const EMPTY_STATE_SECTION_LABELS: Record<string, string> = {
+  pricing: "Pricing Opportunities",
+  "slow-items": "Slow Movers",
+  "menu-suggestions": "Menu Ideas",
+  "sales-recommendations": "Sales Recommendations",
+  retention: "Customer Retention",
+  "hour-playbook": "Hour Playbook",
+  staffing: "Staffing",
+};
+
+function buildEmptyStateGuidanceBriefing({
+  section,
+  period,
+  reason,
+  basis,
+}: {
+  section: string;
+  period: {
+    kind: string;
+    label: string;
+    from: string;
+    to: string;
+  };
+  reason: string;
+  basis?: Record<string, unknown>;
+}) {
+  return JSON.stringify(
+    {
+      section: {
+        id: section,
+        name: EMPTY_STATE_SECTION_LABELS[section] ?? section,
+      },
+      period: {
+        type: period.kind,
+        label: period.label,
+        from: period.from,
+        to: period.to,
+      },
+      reason,
+      availableData: basis ?? {},
+    },
+    null,
+    2,
+  );
+}
+
 export async function POST(
   req: NextRequest,
   {
@@ -49,36 +122,40 @@ export async function POST(
   const builder = getBuilder(section);
 
   if (!builder) {
-    // Not a section this app generates per period. `festival-prep` lands here,
-    // which is correct: it advises on coming festivals, so it has no period to
-    // describe and stays on the day-scoped route.
+    // Festival-prep is intentionally excluded from period-scoped insights.
     return NextResponse.json({ error: "INVALID_SECTION" }, { status: 400 });
   }
 
   const body = await req.json().catch(() => ({}));
+
   const mode: "ensure" | "regenerate" | "more" =
     body?.mode === "regenerate" || body?.mode === "more" ? body.mode : "ensure";
+
   const exclude: string[] = Array.isArray(body?.exclude) ? body.exclude : [];
 
-  // ── 1. What is already there ────────────────────────────────────────────
+  // ── 1. What is already stored ──────────────────────────────────────────
+
   const context = await fetchPeriodContext(kind, id);
+
   if (!context.ok) return context.response;
 
   const { token, context: periodContext } = context;
   const { period, sections } = periodContext;
 
   const stored = sections?.[section];
+
   if (stored && mode === "ensure") {
-    // The common case for a closed period: nothing fetched, nothing spent, and
-    // the same shape a later read gives.
+    // Reuse the existing result without fetching POS data or calling AI.
     return NextResponse.json(
       { data: stored },
       { headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  // ── 2. The period's own data ────────────────────────────────────────────
+  // ── 2. Build the section using the period's own data ───────────────────
+
   let built;
+
   try {
     built = await builder({
       token,
@@ -86,41 +163,121 @@ export async function POST(
       windows: periodWindows(period),
       slices: periodSlices(period),
       exclude,
-      // Which batch this is. Taken from what is stored rather than from the
-      // request: a client claiming batch 9 would mint card ids that collide
-      // with nothing and append for ever.
       batch:
         mode === "more"
           ? Number((stored as { batches?: number } | undefined)?.batches ?? 1)
           : 0,
     });
   } catch (error) {
-    // The POS being unreachable is not the model's failure, and saying so keeps
-    // a merchant from going to check an API key that is perfectly fine.
+    // A POS data failure should not be mistaken for an AI provider failure.
     return salesDataUnavailable(section, error);
   }
 
-  // ── 3. A period with nothing in it ──────────────────────────────────────
+  // ── 3. Handle sections without actionable analysis ────────────────────
+
   if (isEmptySection(built)) {
-    const result = await storeEmptyPeriod({
+    // NOTHING_FLAGGED means sufficient data was available, but the analysis
+    // found no actionable results. Preserve the existing no-AI behavior.
+    if (built.reason !== "NO_SALES") {
+      const result = await storeEmptyPeriod({
+        token,
+        kind: period.kind,
+        id: period.id,
+        section,
+        promptVersion: built.promptVersion,
+        reason: built.reason,
+        basis: built.basis,
+      });
+
+      if (!result.ok) return result.response;
+
+      return NextResponse.json(
+        { data: result.data },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    // Additional batches are not supported for empty-state guidance.
+    if (mode === "more") {
+      return NextResponse.json(
+        { error: "MORE_NOT_SUPPORTED" },
+        { status: 400 },
+      );
+    }
+
+    // NO_SALES means this section lacks sufficient relevant data.
+    // Generate guidance explaining the limitation and how to improve
+    // the available data for future analysis.
+    const drafted = await draftSection({
       token,
       kind: period.kind,
       id: period.id,
       section,
-      // The section's real version, so a later `ensure` finds this record
-      // instead of generating despite it.
       promptVersion: built.promptVersion,
-      reason: built.reason,
-      basis: built.basis,
+      purpose: "empty_state_guidance",
+      mode,
+      systemInstruction: EMPTY_STATE_GUIDANCE_PROMPT,
+      responseSchema: EMPTY_STATE_GUIDANCE_SCHEMA,
+      briefing: buildEmptyStateGuidanceBriefing({
+        section,
+        period,
+        reason: built.reason,
+        basis: built.basis,
+      }),
     });
+
+    if (!drafted.ok) return drafted.response;
+
+    const answer = drafted.draft.answer as { guidance?: unknown } | null;
+
+    const guidance =
+      typeof answer?.guidance === "string" ? answer.guidance.trim() : "";
+
+    if (!guidance) {
+      console.error(
+        "[Period Insights] Empty-state guidance returned an invalid answer:",
+        {
+          section,
+          period: `${period.kind}:${period.id}`,
+        },
+      );
+
+      return NextResponse.json(
+        { error: "INVALID_GUIDANCE_RESPONSE" },
+        { status: 502 },
+      );
+    }
+
+    // Store guidance using the same period/section identity as normal insights.
+    const result = await storeSection({
+      token,
+      kind: period.kind,
+      id: period.id,
+      section,
+      promptVersion: built.promptVersion,
+      mode,
+      resultType: "empty_state_guidance",
+      items: [],
+      extra: {
+        reason: built.reason,
+        guidance,
+      },
+      basis: built.basis,
+      model: drafted.draft.model,
+      provider: drafted.draft.provider,
+      settingsModel: drafted.draft.settingsModel,
+    });
+
     if (!result.ok) return result.response;
+
     return NextResponse.json(
       { data: result.data },
       { headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  // ── 4. Draft, join, store ───────────────────────────────────────────────
+  // ── 4. Generate, join, and store normal insights ───────────────────────
+
   const result = await generateSection({
     token,
     kind: period.kind,

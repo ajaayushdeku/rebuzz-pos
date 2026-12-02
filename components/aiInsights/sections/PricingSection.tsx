@@ -772,6 +772,8 @@ export default function PricingSection({
   kind,
   periodId,
   promptVersion,
+  guidance,
+  resultType,
 }: {
   items: PricingInsight[];
   state: AiSectionState<PricingInsight>;
@@ -779,6 +781,8 @@ export default function PricingSection({
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(
     `your last ${PRICING_WEEKS} weeks of sales`,
@@ -834,57 +838,6 @@ export default function PricingSection({
     }
   };
 
-  // const persistPricingAction = async ({
-  //   item,
-  //   actionType,
-  //   previousValue,
-  //   appliedValue,
-  // }: {
-  //   item: PricingInsight;
-  //   actionType: "price-updated" | "discount-removed";
-  //   previousValue?: number;
-  //   appliedValue?: number;
-  // }): Promise<boolean> => {
-  //   const productId = item.facts.productId;
-
-  //   if (!productId) return false;
-
-  //   try {
-  //     const url =
-  //       `/api/period-insights/${encodeURIComponent(kind)}` +
-  //       `/${encodeURIComponent(periodId)}` +
-  //       `/pricing/${encodeURIComponent(promptVersion)}` +
-  //       `/items/${encodeURIComponent(item.id)}/apply`;
-
-  //     const response = await fetch(url, {
-  //       method: "PATCH",
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //       },
-  //       body: JSON.stringify({
-  //         actionType,
-  //         productId,
-  //         ...(item.facts.variantId ? { variantId: item.facts.variantId } : {}),
-  //         ...(previousValue !== undefined ? { previousValue } : {}),
-  //         ...(appliedValue !== undefined ? { appliedValue } : {}),
-  //       }),
-  //     });
-
-  //     if (!response.ok) {
-  //       const result = await response.json().catch(() => ({}));
-
-  //       console.error("[pricing-insights] Failed to persist action:", result);
-
-  //       return false;
-  //     }
-
-  //     return true;
-  //   } catch (error) {
-  //     console.error("[pricing-insights] Failed to persist action:", error);
-
-  //     return false;
-  //   }
-  // };
   const persistPricingAction = async ({
     item,
     actionType,
@@ -1181,28 +1134,40 @@ export default function PricingSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="cards"
-            noSalesMessage={`No sales in ${windowText} to judge prices from.`}
-            nothingFlaggedMessage="Your prices, discounts and margins look healthy. Nothing to change right now."
-            emptyMessage="No price changes suggested right now."
-          >
-            <CardGrid>
-              {items.map((item) => (
-                <PricingCard
-                  key={item.id}
-                  item={item}
-                  onDismiss={(id) => void handleDismiss(id)}
-                  onApplyPrice={handleOpenPriceModal}
-                  isUpdatingPrice={isUpdatingPrice}
-                  onManageDiscounts={handleOpenDiscountModal}
-                  isLoadingDiscounts={isDiscountsLoading}
-                />
-              ))}
-            </CardGrid>
-          </AiSectionBody>
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                How to build better pricing insights
+              </p>
+
+              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
+                {guidance}
+              </p>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="cards"
+              noSalesMessage={`No sales in ${windowText} to judge prices from.`}
+              nothingFlaggedMessage="Your prices, discounts and margins look healthy. Nothing to change right now."
+              emptyMessage="No price changes suggested right now."
+            >
+              <CardGrid>
+                {items.map((item) => (
+                  <PricingCard
+                    key={item.id}
+                    item={item}
+                    onDismiss={(id) => void handleDismiss(id)}
+                    onApplyPrice={handleOpenPriceModal}
+                    isUpdatingPrice={isUpdatingPrice}
+                    onManageDiscounts={handleOpenDiscountModal}
+                    isLoadingDiscounts={isDiscountsLoading}
+                  />
+                ))}
+              </CardGrid>
+            </AiSectionBody>
+          )}
         </div>
       </div>
 

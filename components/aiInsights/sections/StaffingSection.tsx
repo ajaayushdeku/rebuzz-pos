@@ -30,7 +30,6 @@ import {
   Recommendation,
   SectionHeader,
   SectionRefreshButton,
-  // SectionRefreshButton,
   useMoney,
   type AccentName,
   type Metric,
@@ -194,11 +193,15 @@ export default function StaffingSection({
   items,
   state,
   onDismiss,
+  guidance,
+  resultType,
 }: {
   /** The cards still on the page, after dismissals. */
   items: StaffingInsight[];
   state: AiSectionState<StaffingInsight>;
   onDismiss: (id: string) => void;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   // The period these cards describe, or this section's own rolling window
   // when there is none — see components/aiInsights/periodLabel.tsx.
@@ -245,7 +248,7 @@ export default function StaffingSection({
   hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600
   dark:border-[#293750] dark:bg-[#182338]
   dark:text-[#aab4c4]
-  dark:hover:border-oraange-400/40
+  dark:hover:border-orange-400/40
   dark:hover:bg-orange-400/10 dark:hover:text-orange-300
 "
             >
@@ -267,20 +270,35 @@ export default function StaffingSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="cards"
-            noSalesMessage={`Not enough orders in the last ${STAFFING_WINDOW_DAYS / 7} weeks to read who takes them. It needs at least 20 orders over 7 days.`}
-            nothingFlaggedMessage="Orders are spread evenly across your team. Nothing to change right now."
-            emptyMessage="No staffing changes suggested right now."
-          >
-            <CardGrid>
-              {items.map((item) => (
-                <StaffingCard key={item.id} item={item} onDismiss={onDismiss} />
-              ))}
-            </CardGrid>
-          </AiSectionBody>{" "}
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                How to build better staffing insights
+              </p>
+              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
+                {guidance}
+              </p>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="cards"
+              noSalesMessage={`Not enough orders in the last ${STAFFING_WINDOW_DAYS / 7} weeks to read who takes them. It needs at least 20 orders over 7 days.`}
+              nothingFlaggedMessage="Orders are spread evenly across your team. Nothing to change right now."
+              emptyMessage="No staffing changes suggested right now."
+            >
+              <CardGrid>
+                {items.map((item) => (
+                  <StaffingCard
+                    key={item.id}
+                    item={item}
+                    onDismiss={onDismiss}
+                  />
+                ))}
+              </CardGrid>
+            </AiSectionBody>
+          )}
         </div>
       </div>
     </section>

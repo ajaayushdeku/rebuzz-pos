@@ -53,11 +53,15 @@ export default function SalesRecommendationsSection({
   items,
   state,
   onDismiss,
+  guidance,
+  resultType,
 }: {
   /** The recommendations still on the page, after dismissals. */
   items: SalesRecommendation[];
   state: AiSectionState<SalesRecommendation>;
   onDismiss: (id: string) => void;
+  guidance?: string | null;
+  resultType?: "insight" | "empty_state_guidance";
 }) {
   // The period these cards describe, or this section's own rolling window
   // when there is none — see components/aiInsights/periodLabel.tsx.
@@ -132,48 +136,52 @@ export default function SalesRecommendationsSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <AiSectionBody
-            state={state}
-            visibleCount={items.length}
-            layout="list"
-            noSalesMessage={`No sales in ${windowText}, so there is nothing to analyse.`}
-            emptyMessage="No sales alerts right now."
-          >
-            <ul className="flex flex-col gap-2.5">
-              {items.map((item) => {
-                const kind = KIND[item.kind];
-                const Icon = kind.icon;
-                return (
-                  // `relative` anchors the screen-reader label below. An
-                  // absolutely positioned element with no positioned ancestor is
-                  // placed against the window rather than the page's scroll area,
-                  // so this label, some 3,000px down, stretched the window itself:
-                  // it grew a second scrollbar, and scrolling it lifted the whole
-                  // app shell away to show empty space underneath.
-                  <li
-                    key={item.id}
-                    className="relative flex items-center gap-3 rounded-xl border border-[#e3e3e3] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#161d2e]"
-                  >
-                    <Icon
-                      size={16}
-                      className={`shrink-0 ${kind.className}`}
-                      aria-hidden
-                    />
-                    {/* The icon's meaning, for anyone who cannot see its colour. */}
-                    <span className="sr-only">{kind.label}:</span>
-                    <p className="flex-1 text-[13px] text-[#3c4043] dark:text-[#e8ecf4]">
-                      {item.text}
-                    </p>
-                    <DismissButton
-                      label="this recommendation"
-                      onClick={() => onDismiss(item.id)}
-                      className="shrink-0"
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </AiSectionBody>
+          {resultType === "empty_state_guidance" && guidance ? (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                How to build better sales insights
+              </p>
+              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
+                {guidance}
+              </p>
+            </div>
+          ) : (
+            <AiSectionBody
+              state={state}
+              visibleCount={items.length}
+              layout="list"
+              noSalesMessage={`No sales in ${windowText}, so there is nothing to analyse.`}
+              emptyMessage="No sales alerts right now."
+            >
+              <ul className="flex flex-col gap-2.5">
+                {items.map((item) => {
+                  const kind = KIND[item.kind];
+                  const Icon = kind.icon;
+                  return (
+                    <li
+                      key={item.id}
+                      className="relative flex items-center gap-3 rounded-xl border border-[#e3e3e3] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#161d2e]"
+                    >
+                      <Icon
+                        size={16}
+                        className={`shrink-0 ${kind.className}`}
+                        aria-hidden
+                      />
+                      <span className="sr-only">{kind.label}:</span>
+                      <p className="flex-1 text-[13px] text-[#3c4043] dark:text-[#e8ecf4]">
+                        {item.text}
+                      </p>
+                      <DismissButton
+                        label="this recommendation"
+                        onClick={() => onDismiss(item.id)}
+                        className="shrink-0"
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </AiSectionBody>
+          )}
         </div>
       </div>
     </section>

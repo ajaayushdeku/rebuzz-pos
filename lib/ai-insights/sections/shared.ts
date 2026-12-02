@@ -261,6 +261,10 @@ export const MAX_MORE_BATCHES = 5;
 export interface AiSectionResult<T> {
   items: T[];
   windows: SalesWindows;
+
+  resultType?: "insight" | "empty_state_guidance";
+  extra?: Record<string, unknown> | null;
+
   /**
    * Why there is nothing to show without an error. In both cases no AI call
    * was made: there was nothing to analyse, or nothing worth flagging.
