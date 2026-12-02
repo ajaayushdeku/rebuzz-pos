@@ -156,13 +156,11 @@ export interface GenerateRequest {
   kind: PeriodKind;
   id: string;
   section: string;
-  /**
-   * `ensure` returns what is stored and generates only when nothing is;
-   * `regenerate` replaces it; `more` appends a further batch.
-   */
   mode?: GenerateMode;
-  /** Cards already on screen, so a further batch is not the same ideas again. */
   exclude?: string[];
+
+  /** Zero-based batch index for Top Items: 1, 2, 3, or 4 when generating more. */
+  batch?: number;
 }
 
 /**
@@ -182,6 +180,7 @@ export const generateSection = async <T = unknown>({
   section,
   mode = "ensure",
   exclude,
+  batch,
 }: GenerateRequest): Promise<StoredSection<T>> =>
   read(
     await fetch(
@@ -189,7 +188,11 @@ export const generateSection = async <T = unknown>({
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, ...(exclude?.length ? { exclude } : {}) }),
+        body: JSON.stringify({
+          mode,
+          ...(exclude?.length ? { exclude } : {}),
+          ...(section === "top-items" && mode === "more" ? { batch } : {}),
+        }),
         cache: "no-store",
       },
     ),

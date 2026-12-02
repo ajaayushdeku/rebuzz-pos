@@ -151,10 +151,15 @@ export function useGenerateSection(kind: PeriodKind, id: string) {
   return useMutation<
     StoredSection,
     AiInsightsError,
-    { section: string; mode?: GenerateMode; exclude?: string[] }
+    {
+      section: string;
+      mode?: GenerateMode;
+      exclude?: string[];
+      batch?: number;
+    }
   >({
-    mutationFn: ({ section, mode, exclude }) =>
-      generateSection({ kind, id, section, mode, exclude }),
+    mutationFn: ({ section, mode, exclude, batch }) =>
+      generateSection({ kind, id, section, mode, exclude, batch }),
 
     onSuccess: (stored, { section }) => {
       queryClient.setQueryData<PeriodInsights>(

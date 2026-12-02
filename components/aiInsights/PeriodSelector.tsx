@@ -21,6 +21,7 @@ const SECTION_FILTERS = [
   { id: "pricing", label: "Pricing" },
   { id: "hour-playbook", label: "Hourly" },
   { id: "sales-recommendations", label: "Sales" },
+  { id: "top-items", label: "Top Items" },
   { id: "staffing", label: "Staffing" },
   { id: "festival-prep", label: "Festival Prep" },
 ];
@@ -61,6 +62,12 @@ const FILTER_ACCENTS: Record<string, { active: string; inactive: string }> = {
       "border-cyan-600 bg-cyan-600 text-white dark:border-cyan-500 dark:bg-cyan-600",
     inactive:
       "border-cyan-200 bg-cyan-50 text-cyan-600 hover:bg-cyan-100 dark:border-cyan-500/20 dark:bg-cyan-500/10 dark:text-cyan-400 dark:hover:bg-cyan-500/15",
+  },
+  "top-items": {
+    active:
+      "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-600",
+    inactive:
+      "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/15",
   },
   staffing: {
     active:

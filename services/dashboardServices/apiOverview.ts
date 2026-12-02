@@ -311,34 +311,19 @@ export const getTopProducts = async (): Promise<TopProduct[]> => {
   const endDate = new Date().toISOString().split("T")[0];
   const startDate = new Date().toISOString().split("T")[0];
 
-  // console.log(
-  //   `[getTopProducts] Fetching top products for date: ${startDate} to ${endDate}`,
-  // );
-
-  // Step 1: Check the business report for the date range. If `allBills` is
-  // empty, there's nothing to rank — bail out early without hitting the
-  // heavier salesByItem endpoint.
   const reportCheckUrl = `${BASE}/business/report?startDate=${startDate}&endDate=${endDate}&limit=25`;
+
   const reportCheckRes = await fetch(reportCheckUrl, {
     headers: await authHeaders(),
     cache: "no-store",
   });
 
-  // Response shape: { data: { report: { allBills: [...] } } }
   const reportCheckJson = await safeJson<{
     data?: { report?: { allBills?: unknown[] } };
   }>(reportCheckRes);
-  // console.log("REPORT TODAY:", reportCheckJson);
 
   const allBills = reportCheckJson?.data?.report?.allBills;
   const hasReportData = Array.isArray(allBills) && allBills.length > 0;
-
-  // console.log(
-  //   "Has Report Data:",
-  //   hasReportData,
-  //   "allBills count:",
-  //   allBills?.length,
-  // );
 
   if (!hasReportData) {
     console.log(
@@ -347,7 +332,6 @@ export const getTopProducts = async (): Promise<TopProduct[]> => {
     return [];
   }
 
-  // Step 2: Report has data, so call salesByItem to get per-item details.
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
 
@@ -358,59 +342,133 @@ export const getTopProducts = async (): Promise<TopProduct[]> => {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-
       cache: "no-store",
     },
   );
 
-  // console.log(
-  //   `${BASE}/business/report/salesByItem?startDate=${startDate}&endDate=${endDate}`,
-  // );
-
-  if (!res.ok) throw new Error(`Failed to fetch sales by item: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch sales by item: ${res.status}`);
+  }
 
   const json = await res.json();
-
-  // console.log("[getTopProducts] Raw API response:", json);
 
   const rawItems: {
     itemName: string;
     totalRevenue: number;
     count: number;
+    netProfit?: number;
+    itemDiscount?: number;
   }[] = json?.data ?? [];
 
-  // Filter out items with no actual sales (count or revenue is zero)
+  // Keep products with actual sales.
   const itemsWithSales = rawItems.filter(
     (item) => item.count > 0 && item.totalRevenue > 0,
   );
 
   if (itemsWithSales.length === 0) return [];
 
+  // Merge duplicate product entries.
   const merged = itemsWithSales.reduce<
-    Record<string, { totalRevenue: number; count: number }>
+    Record<
+      string,
+      {
+        totalRevenue: number;
+        count: number;
+        netProfit: number;
+        itemDiscount: number;
+      }
+    >
   >((acc, item) => {
     if (acc[item.itemName]) {
       acc[item.itemName].totalRevenue += item.totalRevenue;
       acc[item.itemName].count += item.count;
+      acc[item.itemName].netProfit += item.netProfit ?? 0;
+      acc[item.itemName].itemDiscount += item.itemDiscount ?? 0;
     } else {
       acc[item.itemName] = {
         totalRevenue: item.totalRevenue,
         count: item.count,
+        netProfit: item.netProfit ?? 0,
+        itemDiscount: item.itemDiscount ?? 0,
       };
     }
+
     return acc;
   }, {});
 
-  const sorted = Object.entries(merged)
-    .sort(([, a], [, b]) => b.count - a.count)
+  const products = Object.entries(merged).map(([itemName, values]) => ({
+    itemName,
+    ...values,
+  }));
+
+  // Normalize different metrics to a common 0–1 scale.
+  const getNormalizedScore = (
+    value: number,
+    min: number,
+    max: number,
+  ): number => {
+    if (max === min) return 1;
+    return (value - min) / (max - min);
+  };
+
+  const getRange = (key: "count" | "totalRevenue" | "netProfit") => {
+    const values = products.map((product) => product[key]);
+
+    return {
+      min: Math.min(...values),
+      max: Math.max(...values),
+    };
+  };
+
+  const unitsRange = getRange("count");
+  const revenueRange = getRange("totalRevenue");
+  const profitRange = getRange("netProfit");
+
+  // Calculate weighted performance scores.
+  const ranked = products
+    .map((product) => {
+      const unitsScore = getNormalizedScore(
+        product.count,
+        unitsRange.min,
+        unitsRange.max,
+      );
+
+      const revenueScore = getNormalizedScore(
+        product.totalRevenue,
+        revenueRange.min,
+        revenueRange.max,
+      );
+
+      const profitScore = getNormalizedScore(
+        product.netProfit,
+        profitRange.min,
+        profitRange.max,
+      );
+
+      const score = unitsScore * 0.35 + profitScore * 0.45 + revenueScore * 0.2;
+
+      return {
+        ...product,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  return sorted.map(([itemName, { totalRevenue, count }], index) => ({
-    rank: (index + 1) as 1 | 2 | 3,
-    productName: itemName,
-    noOfSale: count,
-    totalRevenue: Math.round(totalRevenue * 100) / 100,
-  }));
+  return ranked.map(
+    (
+      { itemName, totalRevenue, count, netProfit, itemDiscount, score },
+      index,
+    ) => ({
+      rank: (index + 1) as 1 | 2 | 3,
+      productName: itemName,
+      noOfSale: count,
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      netProfit: Math.round(netProfit * 100) / 100,
+      itemDiscount: Math.round(itemDiscount * 100) / 100,
+      score: Number((score * 100).toFixed(1)),
+    }),
+  );
 };
 
 // Fetch Recent Transactions

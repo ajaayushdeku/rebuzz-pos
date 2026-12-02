@@ -215,6 +215,8 @@ export interface DraftInput {
   purpose?: "insight" | "empty_state_guidance";
   /** Cards already shown, so a further batch does not repeat them. */
   exclude?: string[];
+  /** Zero-based Top Items batch index. */
+  batch?: number;
 }
 
 /** What the model said, before it has been joined onto the period's figures. */
@@ -250,6 +252,11 @@ export interface StoreInput {
   model?: string | null;
   provider?: string | null;
   settingsModel?: string | null;
+  /** Zero-based Top Items batch index. */
+  batch?: number;
+
+  /** Whether this section has reached its final batch. */
+  noMore?: boolean;
 }
 
 export type StoreResult =
@@ -339,6 +346,7 @@ export async function draftSection(input: DraftInput): Promise<DraftResult> {
       systemInstruction: input.systemInstruction,
       responseSchema: input.responseSchema,
       ...(input.exclude?.length ? { exclude: input.exclude } : {}),
+      ...(input.batch !== undefined ? { batch: input.batch } : {}),
     },
     `POST draft ${input.section}`,
   );
@@ -379,6 +387,8 @@ export async function storeSection(input: StoreInput): Promise<StoreResult> {
       ...(input.model ? { model: input.model } : {}),
       ...(input.provider ? { provider: input.provider } : {}),
       ...(input.settingsModel ? { settingsModel: input.settingsModel } : {}),
+      ...(input.batch !== undefined ? { batch: input.batch } : {}),
+      ...(input.noMore !== undefined ? { noMore: input.noMore } : {}),
     },
     `POST save ${input.section}`,
   );
@@ -400,6 +410,7 @@ export async function generateSection(
   input: DraftInput & {
     basis?: Record<string, unknown>;
     extra?: Record<string, unknown> | null;
+    noMore?: boolean;
     resolve: (answer: unknown, draft: Draft) => unknown[];
   },
 ): Promise<StoreResult> {
@@ -421,6 +432,8 @@ export async function generateSection(
     model: drafted.draft.model,
     provider: drafted.draft.provider,
     settingsModel: drafted.draft.settingsModel,
+    batch: input.batch,
+    noMore: input.noMore,
   });
 }
 

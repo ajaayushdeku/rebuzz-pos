@@ -13,6 +13,7 @@ import {
   ThumbsDown,
   History,
   Pencil,
+  Sparkles,
 } from "lucide-react";
 
 import {
@@ -66,7 +67,8 @@ export default function CustomerRetentionSection({
   kind,
   periodId,
   isAdmin,
-  guidance,
+  explanation,
+  recommendations = [],
   resultType,
 }: {
   items: RetentionInsight[];
@@ -75,7 +77,8 @@ export default function CustomerRetentionSection({
   kind: PeriodKind;
   periodId: string;
   isAdmin: boolean;
-  guidance?: string | null;
+  explanation?: string | null;
+  recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(
@@ -173,22 +176,53 @@ export default function CustomerRetentionSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          {resultType === "empty_state_guidance" && guidance ? (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-white text-blue-600 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300">
-                  <HeartHandshake size={17} />
+          {resultType === "empty_state_guidance" && explanation ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50 via-white to-indigo-50 px-4 pt-4 pb-3 dark:border-blue-400/20 dark:from-blue-400/[0.09] dark:via-[#171b27] dark:to-indigo-400/[0.06]">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+                  <Sparkles size={16} />
                 </div>
 
-                <div className="min-w-0">
-                  <p className="text-[12px] font-semibold text-blue-900 dark:text-blue-200">
-                    How to build better customer retention insights
+                <p className="text-sm font-semibold text-blue-900 dark:text-blue-200">
+                  Let&rsquo;s build stronger customer relationships
+                </p>
+              </div>
+
+              <p className="mt-3 text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                {explanation}
+              </p>
+
+              {recommendations.length > 0 && (
+                <div className="mt-4 border-t border-blue-200/70 pt-3 dark:border-blue-400/15">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+                    Ways to improve future analysis
                   </p>
 
-                  <p className="mt-1.5 whitespace-pre-wrap text-[12px] leading-relaxed text-[#536174] dark:text-[#b3bdcc]">
-                    {guidance}
-                  </p>
+                  <div className="space-y-3">
+                    {recommendations.map((point, index) => (
+                      <div key={index} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+                          {index + 1}
+                        </span>
+
+                        <p className="text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                          {point}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-blue-200/70 pt-3 dark:border-blue-400/15">
+                <p className="text-[11px] text-blue-700/80 dark:text-blue-300/70">
+                  Stronger customer relationships start with better data
+                </p>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-300">
+                  <HeartHandshake size={11} />
+                  ReBuzz IQ · AI Guidance
+                </span>
               </div>
             </div>
           ) : (

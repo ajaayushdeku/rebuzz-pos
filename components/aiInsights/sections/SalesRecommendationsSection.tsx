@@ -6,6 +6,7 @@ import {
   ChevronUp,
   CircleCheck,
   Info,
+  Sparkles,
   TriangleAlert,
 } from "lucide-react";
 
@@ -53,14 +54,16 @@ export default function SalesRecommendationsSection({
   items,
   state,
   onDismiss,
-  guidance,
+  explanation,
+  recommendations = [],
   resultType,
 }: {
   /** The recommendations still on the page, after dismissals. */
   items: SalesRecommendation[];
   state: AiSectionState<SalesRecommendation>;
   onDismiss: (id: string) => void;
-  guidance?: string | null;
+  explanation?: string | null;
+  recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
 }) {
   // The period these cards describe, or this section's own rolling window
@@ -136,14 +139,54 @@ export default function SalesRecommendationsSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          {resultType === "empty_state_guidance" && guidance ? (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
-              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
-                How to build better sales insights
+          {resultType === "empty_state_guidance" && explanation ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-cyan-200/80 bg-gradient-to-br from-cyan-50 via-white to-blue-50 px-4 pt-4 pb-3 dark:border-cyan-400/20 dark:from-cyan-400/[0.09] dark:via-[#161d2e] dark:to-blue-400/[0.07]">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300">
+                  <Sparkles size={16} />
+                </div>
+
+                <p className="text-sm font-semibold text-cyan-900 dark:text-cyan-200">
+                  Let&rsquo;s build stronger sales insights
+                </p>
+              </div>
+
+              <p className="mt-3 text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                {explanation}
               </p>
-              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
-                {guidance}
-              </p>
+
+              {recommendations.length > 0 && (
+                <div className="mt-4 border-t border-cyan-200/70 pt-3 dark:border-cyan-400/15">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-cyan-800 dark:text-cyan-300">
+                    Ways to improve future analysis
+                  </p>
+
+                  <div className="space-y-3">
+                    {recommendations.map((point, index) => (
+                      <div key={index} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-100 text-[10px] font-bold text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300">
+                          {index + 1}
+                        </span>
+
+                        <p className="text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                          {point}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-cyan-200/70 pt-3 dark:border-cyan-400/15">
+                <p className="text-[11px] text-cyan-700/80 dark:text-cyan-300/70">
+                  Better sales data leads to more meaningful recommendations
+                </p>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-100 px-2.5 py-1 text-[10px] font-semibold text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300">
+                  <ChartNoAxesCombined size={11} />
+                  ReBuzz IQ · AI Guidance
+                </span>
+              </div>
             </div>
           ) : (
             <AiSectionBody

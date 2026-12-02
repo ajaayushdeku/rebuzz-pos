@@ -7,7 +7,7 @@ import {
   ChevronUp,
   ExternalLink,
   PackagePlus,
-  Search,
+  Sparkles,
   Star,
   UtensilsCrossed,
 } from "lucide-react";
@@ -104,7 +104,8 @@ export default function MenuSuggestionsSection({
   onAddToMenu,
   productLimitLoading,
   onViewProduct,
-  guidance,
+  explanation,
+  recommendations = [],
   resultType,
 }: {
   items: MenuSuggestion[];
@@ -115,7 +116,8 @@ export default function MenuSuggestionsSection({
   onAddToMenu: (item: MenuSuggestion) => void;
   productLimitLoading: boolean;
   onViewProduct: (productId: string) => void;
-  guidance?: string | null;
+  explanation?: string | null;
+  recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
@@ -215,15 +217,54 @@ export default function MenuSuggestionsSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          {resultType === "empty_state_guidance" && guidance ? (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
-              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
-                How to build better menu suggestions
+          {resultType === "empty_state_guidance" && explanation ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-pink-200/80 bg-gradient-to-br from-pink-50 via-white to-rose-50 px-4 pt-4 pb-3 dark:border-pink-400/20 dark:from-pink-400/[0.08] dark:via-[#182338] dark:to-rose-400/[0.06]">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-100 text-pink-700 dark:bg-pink-400/15 dark:text-pink-300">
+                  <Sparkles size={16} />
+                </div>
+
+                <p className="text-sm font-semibold text-pink-900 dark:text-pink-200">
+                  Let&rsquo;s build better menu suggestions
+                </p>
+              </div>
+
+              <p className="mt-3 whitespace-pre-wrap text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                {explanation}
               </p>
 
-              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
-                {guidance}
-              </p>
+              {recommendations.length > 0 && (
+                <div className="mt-4 border-t border-pink-200/70 pt-3 dark:border-pink-400/15">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-pink-800 dark:text-pink-300">
+                    Ways to improve future suggestions
+                  </p>
+
+                  <div className="space-y-3">
+                    {recommendations.map((point, index) => (
+                      <div key={index} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pink-100 text-[10px] font-bold text-pink-700 dark:bg-pink-400/15 dark:text-pink-300">
+                          {index + 1}
+                        </span>
+
+                        <p className="text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                          {point}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-pink-200/70 pt-3 dark:border-pink-400/15">
+                <p className="text-[11px] text-pink-700/80 dark:text-pink-300/70">
+                  Better menu data leads to more meaningful suggestions
+                </p>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-2.5 py-1 text-[10px] font-semibold text-pink-700 dark:bg-pink-400/10 dark:text-pink-300">
+                  <Star size={11} />
+                  ReBuzz IQ · AI Guidance
+                </span>
+              </div>
             </div>
           ) : (
             <AiSectionBody

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   PackageSearch,
   CheckCircle2,
+  Sparkles,
 } from "lucide-react";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
@@ -70,7 +71,8 @@ export default function SlowItemsSection({
   kind,
   periodId,
   promptVersion,
-  guidance,
+  explanation,
+  recommendations = [],
   resultType,
 }: {
   items: SlowItemInsight[];
@@ -79,7 +81,8 @@ export default function SlowItemsSection({
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
-  guidance?: string | null;
+  explanation?: string | null;
+  recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
 }) {
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
@@ -245,14 +248,54 @@ export default function SlowItemsSection({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          {resultType === "empty_state_guidance" && guidance ? (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
-              <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
-                How to build better slow-moving item insights
+          {resultType === "empty_state_guidance" && explanation ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-red-50 px-4 pt-4 pb-3 dark:border-rose-400/20 dark:from-rose-400/[0.08] dark:via-[#182338] dark:to-red-400/[0.06]">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300">
+                  <Sparkles size={16} />
+                </div>
+
+                <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">
+                  Let&rsquo;s improve your inventory insights
+                </p>
+              </div>
+
+              <p className="mt-3 whitespace-pre-wrap text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                {explanation}
               </p>
-              <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-blue-700 dark:text-blue-200/80">
-                {guidance}
-              </p>
+
+              {recommendations.length > 0 && (
+                <div className="mt-4 border-t border-rose-200/70 pt-3 dark:border-rose-400/15">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-rose-800 dark:text-rose-300">
+                    Ways to improve future analysis
+                  </p>
+
+                  <div className="space-y-3">
+                    {recommendations.map((point, index) => (
+                      <div key={index} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[10px] font-bold text-rose-700 dark:bg-rose-400/15 dark:text-rose-300">
+                          {index + 1}
+                        </span>
+
+                        <p className="text-[13px] leading-[1.75] text-[#526477] dark:text-[#b2bdce]">
+                          {point}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-rose-200/70 pt-3 dark:border-rose-400/15">
+                <p className="text-[11px] text-rose-700/80 dark:text-rose-300/70">
+                  Better sales data leads to clearer inventory decisions
+                </p>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-1 text-[10px] font-semibold text-rose-700 dark:bg-rose-400/10 dark:text-rose-300">
+                  <PackageSearch size={11} />
+                  ReBuzz IQ · AI Guidance
+                </span>
+              </div>
             </div>
           ) : (
             <AiSectionBody

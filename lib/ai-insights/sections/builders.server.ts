@@ -74,6 +74,19 @@ import {
   parsePricing,
   pricingBriefing,
 } from "@/lib/ai-insights/sections/pricing";
+import {
+  TOP_ITEMS_PROMPT,
+  TOP_ITEMS_SCHEMA,
+  TOP_ITEMS_VERSION,
+  TOP_ITEMS_WEIGHTS,
+  TOP_ITEMS_BATCH_SIZE,
+  TOP_ITEMS_MAX_ITEMS,
+  TOP_ITEMS_MAX_BATCHES,
+  rankTopItems,
+  getTopItemsBatch,
+  topItemsBriefing,
+  parseTopItems,
+} from "@/lib/ai-insights/sections/topItems";
 import type {
   DateWindow,
   SalesWindows,
@@ -245,6 +258,21 @@ const pricing: SectionBuilder = async ({ token, period, windows, slices }) => {
       promptVersion: PRICING_VERSION,
       basis: {
         itemsSold: 0,
+        slices: slices.length,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  if (facts.candidates.length === 0) {
+    return {
+      empty: true,
+      reason: "NOTHING_FLAGGED",
+      promptVersion: PRICING_VERSION,
+      basis: {
+        itemsSold: facts.itemsSold,
+        candidates: 0,
         slices: slices.length,
         from: period.from,
         to: period.to,
@@ -672,6 +700,108 @@ const staffing: SectionBuilder = async ({ token, period, windows }) => {
 };
 
 /**
+ * Top Items.
+ *
+ * The system ranks every matched product across the selected period using:
+ * - Net profit: 45%
+ * - Units sold: 35%
+ * - Revenue: 20%
+ *
+ * The AI does not decide which products are top-performing. It receives only
+ * the products selected by the ranking system and generates strategies to
+ * help the business maintain or improve their performance.
+ *
+ * Results are delivered in batches of three, up to fifteen products.
+ */
+const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
+  const [salesRows, menu] = await Promise.all([
+    fetchSalesRows(token, windows.current),
+    fetchMenu(token),
+  ]);
+
+  // Rank all products first. Ranking is entirely system-controlled.
+  const rankedItems = rankTopItems(salesRows, menu);
+
+  if (rankedItems.length === 0) {
+    const hasSales = salesRows.some((row) => Number(row.count) > 0);
+
+    return {
+      empty: true,
+      reason: hasSales ? "NOTHING_FLAGGED" : "NO_SALES",
+      promptVersion: TOP_ITEMS_VERSION,
+      basis: {
+        totalRanked: 0,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  // Select only the products belonging to the requested batch.
+  const candidates = getTopItemsBatch(rankedItems, batch);
+
+  // No candidates means there are no more products to generate strategies for.
+  // Return an empty result instead of sending an empty prompt to the AI.
+  if (candidates.length === 0) {
+    return {
+      empty: true,
+      reason: "NOTHING_FLAGGED",
+      promptVersion: TOP_ITEMS_VERSION,
+      basis: {
+        totalRanked: rankedItems.length,
+        batch,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  // Determine whether this is the final available batch.
+  const reachedMax =
+    batch >= TOP_ITEMS_MAX_BATCHES - 1 &&
+    rankedItems.length > TOP_ITEMS_MAX_ITEMS;
+
+  const exhausted = rankedItems.length <= (batch + 1) * TOP_ITEMS_BATCH_SIZE;
+
+  const noMore = reachedMax || exhausted;
+
+  const completionReason = reachedMax
+    ? "MAX_REACHED"
+    : exhausted
+      ? "EXHAUSTED"
+      : null;
+
+  return {
+    promptVersion: TOP_ITEMS_VERSION,
+    systemInstruction: TOP_ITEMS_PROMPT,
+    responseSchema: TOP_ITEMS_SCHEMA,
+
+    briefing: topItemsBriefing(candidates, await currencySymbol(), menu),
+
+    basis: {
+      totalRanked: rankedItems.length,
+      candidates: candidates.length,
+      batch,
+      weights: TOP_ITEMS_WEIGHTS,
+      from: period.from,
+      to: period.to,
+    },
+
+    extra: {
+      windows,
+      totalRanked: rankedItems.length,
+      batch,
+      maxItems: TOP_ITEMS_MAX_ITEMS,
+      noMore,
+      completionReason,
+    },
+
+    resolve: (answer) =>
+      parseTopItems(answer, candidates, `top-items-${period.id}-b${batch + 1}`),
+  };
+};
+
+/**
  * Every period-scoped section, by name.
  *
  * `festival-prep` is absent on purpose: it advises on *coming* festivals, so it
@@ -685,6 +815,7 @@ export const BUILDERS: Record<string, SectionBuilder> = {
   retention,
   "hour-playbook": hourPlaybook,
   staffing,
+  "top-items": topItems,
 };
 
 export const getBuilder = (section: string): SectionBuilder | null =>

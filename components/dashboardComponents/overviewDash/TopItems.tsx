@@ -12,6 +12,9 @@ export type TopProduct = {
   productName: string;
   noOfSale: number;
   totalRevenue: number;
+  netProfit: number;
+  itemDiscount: number;
+  score: number;
 };
 
 type TopProductProps = {
@@ -33,37 +36,78 @@ const TopProductItem = ({ product }: SingleProductProps) => {
   const styles = rankStyles[product.rank];
   const { currency } = useCurrency();
 
+  const hasDiscount = product.itemDiscount > 0;
+  const originalRevenue = product.totalRevenue + product.itemDiscount;
+
+  const formatAmount = (amount: number) =>
+    formatCurrencySymbol(amount, currency.symbol, currency.locale);
+
   return (
     <div className="-mx-2 flex items-center justify-between gap-3 rounded-md border-b border-[#e8eaed] px-2 py-3 transition-colors last:border-0 hover:bg-[#f8f9fa] dark:border-white/10 dark:hover:bg-white/5">
+      {/* Product information */}
       <div className="flex min-w-0 items-center gap-3">
         <span
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${styles}`}
         >
           {product.rank}
         </span>
+
         <div className="min-w-0">
           <p className="truncate text-xs font-medium text-[#3c4043] dark:text-[#e8ecf4]">
             {product.productName}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
-            {product.noOfSale} {product.noOfSale === 1 ? "sale" : "sales"}
-          </p>
+
+          <div className=" flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+              {product.noOfSale} {product.noOfSale === 1 ? "sale" : "sales"}
+            </span>
+
+            <span className="text-[#c5c9ce] dark:text-white/20">·</span>
+
+            {/* <span className="inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+              {product.score.toFixed(1)} pts
+            </span> */}
+
+            {hasDiscount && (
+              <div className=" flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] text-[#9aa0a6] line-through dark:text-[#7f8ba3]">
+                  {formatAmount(originalRevenue)}
+                </span>
+
+                <span className="inline-flex items-center rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">
+                  {formatAmount(product.itemDiscount)} off
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-      <span className="shrink-0 text-xs font-semibold tabular-nums text-[#1e8e3e] dark:text-[#10b981]">
-        {/* {formatCurrency(product.totalRevenue, currency)} */}
-        {formatCurrencySymbol(
-          product.totalRevenue,
-          currency.symbol,
-          currency.locale,
-        )}
-      </span>
+
+      {/* Revenue and profit */}
+      <div className="shrink-0 text-right flex flex-col items-right justify-end  ">
+        <div className="flex flex-row items-center justify-end gap-2">
+          {" "}
+          {hasDiscount && (
+            <p className="mt-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              After discount:
+            </p>
+          )}{" "}
+          <p className="text-[12px] tracking-wide font-semibold tabular-nums text-[#1e8e3e] dark:text-[#10b981]">
+            {formatAmount(product.totalRevenue)}
+          </p>
+        </div>
+        <p className="mt-1 text-[11px] font-medium tabular-nums text-[#64748b] dark:text-[#a5b4c8]">
+          Profit: {formatAmount(product.netProfit)}
+        </p>
+      </div>
     </div>
   );
 };
 
 const TopItems = ({ topProducts }: TopProductProps) => {
   const hasData = topProducts && topProducts.length > 0;
+
+  console.log("TopProducts", topProducts);
 
   return (
     <ChartCard
@@ -74,11 +118,10 @@ const TopItems = ({ topProducts }: TopProductProps) => {
       iconBg="#fffbeb"
       title="Top 3 Items Today"
       info={{
-        heading: "Reading this card",
-        // Today only, ranked by revenue.
-        body: "The three products that brought in the most revenue today — not the date range at the top of the page. The figure on the right is each one's revenue; the line beneath the name is how many were sold.",
+        heading: "How items are ranked",
+        body: "Today's top three products are ranked using a weighted performance score: net profit (45%), units sold (35%), and total revenue (20%). A higher score indicates stronger overall performance. Revenue and profit are shown separately.",
       }}
-      subtitle="Best performers in today's session"
+      subtitle="Today's session best 3 performers based on sales, revenue & profit"
       className="flex-1"
     >
       {/* Body */}

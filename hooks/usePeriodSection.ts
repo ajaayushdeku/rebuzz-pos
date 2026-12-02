@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { AiSectionState } from "@/hooks/useAiSection";
 import { useGenerateSection } from "@/hooks/usePeriodInsights";
@@ -33,6 +33,8 @@ export function usePeriodSection<T>(options: {
   } = options;
 
   const generate = useGenerateSection(kind, periodId);
+
+  const moreInFlight = useRef(false);
 
   // Clear mutation state when switching periods or sections.
   // This prevents an old generation error from leaking into another period.
@@ -86,16 +88,30 @@ export function usePeriodSection<T>(options: {
     }
   }, [generate, section, data]);
 
-  const generateMore = useCallback(() => {
-    if (generate.isPending || !stored) return;
+  const generateMore = useCallback(async () => {
+    if (
+      generate.isPending ||
+      moreInFlight.current ||
+      !stored ||
+      stored.noMore
+    ) {
+      return;
+    }
 
-    generate.mutate({
-      section,
-      mode: "more",
-      exclude: describe
-        ? ((stored.items ?? []) as T[]).map(describe).filter(Boolean)
-        : [],
-    });
+    moreInFlight.current = true;
+
+    try {
+      await generate.mutateAsync({
+        section,
+        mode: "more",
+        ...(section === "top-items" ? { batch: stored.batches } : {}),
+        exclude: describe
+          ? ((stored.items ?? []) as T[]).map(describe).filter(Boolean)
+          : [],
+      });
+    } finally {
+      moreInFlight.current = false;
+    }
   }, [generate, section, stored, describe]);
 
   // Only expose an error when the currently selected section has no stored data.
