@@ -9,12 +9,14 @@ import {
   fetchSavedPeriodInsights,
   generateSection,
   deletePeriodSection,
+  reviewSalesRecommendation,
   type GenerateMode,
   type PeriodInsights,
   type PeriodKind,
   type SavedPeriodInsightsParams,
   type SavedPeriodInsightsResponse,
   type StoredSection,
+  type SalesRecommendationDecision,
   SavedPeriodInsight,
 } from "@/services/apiPeriodInsights.client";
 import {
@@ -261,6 +263,14 @@ interface PricingSuggestionMutationInput {
   suggestionId: string;
 }
 
+interface ReviewSalesRecommendationInput {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  decision: SalesRecommendationDecision;
+}
+
 interface ApplyPricingSuggestionInput extends PricingSuggestionMutationInput {
   actionType: "price-updated" | "discount-removed";
   productId: string;
@@ -334,6 +344,29 @@ export function useApplyPricingSuggestion() {
 
   return useMutation<unknown, AiInsightsError, ApplyPricingSuggestionInput>({
     mutationFn: applyPricingSuggestion,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist the owner's approval or rejection of a Sales Recommendation.
+ */
+export function useReviewSalesRecommendation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    StoredSection,
+    AiInsightsError,
+    ReviewSalesRecommendationInput
+  >({
+    mutationFn: reviewSalesRecommendation,
 
     onSuccess: async (_data, input) => {
       await queryClient.invalidateQueries({

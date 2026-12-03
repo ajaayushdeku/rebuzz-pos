@@ -163,6 +163,16 @@ export interface GenerateRequest {
   batch?: number;
 }
 
+export type SalesRecommendationDecision = "approved" | "disapproved";
+
+export interface ReviewSalesRecommendationRequest {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  decision: SalesRecommendationDecision;
+}
+
 /**
  * Ask for one section of one period.
  *
@@ -299,3 +309,28 @@ export async function deletePeriodSection(
     deletedCount: json.deletedCount,
   };
 }
+
+/**
+ * Save the owner's decision on a Sales Recommendation.
+ *
+ * The decision is stored against the recommendation's ID and prompt version,
+ * so it survives leaving the page and loading the period again.
+ */
+export const reviewSalesRecommendation = async ({
+  kind,
+  id,
+  promptVersion,
+  suggestionId,
+  decision,
+}: ReviewSalesRecommendationRequest): Promise<StoredSection> =>
+  read(
+    await fetch(
+      `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/sales-recommendations/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/review`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+        cache: "no-store",
+      },
+    ),
+  );

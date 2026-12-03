@@ -42,6 +42,7 @@ import {
   type AccentName,
   type Metric,
   SectionRefreshButton,
+  SectionMoreButton,
 } from "../parts";
 import {
   fetchProductsListClient,
@@ -1106,10 +1107,19 @@ export default function PricingSection({
         }}
         actions={
           <div className="flex w-full flex-row items-end justify-end md:w-fit gap-2">
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-emerald-600 hover:bg-emerald-100 border-emerald-300 hover:border-emerald-400 dark:hover:border-emerald-400/60 dark:hover:bg-emerald-400/20 dark:border-emerald-400/40 dark:text-emerald-300"
-            />
+            {isBodyExpanded && (
+              <>
+                <SectionRefreshButton
+                  state={state}
+                  textClassName="text-emerald-600 hover:bg-emerald-100 border-emerald-300 hover:border-emerald-400 dark:hover:border-emerald-400/60 dark:hover:bg-emerald-400/20 dark:border-emerald-400/40 dark:text-emerald-300"
+                />
+
+                <SectionMoreButton
+                  state={state}
+                  textClassName="border-indigo-300 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-100 dark:border-indigo-400/40 dark:text-indigo-300 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-400/20"
+                />
+              </>
+            )}
 
             <button
               type="button"

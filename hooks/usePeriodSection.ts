@@ -12,6 +12,7 @@ import type {
   PeriodKind,
   StoredSection,
 } from "@/services/apiPeriodInsights.client";
+import { toast } from "react-hot-toast";
 
 export function usePeriodSection<T>(options: {
   kind: PeriodKind;
@@ -109,6 +110,10 @@ export function usePeriodSection<T>(options: {
           ? ((stored.items ?? []) as T[]).map(describe).filter(Boolean)
           : [],
       });
+
+      if (section === "top-items") {
+        toast.success("More top items generated successfully!");
+      }
     } finally {
       moreInFlight.current = false;
     }

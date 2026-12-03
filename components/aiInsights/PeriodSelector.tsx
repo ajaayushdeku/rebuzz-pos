@@ -2,28 +2,43 @@
 
 import { useState } from "react";
 import {
+  BarChart3,
+  CalendarDays,
   CalendarRange,
   Check,
   ChevronDown,
+  Clock,
+  HeartHandshake,
+  LayoutGrid,
   Loader2,
+  PackageSearch,
   SlidersHorizontal,
+  Tags,
+  Trophy,
+  UsersRound,
+  UtensilsCrossed,
+  type LucideIcon,
 } from "lucide-react";
 
 import { FilterSelect } from "@/components/ui/FilterSelect";
 import { usePeriodList } from "@/hooks/usePeriodInsights";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
-const SECTION_FILTERS = [
-  { id: "all", label: "All" },
-  { id: "retention", label: "Retention" },
-  { id: "menu-suggestions", label: "Menu" },
-  { id: "slow-items", label: "Slow Items" },
-  { id: "pricing", label: "Pricing" },
-  { id: "hour-playbook", label: "Hourly" },
-  { id: "sales-recommendations", label: "Sales" },
-  { id: "top-items", label: "Top Items" },
-  { id: "staffing", label: "Staffing" },
-  { id: "festival-prep", label: "Festival Prep" },
+const SECTION_FILTERS: {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { id: "all", label: "All", icon: LayoutGrid },
+  { id: "retention", label: "Retention", icon: HeartHandshake },
+  { id: "menu-suggestions", label: "Menu", icon: UtensilsCrossed },
+  { id: "slow-items", label: "Slow Items", icon: PackageSearch },
+  { id: "pricing", label: "Pricing", icon: Tags },
+  { id: "hour-playbook", label: "Hourly", icon: Clock },
+  { id: "sales-recommendations", label: "Sales", icon: BarChart3 },
+  { id: "top-items", label: "Top Items", icon: Trophy },
+  { id: "staffing", label: "Staffing", icon: UsersRound },
+  { id: "festival-prep", label: "Festival Prep", icon: CalendarDays },
 ];
 
 const FILTER_ACCENTS: Record<string, { active: string; inactive: string }> = {
@@ -65,9 +80,9 @@ const FILTER_ACCENTS: Record<string, { active: string; inactive: string }> = {
   },
   "top-items": {
     active:
-      "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-600",
+      "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-600",
     inactive:
-      "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/15",
+      "border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/15",
   },
   staffing: {
     active:
@@ -154,7 +169,7 @@ export default function PeriodSelector({
   };
 
   return (
-    <div className="sticky top-3 z-10 -mx-2  sm:mx-0">
+    <div className="sticky top-1 z-10 -mx-2  sm:mx-0">
       <div className="overflow-visible rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-white/[0.08] dark:bg-[#161d2e]">
         {/* Top header */}
         <div className="flex items-center justify-between gap-3 px-3.5 py-3 sm:px-4">
@@ -252,10 +267,10 @@ export default function PeriodSelector({
           aria-hidden={isCollapsed}
           inert={isCollapsed}
         >
-          <div className="min-h-0 overflow-visible">
+          <div className="min-h-0 min-w-0 w-full overflow-visible">
             {/* Period controls */}
-            <div className="border-t border-slate-100 px-3.5 py-3 dark:border-white/[0.07] sm:px-4">
-              <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="w-full min-w-0 border-t border-slate-100 px-3.5 py-3 dark:border-white/[0.07] sm:px-4">
+              <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
                   Reporting period
                 </span>
@@ -267,9 +282,9 @@ export default function PeriodSelector({
                 )}
               </div>
 
-              <div className="grid w-full min-w-0 grid-cols-2 items-center gap-2">
+              <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 sm:items-center">
                 {/* Period type */}
-                <div className="flex h-10 min-w-0 w-full items-center gap-0.5 rounded-lg bg-slate-100 p-1 dark:bg-[#101827]">
+                <div className="flex h-10 w-full min-w-0 items-center gap-0.5 rounded-lg bg-slate-100 p-1 dark:bg-[#101827]">
                   {kinds.map((option) => {
                     const active = option.kind === kind;
 
@@ -286,23 +301,24 @@ export default function PeriodSelector({
                           })
                         }
                         className={`
-          min-w-0 flex-1 cursor-pointer truncate rounded-md px-1.5 py-2
-          text-[10px] font-semibold transition-all duration-200
-          sm:px-2 sm:text-[11px]
-          ${
-            active
-              ? "bg-white text-[#244074] shadow-sm dark:bg-[#293750] dark:text-blue-200"
-              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
-          }
-        `}
+                min-w-0 flex-1 cursor-pointer truncate whitespace-nowrap
+                rounded-md px-1.5 py-2 text-[10px] font-semibold
+                transition-all duration-200 sm:px-2 sm:text-[11px]
+                ${
+                  active
+                    ? "bg-white text-[#244074] shadow-sm dark:bg-[#293750] dark:text-blue-200"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+                }
+              `}
                       >
                         {option.label}
                       </button>
                     );
                   })}
                 </div>
+
                 {/* Period dropdown */}
-                <div className="relative z-40 min-w-0 w-full">
+                <div className="relative z-40 w-full min-w-0">
                   <FilterSelect
                     value={current?.id ?? ""}
                     options={options}
@@ -319,13 +335,13 @@ export default function PeriodSelector({
             </div>
 
             {/* Section filters */}
-            <div className="border-t border-slate-100 px-3.5 py-3 dark:border-white/[0.07] sm:px-4">
-              <div className="mb-2 flex items-center justify-between">
+            <div className="w-full min-w-0 border-t border-slate-100 px-3.5 py-3 dark:border-white/[0.07] sm:px-4">
+              <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
                   Insight categories
                 </span>
 
-                <span className="text-[9px] text-slate-400 dark:text-slate-500">
+                <span className="shrink-0 text-[9px] text-slate-400 dark:text-slate-500">
                   {activeSection === "all"
                     ? "Showing all"
                     : SECTION_FILTERS.find((item) => item.id === activeSection)
@@ -334,13 +350,14 @@ export default function PeriodSelector({
               </div>
 
               <div
-                className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden overscroll-x-contain touch-pan-x"
                 role="group"
                 aria-label="Filter insight sections"
               >
                 {SECTION_FILTERS.map((filter) => {
                   const active = activeSection === filter.id;
                   const accent = FILTER_ACCENTS[filter.id];
+                  const Icon = filter.icon;
 
                   return (
                     <button
@@ -348,23 +365,18 @@ export default function PeriodSelector({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSectionChange(filter.id)}
-                      className={`
-                        shrink-0 cursor-pointer rounded-full border
-                        px-3 py-1.5 text-[10px] font-semibold
-                        transition-all duration-200
-                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
-                        motion-reduce:transition-none
-                        ${
-                          filter.id === "all"
-                            ? active
-                              ? "border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-100 dark:text-slate-900"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400 dark:hover:bg-white/[0.07]"
-                            : active
-                              ? accent.active
-                              : accent.inactive
-                        }
-                      `}
+                      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap cursor-pointer rounded-full border px-3 py-1.5 text-[10px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 motion-reduce:transition-none ${
+                        filter.id === "all"
+                          ? active
+                            ? "border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-100 dark:text-slate-900"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400 dark:hover:bg-white/[0.07]"
+                          : active
+                            ? accent.active
+                            : accent.inactive
+                      }
+`}
                     >
+                      <Icon size={12} strokeWidth={2} />
                       {filter.label}
                     </button>
                   );
@@ -373,7 +385,7 @@ export default function PeriodSelector({
             </div>
 
             {/* Generation status */}
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.02] sm:px-4">
+            <div className="flex w-full min-w-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.02] sm:px-4">
               <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
                 {isLoading ? (
                   <Loader2 className="h-3 w-3 shrink-0 animate-spin" />

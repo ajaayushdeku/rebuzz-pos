@@ -45,7 +45,7 @@ export const STAT_ROW = [
 
 export const STAT_ROW_AI_INSIGHTS = [
   "flex items-start gap-3 -mx-6 snap-x snap-mandatory overflow-x-auto scroll-pl-6 px-6 scrollbar-hide",
-  "sm:grid sm:grid-cols-[repeat(auto-fit,minmax(min(100%,300px),2fr))] sm:gap-2 sm:snap-none sm:overflow-visible sm:px-6 sm:pb-0",
+  "sm:grid sm:grid-cols-[repeat(auto-fit,minmax(min(100%,500px),2fr))] sm:gap-2 sm:snap-none sm:overflow-visible sm:px-6 sm:pb-0",
   "md:gap-3",
 ].join(" ");
 

@@ -103,10 +103,12 @@ export default function CustomerRetentionSection({
         }}
         actions={
           <>
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-blue-700 hover:bg-blue-100 border-blue-300 hover:border-blue-400 dark:hover:border-blue-400/60 dark:hover:bg-blue-400/20 dark:border-blue-400/40 dark:text-blue-300"
-            />
+            {isBodyExpanded && (
+              <SectionRefreshButton
+                state={state}
+                textClassName="text-blue-700 hover:bg-blue-100 border-blue-300 hover:border-blue-400 dark:hover:border-blue-400/60 dark:hover:bg-blue-400/20 dark:border-blue-400/40 dark:text-blue-300"
+              />
+            )}
 
             {isAdmin && (
               <button
@@ -501,7 +503,7 @@ function MessageSelector({
           </span>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:thin]">
+        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide [scrollbar-width:thin]">
           {styles.map((style, index) => {
             const active = selectedStyle === index;
 

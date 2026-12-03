@@ -7,8 +7,6 @@ import {
   Clock,
   HeartHandshake,
   LoaderCircle,
-  Users,
-  type LucideIcon,
   PackageSearch,
   UtensilsCrossed,
   Tags,
@@ -20,6 +18,8 @@ import {
   X,
   CalendarDays,
   Trophy,
+  UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 
 export interface GenerationProgress {
@@ -85,7 +85,7 @@ const PERIOD_CHECKPOINTS: {
     label: "Top Items",
     icon: Trophy,
   },
-  { key: "staffing", label: "Staffing Insights", icon: Users },
+  { key: "staffing", label: "Staffing Insights", icon: UsersRound },
 ];
 
 const STATUS_STYLES: Record<
@@ -185,11 +185,11 @@ export const SECTION_ACCENTS: Record<
     text: "text-cyan-600 dark:text-cyan-400",
   },
   "top-items": {
-    icon: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
-    glow: "group-hover:shadow-emerald-500/10",
+    icon: "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400",
+    glow: "group-hover:shadow-indigo-500/10",
     border:
-      "group-hover:border-emerald-300 dark:group-hover:border-emerald-500/30",
-    text: "text-emerald-600 dark:text-emerald-400",
+      "group-hover:border-indigo-300 dark:group-hover:border-indigo-500/30",
+    text: "text-indigo-600 dark:text-indigo-400",
   },
   staffing: {
     icon: "bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",

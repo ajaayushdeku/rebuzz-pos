@@ -229,10 +229,12 @@ export default function StaffingSection({
         }}
         actions={
           <div className=" flex flex-row w-full md:w-fit items-end justify-end gap-2">
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-orange-700 hover:bg-orange-100 border-orange-300 hover:border-orange-400 dark:hover:border-orange-400/60 dark:hover:bg-orange-400/20 dark:border-orange-400/40 dark:text-orange-300"
-            />
+            {isBodyExpanded && (
+              <SectionRefreshButton
+                state={state}
+                textClassName="text-orange-700 hover:bg-orange-100 border-orange-300 hover:border-orange-400 dark:hover:border-orange-400/60 dark:hover:bg-orange-400/20 dark:border-orange-400/40 dark:text-orange-300"
+              />
+            )}
 
             {/* Collapse / Expand */}
             <button

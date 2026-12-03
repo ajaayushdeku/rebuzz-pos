@@ -131,10 +131,12 @@ export default function HourPlaybookSection({
         }}
         actions={
           <div className=" flex flex-row w-full md:w-fit items-end justify-end gap-2">
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-violet-600 hover:bg-violet-100 border-violet-300 hover:border-violet-400 dark:hover:border-violet-400/60 dark:hover:bg-violet-400/20 dark:border-violet-400/40 dark:text-violet-300"
-            />
+            {isBodyExpanded && (
+              <SectionRefreshButton
+                state={state}
+                textClassName="text-violet-600 hover:bg-violet-100 border-violet-300 hover:border-violet-400 dark:hover:border-violet-400/60 dark:hover:bg-violet-400/20 dark:border-violet-400/40 dark:text-violet-300"
+              />
+            )}
 
             {/* Collapse / Expand */}
             <button

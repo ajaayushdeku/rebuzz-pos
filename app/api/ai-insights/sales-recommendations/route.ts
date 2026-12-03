@@ -88,6 +88,11 @@ export async function POST(req: NextRequest) {
     refresh: more ? false : refresh,
   });
 
+  console.log(
+    "[Sales Recommendations] Prompt length:",
+    SALES_RECOMMENDATIONS_PROMPT.length,
+  );
+
   if (!answer.ok) return answer.response;
 
   // An extra batch never falls back to an older saved answer: that would only
@@ -106,7 +111,8 @@ export async function POST(req: NextRequest) {
     items: parseSalesRecommendations(
       insights,
       more ? `sales-more${more.batch}-${generatedAt}` : `sales-${generatedAt}`,
-      more?.exclude,
+      facts,
+      more?.exclude ?? [],
     ),
     windows,
     model,

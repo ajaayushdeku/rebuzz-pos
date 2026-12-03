@@ -205,10 +205,12 @@ export default function SlowItemsSection({
         }}
         actions={
           <div className="flex w-full flex-row items-end justify-end md:w-fit gap-2">
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-rose-600 hover:bg-rose-100 border-rose-300 hover:border-rose-400 dark:hover:border-rose-400/60 dark:hover:bg-rose-400/20 dark:border-rose-400/40 dark:text-rose-300"
-            />
+            {isBodyExpanded && (
+              <SectionRefreshButton
+                state={state}
+                textClassName="text-rose-600 hover:bg-rose-100 border-rose-300 hover:border-rose-400 dark:hover:border-rose-400/60 dark:hover:bg-rose-400/20 dark:border-rose-400/40 dark:text-rose-300"
+              />
+            )}
 
             <button
               type="button"

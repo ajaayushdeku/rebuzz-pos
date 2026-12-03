@@ -95,6 +95,9 @@ function menuMetrics(
   return metrics;
 }
 
+const INITIAL_VISIBLE_ITEMS = 3;
+const LOAD_MORE_COUNT = 3;
+
 export default function MenuSuggestionsSection({
   items,
   state,
@@ -140,6 +143,21 @@ export default function MenuSuggestionsSection({
         ].some((text) => text.toLowerCase().includes(needle))),
   );
 
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
+
+  const visibleItems = items.slice(0, visibleCount);
+  const hasMoreVisibleItems = visibleCount < items.length;
+
+  const handleLoadMore = () => {
+    setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
+  };
+
+  const handleShowLess = () => {
+    setVisibleCount((prev) =>
+      Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
+    );
+  };
+
   return (
     <section>
       <SectionHeader
@@ -163,15 +181,19 @@ export default function MenuSuggestionsSection({
               showText={true}
             /> */}
 
-            <SectionRefreshButton
-              state={state}
-              textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
-            />
-
-            <SectionMoreButton
-              state={state}
-              textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
-            />
+            {isBodyExpanded && (
+              <>
+                {" "}
+                <SectionRefreshButton
+                  state={state}
+                  textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
+                />
+                <SectionMoreButton
+                  state={state}
+                  textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
+                />
+              </>
+            )}
 
             {/* Collapse / Expand */}
             <button
@@ -287,11 +309,11 @@ export default function MenuSuggestionsSection({
                 className="h-9 w-full  rounded-lg border border-[#dadce0] bg-white dark:bg-white/5 pl-9 pr-3 text-[13px] outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100  dark:focus:border-violet-400/60 dark:focus:ring-violet-400/25 dark:border-white/15"
               />
             </div> */}
-              {visible.length === 0 ? (
+              {visibleItems.length === 0 ? (
                 <EmptySection message="No menu ideas match that search." />
               ) : (
                 <CardGrid>
-                  {visible.map((item) => {
+                  {visibleItems.map((item) => {
                     const starred = shortlisted.has(item.id);
                     const added = item.status === "added";
                     const dismissed = item.status === "dismissed";
@@ -467,6 +489,46 @@ export default function MenuSuggestionsSection({
                     );
                   })}
                 </CardGrid>
+              )}
+
+              {items.length > INITIAL_VISIBLE_ITEMS && (
+                <div className="mt-4 flex items-center justify-center gap-2">
+                  {visibleCount > INITIAL_VISIBLE_ITEMS && (
+                    <button
+                      type="button"
+                      onClick={handleShowLess}
+                      disabled={visibleCount <= INITIAL_VISIBLE_ITEMS}
+                      className="
+                      inline-flex items-center gap-1.5 rounded-lg
+                      border border-[#e2e6ed] bg-white
+                      px-4 py-2 text-xs font-semibold text-[#737b89]
+                      transition-all duration-200
+                      hover:border-indigo-300 hover:bg-indigo-50
+                      hover:text-indigo-600
+                      disabled:pointer-events-none disabled:opacity-40
+                      dark:border-[#293750] dark:bg-[#182338]
+                      dark:text-[#aab4c4]
+                      dark:hover:border-indigo-400/40
+                      dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
+                    "
+                    >
+                      <ChevronUp size={14} />
+                      Show less
+                    </button>
+                  )}
+
+                  {hasMoreVisibleItems && (
+                    <button
+                      type="button"
+                      onClick={handleLoadMore}
+                      disabled={!hasMoreVisibleItems}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-2 text-xs font-semibold text-pink-700 transition-all duration-200 hover:border-pink-300 hover:bg-pink-100 disabled:pointer-events-none disabled:opacity-40 dark:border-pink-400/20 dark:bg-pink-400/10 dark:text-pink-300 dark:hover:bg-pink-400/20"
+                    >
+                      Load more
+                      <ChevronDown size={14} />
+                    </button>
+                  )}
+                </div>
               )}
             </AiSectionBody>
           )}

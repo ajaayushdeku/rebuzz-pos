@@ -481,6 +481,7 @@ const salesRecommendations: SectionBuilder = async ({
       parseSalesRecommendations(
         answer,
         batch > 0 ? `sales-${period.id}-b${batch}` : `sales-${period.id}`,
+        facts,
         exclude,
       ),
   };

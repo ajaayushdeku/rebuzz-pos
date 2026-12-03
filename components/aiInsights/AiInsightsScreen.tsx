@@ -32,13 +32,17 @@ import {
   useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
+  useReviewSalesRecommendation,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
 import type { MenuSuggestion } from "@/lib/ai-insights/sections/menuSuggestions";
 import type { PricingInsight } from "@/lib/ai-insights/sections/pricing";
 import type { RetentionInsight } from "@/lib/ai-insights/sections/retention";
-import type { SalesRecommendation } from "@/lib/ai-insights/sections/salesRecommendations";
+import {
+  recommendationKey,
+  type SalesRecommendation,
+} from "@/lib/ai-insights/sections/salesRecommendations";
 import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
 import type { StaffingInsight } from "@/lib/ai-insights/sections/staffing";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
@@ -108,6 +112,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
   const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
+  const reviewSalesRecommendationMutation = useReviewSalesRecommendation();
 
   type PendingSuggestionStatusBase = {
     kind: PeriodKind;
@@ -484,7 +489,13 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     section: "sales-recommendations",
     stored: stored["sales-recommendations"],
     supportsMore: true,
-    describe: (rec) => rec.text,
+    describe: (rec) =>
+      recommendationKey(
+        rec.subject.type,
+        rec.subject.name,
+        rec.recommendation.type,
+        rec.analysis.title,
+      ),
   });
   const topItemsSection = usePeriodSection<TopItemRecommendation>({
     ...shared,
@@ -527,7 +538,8 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const slow = keep(slowItems.data?.items ?? []);
   const pricing = keep(pricingSection.data?.items ?? []);
   const hours = keep(hourPlaybook.data?.items ?? []);
-  const sales = keep(salesRecommendations.data?.items ?? []);
+  // const sales = keep(salesRecommendations.data?.items ?? []);
+  const sales = salesRecommendations.data?.items ?? [];
   const topItems = keep(topItemsSection.data?.items ?? []);
   const retention = keep(retentionSection.data?.items ?? []);
   const staffing = keep(staffingSection.data?.items ?? []);
@@ -687,7 +699,11 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         <SalesRecommendationsSection
           items={sales}
           state={salesRecommendations}
-          onDismiss={dismiss}
+          kind={kind}
+          periodId={periodId ?? ""}
+          promptVersion={stored["sales-recommendations"]?.promptVersion ?? ""}
+          isAdmin={isAdmin}
+          reviewMutation={reviewSalesRecommendationMutation}
           resultType={salesRecommendations.data?.resultType}
           explanation={
             typeof salesRecommendations.data?.extra?.explanation === "string"
@@ -714,6 +730,22 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={topItems}
           state={topItemsSection}
           onDismiss={dismiss}
+          resultType={topItemsSection.data?.resultType}
+          explanation={
+            typeof topItemsSection.data?.extra?.explanation === "string"
+              ? topItemsSection.data.extra.explanation
+              : typeof topItemsSection.data?.extra?.guidance === "string"
+                ? topItemsSection.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(topItemsSection.data?.extra?.recommendations)
+              ? topItemsSection.data.extra.recommendations.filter(
+                  (item): item is string =>
+                    typeof item === "string" && item.trim().length > 0,
+                )
+              : []
+          }
         />
       ),
     },
@@ -994,7 +1026,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
             : null
         }
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 mt-4">
           {orderedPeriodSections.map(({ id, view }) => (
             <div key={id}>
               <ChartErrorBoundary>{view}</ChartErrorBoundary>
