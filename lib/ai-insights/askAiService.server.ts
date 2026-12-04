@@ -2,13 +2,13 @@
  * Send a briefing to the BYOK AI service, from a route handler.
  *
  * Shared by the AI Insights page's sections. Each section builds its own
- * briefing, instructions and answer format on the server, then hands them to
- * this; the browser never chooses what the model is asked, so these routes
- * cannot be used as a general Gemini proxy on the merchant's key.
+ * briefing, instructions and answer format on the server, then hands them
+ * to this; the browser never chooses what the model is asked, so these
+ * routes cannot be used as a general Gemini proxy on the merchant's key.
  *
- * A failure comes back as a ready response carrying the service's error code
- * unchanged, so the client's existing error messages and the error panel work
- * for every section without a new vocabulary.
+ * A failure comes back as a ready response carrying the service's error
+ * code unchanged, so the client's existing error messages and the error
+ * panel work for every section without a new vocabulary.
  */
 
 import { NextResponse } from "next/server";
@@ -22,10 +22,15 @@ export interface AskAiServiceInput {
   briefing: string;
   systemInstruction: string;
   responseSchema: object;
+
   /** Names the answer for the service's daily cache. */
   cacheKey?: string;
+
   /** Skip the cache and generate a new answer. Spends a call. */
   refresh?: boolean;
+
+  /** Allows a feature to use its dedicated AI service endpoint. */
+  endpoint?: string;
 }
 
 export type AskAiServiceResult =
@@ -35,7 +40,8 @@ export type AskAiServiceResult =
 export async function askAiService(
   input: AskAiServiceInput,
 ): Promise<AskAiServiceResult> {
-  const url = aiApiUrl("/ai-insights");
+  const endpoint = input.endpoint ?? "/ai-insights";
+  const url = aiApiUrl(endpoint);
 
   if (!url) {
     return {
@@ -48,6 +54,7 @@ export async function askAiService(
   }
 
   let res: Response;
+
   try {
     res = await fetch(url, {
       method: "POST",
@@ -69,6 +76,7 @@ export async function askAiService(
       `[ai-insights] POST ${url} failed:`,
       (error as Error)?.message,
     );
+
     return {
       ok: false,
       response: NextResponse.json(
