@@ -116,6 +116,9 @@ function getPreferredOfferIdea(ideas: string[]): string {
 
 type ActionLookupStatus = "loading" | "loaded" | "error";
 
+const INITIAL_VISIBLE_ITEMS = 3;
+const LOAD_MORE_COUNT = 3;
+
 export default function FestivalPrepSection({
   items,
   state,
@@ -337,6 +340,21 @@ export default function FestivalPrepSection({
     }
   };
 
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
+
+  const visibleItems = items.slice(0, visibleCount);
+  const hasMoreVisibleItems = visibleCount < items.length;
+
+  const handleLoadMore = () => {
+    setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
+  };
+
+  const handleShowLess = () => {
+    setVisibleCount((prev) =>
+      Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
+    );
+  };
+
   return (
     <section>
       <SectionHeader
@@ -350,14 +368,14 @@ export default function FestivalPrepSection({
         }}
         actions={
           <div className="flex w-full flex-row items-end justify-end gap-2 md:w-fit">
-            {hidden > 0 && (
+            {/* {hidden > 0 && isBodyExpanded && (
               <GenerateMoreButton
                 label={showAll ? "Show fewer" : `Show all ${items.length}`}
                 icon={CalendarDays}
                 textClassName="text-amber-700 border-amber-300 hover:border-amber-400 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-400/40 dark:hover:border-amber-400/60 dark:hover:bg-amber-400/10"
                 onClick={() => setShowAll((v) => !v)}
               />
-            )}
+            )} */}
 
             <button
               type="button"
@@ -406,7 +424,7 @@ export default function FestivalPrepSection({
             emptyMessage="No festivals coming up."
           >
             <CardGrid>
-              {shown.map((item) => {
+              {visibleItems.map((item) => {
                 const when = countdown(item.startDate, item.endDate);
                 const range = dateRange(item.startDate, item.endDate);
                 const days = dayCount(item.startDate, item.endDate);
@@ -550,6 +568,46 @@ export default function FestivalPrepSection({
                 );
               })}
             </CardGrid>
+
+            {items.length > INITIAL_VISIBLE_ITEMS && (
+              <div className="mt-4 flex items-center justify-center gap-2">
+                {visibleCount > INITIAL_VISIBLE_ITEMS && (
+                  <button
+                    type="button"
+                    onClick={handleShowLess}
+                    disabled={visibleCount <= INITIAL_VISIBLE_ITEMS}
+                    className="
+                                  inline-flex items-center gap-1.5 rounded-lg
+                                  border border-[#e2e6ed] bg-white
+                                  px-4 py-2 text-xs font-semibold text-[#737b89]
+                                  transition-all duration-200
+                                  hover:border-indigo-300 hover:bg-indigo-50
+                                  hover:text-indigo-600
+                                  disabled:pointer-events-none disabled:opacity-40
+                                  dark:border-[#293750] dark:bg-[#182338]
+                                  dark:text-[#aab4c4]
+                                  dark:hover:border-indigo-400/40
+                                  dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
+                                "
+                  >
+                    <ChevronUp size={14} />
+                    Show less
+                  </button>
+                )}
+
+                {hasMoreVisibleItems && (
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={!hasMoreVisibleItems}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-700 transition-all duration-200 hover:border-amber-300 hover:bg-amber-100 disabled:pointer-events-none disabled:opacity-40 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20"
+                  >
+                    Load more
+                    <ChevronDown size={14} />
+                  </button>
+                )}
+              </div>
+            )}
           </AiSectionBody>
         </div>
       </div>

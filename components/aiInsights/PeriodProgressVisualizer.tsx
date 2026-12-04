@@ -7,8 +7,6 @@ import {
   Clock,
   HeartHandshake,
   LoaderCircle,
-  Users,
-  type LucideIcon,
   PackageSearch,
   UtensilsCrossed,
   Tags,
@@ -19,6 +17,9 @@ import {
   Loader2,
   X,
   CalendarDays,
+  Trophy,
+  UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 
 export interface GenerationProgress {
@@ -79,7 +80,12 @@ const PERIOD_CHECKPOINTS: {
     label: "Sales Recommendations",
     icon: ChartNoAxesCombined,
   },
-  { key: "staffing", label: "Staffing Insights", icon: Users },
+  {
+    key: "top-items",
+    label: "Top Items",
+    icon: Trophy,
+  },
+  { key: "staffing", label: "Staffing Insights", icon: UsersRound },
 ];
 
 const STATUS_STYLES: Record<
@@ -177,6 +183,13 @@ export const SECTION_ACCENTS: Record<
     glow: "group-hover:shadow-cyan-500/10",
     border: "group-hover:border-cyan-300 dark:group-hover:border-cyan-500/30",
     text: "text-cyan-600 dark:text-cyan-400",
+  },
+  "top-items": {
+    icon: "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400",
+    glow: "group-hover:shadow-indigo-500/10",
+    border:
+      "group-hover:border-indigo-300 dark:group-hover:border-indigo-500/30",
+    text: "text-indigo-600 dark:text-indigo-400",
   },
   staffing: {
     icon: "bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
@@ -519,7 +532,7 @@ export default function PeriodProgressVisualizer({
                   key={section.key}
                   className={`group relative isolate overflow-hidden rounded-2xl border p-4 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg  motion-reduce:transform-none motion-reduce:transition-none ${
                     isFailed
-                      ? "border-red-400/20 bg-[#211b25] dark:border-red-400/20 dark:bg-[#211b25]"
+                      ? "border-red-200 bg-red-50/80 dark:border-red-400/20 dark:bg-red-400/[0.06]"
                       : "border-slate-200/80 bg-white dark:border-[#293750] dark:bg-[#182338]"
                   } ${accent.border} ${accent.glow}`}
                   style={{ animationDelay: `${index * 45}ms` }}
@@ -586,7 +599,8 @@ export default function PeriodProgressVisualizer({
                         </span>
 
                         <span className="text-[10px] font-medium text-slate-400">
-                          {String(index + 1).padStart(2, "0")} / 07
+                          {String(index + 1).padStart(2, "0")} /{" "}
+                          {String(totalCount).padStart(2, "0")}
                         </span>
                       </div>
 

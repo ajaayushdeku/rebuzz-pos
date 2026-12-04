@@ -28,40 +28,61 @@ import { aiApiUrl } from "@/lib/ai-insights/posAiApi.server";
  */
 
 const EMPTY_STATE_GUIDANCE_PROMPT = `
-You help a small business owner understand their business analytics.
+You help small business owners understand their business analytics.
 
-Your task is to explain why a specific analytics section cannot produce
-meaningful insights for the selected period and what the owner can do to
-make future analysis more useful.
+A specific analytics section could not generate insights because its minimum
+data requirements were not met.
 
-Rules:
-- Use only the supplied period, section, reason, and available data.
-- Explain the actual limitation shown by the data. Do not assume that the
-  business had zero sales unless the supplied data supports that conclusion.
-- Give practical actions relevant to the specific analytics section.
-- Explain what kind of business activity or records would make future
-  analysis possible.
-- Do not invent sales figures, customer activity, products, employees,
-  targets, or business events.
+Your task is to explain why this happened and provide practical actions that
+can help make future analysis more useful.
+
+Return exactly two fields:
+
+1. explanation:
+- Briefly explain why this section could not generate reliable insights.
+- Use the actual period, section, reason, and available data provided.
+- Clearly describe the specific data limitation.
+- Do not assume the business had zero sales unless the supplied data confirms it.
+- Keep the explanation clear, informative, and concise.
+
+2. recommendations:
+- Provide exactly 3 practical, actionable recommendations.
+- Each recommendation must be a separate, concise sentence.
+- Focus on what the business owner can do to improve the relevant data.
+- Make every recommendation specific to the analytics section.
+- Avoid repeating the explanation.
+- Do not invent business figures, products, customers, employees, targets,
+  offers, or business events.
 - Do not suggest changing AI providers, API keys, or technical settings.
-- Do not give generic business advice unrelated to the section.
-- Be encouraging, clear, and concise.
-- Do not claim that taking an action will guarantee a particular result.
-- Refer to the selected period, not the current date.
 
-Return one useful guidance message, not a list of generated insight cards.
+Additional rules:
+- Use only the supplied information.
+- Refer to the selected period, not the current date.
+- Be encouraging and easy to understand.
+- Do not promise that taking an action will guarantee a particular result.
+- Do not include greetings, markdown, headings, or additional fields.
+
+Return valid structured JSON matching the provided response schema.
 `;
 
 const EMPTY_STATE_GUIDANCE_SCHEMA = {
   type: "object",
   properties: {
-    guidance: {
+    explanation: {
       type: "string",
       description:
-        "A concise, section-specific explanation and practical guidance for improving future analysis.",
+        "A concise explanation of why the analytics section could not generate reliable insights for the selected period.",
+    },
+    recommendations: {
+      type: "array",
+      description:
+        "Exactly three practical, section-specific recommendations for improving future analysis.",
+      items: {
+        type: "string",
+      },
     },
   },
-  required: ["guidance"],
+  required: ["explanation", "recommendations"],
   additionalProperties: false,
 };
 
@@ -70,6 +91,7 @@ const EMPTY_STATE_SECTION_LABELS: Record<string, string> = {
   "slow-items": "Slow Movers",
   "menu-suggestions": "Menu Ideas",
   "sales-recommendations": "Sales Recommendations",
+  "top-items": "Top Items",
   retention: "Customer Retention",
   "hour-playbook": "Hour Playbook",
   staffing: "Staffing",
@@ -152,6 +174,14 @@ export async function POST(
     );
   }
 
+  // Top Items uses zero-based batch indexes:
+  // 0 = initial batch, 1 = second batch, and so on.
+  // The stored batches count is one-based, so it is also the next index.
+  const batch =
+    section === "top-items" && mode === "more"
+      ? Number((stored as { batches?: number } | undefined)?.batches ?? 1)
+      : 0;
+
   // ── 2. Build the section using the period's own data ───────────────────
 
   let built;
@@ -163,10 +193,7 @@ export async function POST(
       windows: periodWindows(period),
       slices: periodSlices(period),
       exclude,
-      batch:
-        mode === "more"
-          ? Number((stored as { batches?: number } | undefined)?.batches ?? 1)
-          : 0,
+      batch,
     });
   } catch (error) {
     // A POS data failure should not be mistaken for an AI provider failure.
@@ -176,6 +203,33 @@ export async function POST(
   // ── 3. Handle sections without actionable analysis ────────────────────
 
   if (isEmptySection(built)) {
+    // Top Items can run out of candidates during Generate More.
+    // Store completion without making another AI provider call.
+    if (section === "top-items" && mode === "more") {
+      const result = await storeSection({
+        token,
+        kind: period.kind,
+        id: period.id,
+        section,
+        promptVersion: built.promptVersion,
+        mode: "more",
+        batch,
+        noMore: true,
+        items: [],
+        extra: {
+          completionReason: "EXHAUSTED",
+          ...(built.basis ?? {}),
+        },
+      });
+
+      if (!result.ok) return result.response;
+
+      return NextResponse.json(
+        { data: result.data },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     // NOTHING_FLAGGED means sufficient data was available, but the analysis
     // found no actionable results. Preserve the existing no-AI behavior.
     if (built.reason !== "NO_SALES") {
@@ -228,12 +282,29 @@ export async function POST(
 
     if (!drafted.ok) return drafted.response;
 
-    const answer = drafted.draft.answer as { guidance?: unknown } | null;
+    const answer = drafted.draft.answer as {
+      explanation?: unknown;
+      recommendations?: unknown;
+    } | null;
 
-    const guidance =
-      typeof answer?.guidance === "string" ? answer.guidance.trim() : "";
+    const explanation =
+      typeof answer?.explanation === "string" ? answer.explanation.trim() : "";
 
-    if (!guidance) {
+    const recommendations = Array.isArray(answer?.recommendations)
+      ? answer.recommendations
+          .filter(
+            (item): item is string =>
+              typeof item === "string" && item.trim().length > 0,
+          )
+          .map((item) => item.trim())
+      : [];
+
+    if (
+      !explanation ||
+      !Array.isArray(answer?.recommendations) ||
+      recommendations.length !== 3 ||
+      recommendations.length !== answer.recommendations.length
+    ) {
       console.error(
         "[Period Insights] Empty-state guidance returned an invalid answer:",
         {
@@ -260,7 +331,8 @@ export async function POST(
       items: [],
       extra: {
         reason: built.reason,
-        guidance,
+        explanation,
+        recommendations,
       },
       basis: built.basis,
       model: drafted.draft.model,
@@ -285,6 +357,8 @@ export async function POST(
     section,
     mode,
     exclude,
+    batch: section === "top-items" ? batch : undefined,
+    noMore: section === "top-items" && built.extra?.noMore === true,
     promptVersion: built.promptVersion,
     briefing: built.briefing,
     systemInstruction: built.systemInstruction,

@@ -6,8 +6,11 @@ import toast from "react-hot-toast";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Check,
+  CheckCircle2,
   FlaskConical,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   TriangleAlert,
   WandSparkles,
@@ -436,7 +439,49 @@ export function AiSectionBody<T>({
   }
 
   if (data?.reason === "NOTHING_FLAGGED") {
-    return <EmptySection message={nothingFlaggedMessage} />;
+    return (
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-5 dark:border-emerald-500/20 dark:from-emerald-950/30 dark:via-[#111d2d] dark:to-teal-950/20 sm:p-6">
+        {/* Decorative background accent */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-200/30 blur-3xl dark:bg-emerald-500/10"
+        />
+
+        <div className="relative flex items-start gap-4">
+          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+            <ShieldCheck className="h-6 w-6" />
+
+            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white dark:border-[#111d2d]">
+              <Check className="h-2.5 w-2.5" strokeWidth={3} />
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold tracking-tight text-emerald-950 dark:text-emerald-100">
+                Looking good!
+              </h3>
+
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-100/70 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                All clear
+              </span>
+            </div>
+
+            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-emerald-900/75 dark:text-emerald-100/75">
+              {nothingFlaggedMessage}
+            </p>
+
+            <div className="mt-4 flex items-center gap-2 border-t border-emerald-200/70 pt-3 dark:border-emerald-500/15">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <p className="text-[11px] font-medium text-emerald-800/75 dark:text-emerald-200/70">
+                Keep up the good work. We&rsquo;ll keep an eye on things.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (visibleCount === 0) {

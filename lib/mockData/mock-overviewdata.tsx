@@ -41,18 +41,27 @@ export const mockTopProducts: TopProduct[] = [
     productName: "Black Coffee",
     noOfSale: 10,
     totalRevenue: 500,
+    netProfit: 250,
+    itemDiscount: 20,
+    score: 95,
   },
   {
     rank: 2,
     productName: "Sandwich",
     noOfSale: 5,
     totalRevenue: 300,
+    netProfit: 120,
+    itemDiscount: 10,
+    score: 75,
   },
   {
     rank: 3,
     productName: "Latte",
     noOfSale: 8,
     totalRevenue: 250,
+    netProfit: 100,
+    itemDiscount: 15,
+    score: 65,
   },
 ];
 

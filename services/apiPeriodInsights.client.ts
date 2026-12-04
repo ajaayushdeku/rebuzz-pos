@@ -156,13 +156,21 @@ export interface GenerateRequest {
   kind: PeriodKind;
   id: string;
   section: string;
-  /**
-   * `ensure` returns what is stored and generates only when nothing is;
-   * `regenerate` replaces it; `more` appends a further batch.
-   */
   mode?: GenerateMode;
-  /** Cards already on screen, so a further batch is not the same ideas again. */
   exclude?: string[];
+
+  /** Zero-based batch index for Top Items: 1, 2, 3, or 4 when generating more. */
+  batch?: number;
+}
+
+export type SalesRecommendationDecision = "approved" | "disapproved";
+
+export interface ReviewSalesRecommendationRequest {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  decision: SalesRecommendationDecision;
 }
 
 /**
@@ -182,6 +190,7 @@ export const generateSection = async <T = unknown>({
   section,
   mode = "ensure",
   exclude,
+  batch,
 }: GenerateRequest): Promise<StoredSection<T>> =>
   read(
     await fetch(
@@ -189,7 +198,11 @@ export const generateSection = async <T = unknown>({
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, ...(exclude?.length ? { exclude } : {}) }),
+        body: JSON.stringify({
+          mode,
+          ...(exclude?.length ? { exclude } : {}),
+          ...(section === "top-items" && mode === "more" ? { batch } : {}),
+        }),
         cache: "no-store",
       },
     ),
@@ -296,3 +309,28 @@ export async function deletePeriodSection(
     deletedCount: json.deletedCount,
   };
 }
+
+/**
+ * Save the owner's decision on a Sales Recommendation.
+ *
+ * The decision is stored against the recommendation's ID and prompt version,
+ * so it survives leaving the page and loading the period again.
+ */
+export const reviewSalesRecommendation = async ({
+  kind,
+  id,
+  promptVersion,
+  suggestionId,
+  decision,
+}: ReviewSalesRecommendationRequest): Promise<StoredSection> =>
+  read(
+    await fetch(
+      `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/sales-recommendations/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/review`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+        cache: "no-store",
+      },
+    ),
+  );

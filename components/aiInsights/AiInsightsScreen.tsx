@@ -32,13 +32,17 @@ import {
   useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
+  useReviewSalesRecommendation,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
 import type { MenuSuggestion } from "@/lib/ai-insights/sections/menuSuggestions";
 import type { PricingInsight } from "@/lib/ai-insights/sections/pricing";
 import type { RetentionInsight } from "@/lib/ai-insights/sections/retention";
-import type { SalesRecommendation } from "@/lib/ai-insights/sections/salesRecommendations";
+import {
+  recommendationKey,
+  type SalesRecommendation,
+} from "@/lib/ai-insights/sections/salesRecommendations";
 import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
 import type { StaffingInsight } from "@/lib/ai-insights/sections/staffing";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
@@ -57,6 +61,8 @@ import type {
   FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
 import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
+import { TopItemRecommendation } from "@/lib/ai-insights/sections/topItems";
+import TopItemsSection from "./sections/TopItemsSection";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -106,6 +112,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
   const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
+  const reviewSalesRecommendationMutation = useReviewSalesRecommendation();
 
   type PendingSuggestionStatusBase = {
     kind: PeriodKind;
@@ -482,7 +489,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     section: "sales-recommendations",
     stored: stored["sales-recommendations"],
     supportsMore: true,
-    describe: (rec) => rec.text,
+    describe: (rec) =>
+      recommendationKey(
+        rec.subject.type,
+        rec.subject.name,
+        rec.recommendation.type,
+        rec.analysis.title,
+      ),
+  });
+  const topItemsSection = usePeriodSection<TopItemRecommendation>({
+    ...shared,
+    section: "top-items",
+    stored: stored["top-items"],
+    supportsMore: true,
   });
   const retentionSection = usePeriodSection<RetentionInsight>({
     ...shared,
@@ -519,7 +538,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const slow = keep(slowItems.data?.items ?? []);
   const pricing = keep(pricingSection.data?.items ?? []);
   const hours = keep(hourPlaybook.data?.items ?? []);
-  const sales = keep(salesRecommendations.data?.items ?? []);
+  // const sales = keep(salesRecommendations.data?.items ?? []);
+  const sales = salesRecommendations.data?.items ?? [];
+  const topItems = keep(topItemsSection.data?.items ?? []);
   const retention = keep(retentionSection.data?.items ?? []);
   const staffing = keep(staffingSection.data?.items ?? []);
   const festivals = keep(festivalPrep.data?.items ?? []);
@@ -539,10 +560,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           periodId={periodId ?? ""}
           isAdmin={isAdmin}
           resultType={retentionSection.data?.resultType}
-          guidance={
-            typeof retentionSection.data?.extra?.guidance === "string"
-              ? retentionSection.data.extra.guidance
-              : null
+          explanation={
+            typeof retentionSection.data?.extra?.explanation === "string"
+              ? retentionSection.data.extra.explanation
+              : typeof retentionSection.data?.extra?.guidance === "string"
+                ? retentionSection.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(retentionSection.data?.extra?.recommendations)
+              ? retentionSection.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -561,10 +591,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           onViewProduct={handleViewProduct}
           productLimitLoading={productLimitLoading}
           resultType={menuSuggestions.data?.resultType}
-          guidance={
-            typeof menuSuggestions.data?.extra?.guidance === "string"
-              ? menuSuggestions.data.extra.guidance
-              : null
+          explanation={
+            typeof menuSuggestions.data?.extra?.explanation === "string"
+              ? menuSuggestions.data.extra.explanation
+              : typeof menuSuggestions.data?.extra?.guidance === "string"
+                ? menuSuggestions.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(menuSuggestions.data?.extra?.recommendations)
+              ? menuSuggestions.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -581,10 +620,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           periodId={periodId ?? ""}
           promptVersion={stored["slow-items"]?.promptVersion ?? ""}
           resultType={slowItems.data?.resultType}
-          guidance={
-            typeof slowItems.data?.extra?.guidance === "string"
-              ? slowItems.data.extra.guidance
-              : null
+          explanation={
+            typeof slowItems.data?.extra?.explanation === "string"
+              ? slowItems.data.extra.explanation
+              : typeof slowItems.data?.extra?.guidance === "string"
+                ? slowItems.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(slowItems.data?.extra?.recommendations)
+              ? slowItems.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -601,10 +649,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           periodId={periodId ?? ""}
           promptVersion={stored.pricing?.promptVersion ?? "v4"}
           resultType={pricingSection.data?.resultType}
-          guidance={
-            typeof pricingSection.data?.extra?.guidance === "string"
-              ? pricingSection.data.extra.guidance
-              : null
+          explanation={
+            typeof pricingSection.data?.extra?.explanation === "string"
+              ? pricingSection.data.extra.explanation
+              : typeof pricingSection.data?.extra?.guidance === "string"
+                ? pricingSection.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(pricingSection.data?.extra?.recommendations)
+              ? pricingSection.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -618,10 +675,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           state={hourPlaybook}
           onDismiss={dismiss}
           resultType={hourPlaybook.data?.resultType}
-          guidance={
-            typeof hourPlaybook.data?.extra?.guidance === "string"
-              ? hourPlaybook.data.extra.guidance
-              : null
+          explanation={
+            typeof hourPlaybook.data?.extra?.explanation === "string"
+              ? hourPlaybook.data.extra.explanation
+              : typeof hourPlaybook.data?.extra?.guidance === "string"
+                ? hourPlaybook.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(hourPlaybook.data?.extra?.recommendations)
+              ? hourPlaybook.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -633,12 +699,52 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         <SalesRecommendationsSection
           items={sales}
           state={salesRecommendations}
-          onDismiss={dismiss}
+          kind={kind}
+          periodId={periodId ?? ""}
+          promptVersion={stored["sales-recommendations"]?.promptVersion ?? ""}
+          isAdmin={isAdmin}
+          reviewMutation={reviewSalesRecommendationMutation}
           resultType={salesRecommendations.data?.resultType}
-          guidance={
-            typeof salesRecommendations.data?.extra?.guidance === "string"
-              ? salesRecommendations.data.extra.guidance
-              : null
+          explanation={
+            typeof salesRecommendations.data?.extra?.explanation === "string"
+              ? salesRecommendations.data.extra.explanation
+              : typeof salesRecommendations.data?.extra?.guidance === "string"
+                ? salesRecommendations.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(salesRecommendations.data?.extra?.recommendations)
+              ? salesRecommendations.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
+          }
+        />
+      ),
+    },
+    {
+      id: "top-items",
+      state: topItemsSection,
+      view: (
+        <TopItemsSection
+          items={topItems}
+          state={topItemsSection}
+          onDismiss={dismiss}
+          resultType={topItemsSection.data?.resultType}
+          explanation={
+            typeof topItemsSection.data?.extra?.explanation === "string"
+              ? topItemsSection.data.extra.explanation
+              : typeof topItemsSection.data?.extra?.guidance === "string"
+                ? topItemsSection.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(topItemsSection.data?.extra?.recommendations)
+              ? topItemsSection.data.extra.recommendations.filter(
+                  (item): item is string =>
+                    typeof item === "string" && item.trim().length > 0,
+                )
+              : []
           }
         />
       ),
@@ -652,10 +758,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           state={staffingSection}
           onDismiss={dismiss}
           resultType={staffingSection.data?.resultType}
-          guidance={
-            typeof staffingSection.data?.extra?.guidance === "string"
-              ? staffingSection.data.extra.guidance
-              : null
+          explanation={
+            typeof staffingSection.data?.extra?.explanation === "string"
+              ? staffingSection.data.extra.explanation
+              : typeof staffingSection.data?.extra?.guidance === "string"
+                ? staffingSection.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(staffingSection.data?.extra?.recommendations)
+              ? staffingSection.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
           }
         />
       ),
@@ -911,7 +1026,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
             : null
         }
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 mt-4">
           {orderedPeriodSections.map(({ id, view }) => (
             <div key={id}>
               <ChartErrorBoundary>{view}</ChartErrorBoundary>
