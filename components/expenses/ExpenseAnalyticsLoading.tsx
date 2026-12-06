@@ -6,33 +6,38 @@ import {
   ExpenseBudgetGaugesSkeleton,
   ExpenseCardSkeleton,
 } from "@/components/expenses/ExpenseAnalyticsSkeletons";
+import { PageHeaderSkeleton } from "../ui/PageHeader";
 
 export default function ExpenseAnalyticsLoading() {
   return (
-    <div className="flex min-h-screen flex-col gap-6">
-      {/* Cash Flow Trend */}
-      <CashFlowTrendSkeleton />
+    <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
+      <PageHeaderSkeleton />
 
-      {/* Expenses by Category */}
-      <ExpensesByCategorySkeleton />
+      <div className="space-y-6">
+        {/* Cash Flow Trend */}
+        <CashFlowTrendSkeleton />
 
-      {/* Monthly Expense Trend */}
-      <MonthlyExpenseTrendSkeleton />
+        {/* Expenses by Category */}
+        <ExpensesByCategorySkeleton />
 
-      {/* Budget vs Actual */}
-      <BudgetVsActualSkeleton />
+        {/* Monthly Expense Trend */}
+        <MonthlyExpenseTrendSkeleton />
 
-      {/* Expense Budget Gauges */}
-      <ExpenseBudgetGaugesSkeleton />
+        {/* Budget vs Actual */}
+        <BudgetVsActualSkeleton />
 
-      {/* Cost Health */}
-      <ExpenseCardSkeleton />
+        {/* Expense Budget Gauges */}
+        <ExpenseBudgetGaugesSkeleton />
 
-      {/* Where Money Goes */}
-      <ExpenseCardSkeleton />
+        {/* Cost Health */}
+        <ExpenseCardSkeleton />
 
-      {/* Hidden Cost Leaks */}
-      <ExpenseCardSkeleton />
+        {/* Where Money Goes */}
+        <ExpenseCardSkeleton />
+
+        {/* Hidden Cost Leaks */}
+        <ExpenseCardSkeleton />
+      </div>
     </div>
   );
 }

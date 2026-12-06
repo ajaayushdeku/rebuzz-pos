@@ -30,6 +30,8 @@ import {
 } from "@/components/componentWrappers/ProfitCostWrapper";
 import PageHeader from "@/components/ui/PageHeader";
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default async function Page({
   searchParams,
 }: {
@@ -39,6 +41,9 @@ export default async function Page({
     endDate?: string;
   }>;
 }) {
+  // TEMPORARY: Test loading.tsx
+  // await delay(300000);
+
   const params = await searchParams;
 
   // Single source of truth: resolve the global date range from the URL.
@@ -198,7 +203,7 @@ export default async function Page({
         <p className="text-xs text-gray-400 mt-0.5">
           Expenses and budget analysis.
         </p>
-      </div> */}
+        </div> */}
 
         {/* <Suspense
         fallback={
@@ -208,9 +213,9 @@ export default async function Page({
             ))}
           </div>
         }
-      >
+        >
         <ExpenseStatsWrapper />
-      </Suspense> */}
+        </Suspense> */}
 
         {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ChartErrorBoundary>
@@ -224,7 +229,7 @@ export default async function Page({
             <BudgetTableWrapper />
           </Suspense>
         </ChartErrorBoundary>
-      </div> */}
+        </div> */}
       </div>
     </div>
   );

@@ -29,6 +29,29 @@ export interface PageHeaderProps {
   actionWidth?: string;
 }
 
+export function PageHeaderSkeleton() {
+  return (
+    <div className="w-full">
+      <div className="flex w-full flex-row items-end justify-between gap-4 pb-5">
+        {/* Title and subtitle */}
+        <div className="w-full min-w-0 space-y-3">
+          <div className="h-6 w-48 animate-pulse rounded-md bg-gray-200 dark:bg-white/10 sm:h-7 sm:w-56" />
+          <div className="h-3 w-64 max-w-[80%] animate-pulse rounded bg-gray-200 dark:bg-white/10" />
+        </div>
+
+        {/* Action placeholders */}
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+          <div className="h-9 w-24 animate-pulse rounded-lg bg-gray-200 dark:bg-white/10" />
+          <div className="h-9 w-9 animate-pulse rounded-lg bg-gray-200 dark:bg-white/10" />
+        </div>
+      </div>
+
+      {/* PageHeader divider */}
+      <div className="mb-6 h-px w-full bg-gray-200 dark:bg-white/10" />
+    </div>
+  );
+}
+
 export default function PageHeader({
   title,
   subtitle,
@@ -43,7 +66,7 @@ export default function PageHeader({
   return (
     <div className={className}>
       <div
-        className={`flex w-full  ${flexItems} justify-between gap-4 pb-5 sm:flex-row sm:items-end`}
+        className={`flex w-full   ${flexItems} justify-between gap-4 pb-5 sm:flex-row sm:items-end`}
       >
         {leading}
 

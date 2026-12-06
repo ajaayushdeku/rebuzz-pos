@@ -438,3 +438,16 @@
 .animate-invoice-scan {
   animation: invoice-scan 2s ease-in-out infinite;
 }
+
+@keyframes menuAttention {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(36, 64, 116, 0.18);
+  }
+
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 7px rgba(36, 64, 116, 0);
+  }
+}

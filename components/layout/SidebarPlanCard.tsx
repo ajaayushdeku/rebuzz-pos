@@ -27,52 +27,26 @@ export default function SidebarPlanCard() {
 
   const { tier, hasPrinter, label, raw } = parseSubscription(subscriptionType);
 
-  /**
-   * What the card calls the plan.
-   *
-   * `label` spells out the tier and its billing period — "Standard ·
-   * Semi-annual" — because on this card the period is the useful half: it is
-   * what says when the next bill lands.
-   *
-   * A tier the parser does not recognise is shown as it came rather than
-   * flattened to "Free", which is the one thing this card must never tell a
-   * paying business.
-   */
   const name = tier ? label : raw || "Free";
   const Icon = tier ? TIER_ICONS[tier] : Gem;
-
-  // Same colour the navbar badge gives this plan.
   const tone = planTone(subscriptionType);
 
-  /**
-   * Nothing is claimed until the answer is in.
-   *
-   * The card previously defaulted to "Free" while the request was in flight,
-   * so every page load flashed the wrong plan before correcting — which is
-   * worse than showing nothing, because a wrong figure shown confidently gets
-   * believed.
-   */
   if (isLoading) {
-    if (isCollapsed) {
-      return (
-        <div
-          aria-hidden
-          className="mb-2 mx-auto h-8 w-8 animate-pulse rounded-md bg-gray-100 dark:bg-white/10"
-        />
-      );
-    }
-
     return (
-      <div className="px-2 pb-2" aria-hidden>
-        <div className="rounded-lg border border-gray-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/5">
-          <div className="flex animate-pulse items-center gap-2.5">
-            <span className="h-8 w-8 shrink-0 rounded-md bg-gray-100 dark:bg-white/10" />
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <span className="block h-2 w-16 rounded bg-gray-100 dark:bg-white/10" />
-              <span className="block h-3 w-20 rounded bg-gray-200 dark:bg-white/15" />
-            </span>
-          </div>
-        </div>
+      <div
+        aria-hidden
+        className={
+          isCollapsed
+            ? "mx-auto mb-2 h-8 w-8 animate-pulse rounded-lg bg-gray-100 dark:bg-white/10"
+            : "mx-1 mb-1 flex items-center gap-2.5 rounded-lg px-2 py-2"
+        }
+      >
+        {isCollapsed ? null : (
+          <>
+            <span className="h-8 w-8 shrink-0 animate-pulse rounded-lg bg-gray-100 dark:bg-white/10" />
+            <span className="h-3 w-20 animate-pulse rounded bg-gray-100 dark:bg-white/10" />
+          </>
+        )}
       </div>
     );
   }
@@ -83,7 +57,8 @@ export default function SidebarPlanCard() {
         href="/subscriptions"
         title={`Current plan: ${name}`}
         aria-label={`Current plan: ${name}`}
-        className={`mb-2 mx-auto flex h-8 w-8 items-center justify-center rounded-md transition-colors ${tone.icon}`}
+        onClick={closeMobile}
+        className={`mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${tone.icon}`}
       >
         <Icon className="h-4 w-4 shrink-0" />
       </Link>
@@ -99,27 +74,28 @@ export default function SidebarPlanCard() {
       href="/subscriptions"
       onClick={closeMobile}
       title={`Current plan: ${name}. ${action}`}
-      className="group flex items-center gap-3 whitespace-nowrap border-t border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-blue-50/60 dark:border-white/10 dark:bg-transparent dark:hover:bg-white/10"
+      className="group mx-1 mb-1 flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-gray-100 dark:hover:bg-white/[0.06]"
     >
       <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${tone.tile}`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone.tile}`}
       >
-        <Icon size={18} />
+        <Icon size={16} />
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-[#7b869b]">
+        <span className="block text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-400 dark:text-gray-500">
           Current plan
         </span>
+
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[13px] font-semibold text-gray-900 dark:text-[#e8ecf4]">
+          <span className="truncate text-[12px] font-semibold text-gray-800 dark:text-gray-200">
             {name}
           </span>
 
           {hasPrinter && (
             <span
               title="Includes the printer bundle"
-              className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-[#9aa6bd]"
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-gray-400"
             >
               <Printer size={10} />
             </span>
@@ -127,16 +103,14 @@ export default function SidebarPlanCard() {
         </span>
       </span>
 
-      <span
-        aria-hidden
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
+      <ActionIcon
+        size={14}
+        className={`shrink-0 transition-colors ${
           isLifetime
-            ? "text-yellow-500 group-hover:bg-yellow-50 dark:group-hover:bg-yellow-500/15"
-            : "text-blue-500 group-hover:bg-blue-100 dark:group-hover:bg-blue-500/15"
+            ? "text-yellow-500"
+            : "text-gray-400 group-hover:text-[#244074] dark:text-gray-500 dark:group-hover:text-[#7ba2e3]"
         }`}
-      >
-        <ActionIcon size={16} />
-      </span>
+      />
     </Link>
   );
 }
