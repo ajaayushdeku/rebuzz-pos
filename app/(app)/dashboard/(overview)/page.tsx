@@ -30,6 +30,8 @@ import {
   WinningStatsWrapper,
 } from "@/components/componentWrappers/OverviewWrapper";
 
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const Page = async ({
   searchParams,
 }: {
@@ -41,6 +43,9 @@ const Page = async ({
     comparisonEndDate?: string;
   }>;
 }) => {
+  // TEMPORARY: Test loading.tsx
+  // await delay(300000);
+
   const params = await searchParams;
   const range = params.range || "month";
   const startDate = params.startDate ?? "";

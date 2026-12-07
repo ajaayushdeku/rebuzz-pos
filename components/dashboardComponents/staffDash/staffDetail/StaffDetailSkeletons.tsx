@@ -13,16 +13,28 @@ import { STAT_ROW } from "@/components/dashboardComponents/overviewDash/statRow"
 function HeaderSkeleton({
   titleWidth = "w-44",
   subWidth = "w-64",
+  showIcon = true,
 }: {
   titleWidth?: string;
   subWidth?: string;
+  showIcon?: boolean;
 }) {
   return (
-    <div className="space-y-2">
-      <div
-        className={`h-4 ${titleWidth} bg-gray-200 rounded dark:bg-white/15`}
-      />
-      <div className={`h-3 ${subWidth} bg-gray-100 rounded dark:bg-white/10`} />
+    <div className="flex items-center gap-3 border-b border-gray-100 pb-4 dark:border-white/10">
+      {showIcon && (
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50/70 dark:border-blue-400/10 dark:bg-blue-400/10">
+          <div className="h-4 w-4 rounded bg-gray-300 dark:bg-white/15" />
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1 space-y-2">
+        <div
+          className={`h-4 ${titleWidth} max-w-full rounded bg-gray-200 dark:bg-white/15`}
+        />
+        <div
+          className={`h-3 ${subWidth} max-w-full rounded bg-gray-100 dark:bg-white/10`}
+        />
+      </div>
     </div>
   );
 }
@@ -77,18 +89,18 @@ export function StaffDetailListSkeleton({
 }) {
   return (
     <div
-      className={`bg-white dark:bg-[#161d2e] ${rounded} border border-gray-200 shadow-sm p-5 animate-pulse dark:border-white/15`}
+      className={`overflow-hidden border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#161d2e] ${rounded}`}
     >
       <div className="mb-4">
         <HeaderSkeleton titleWidth={titleWidth} />
       </div>
 
       {/* Column headers */}
-      <div className="flex items-center gap-3 pb-3 border-b border-gray-100 dark:border-white/10">
+      <div className="flex items-center gap-3 border-b border-gray-100 pb-3 dark:border-white/10">
         {["w-10", "w-24", "w-20", "w-20", "w-16"].map((w, i) => (
           <div
             key={i}
-            className={`h-3 ${w} bg-gray-100 rounded ${i === 0 ? "" : "flex-1"} dark:bg-white/10`}
+            className={`h-3 ${w} rounded bg-gray-100 ${i === 0 ? "" : "flex-1"} dark:bg-white/10`}
           />
         ))}
       </div>
@@ -98,13 +110,13 @@ export function StaffDetailListSkeleton({
         {Array.from({ length: rows }).map((_, i) => (
           <div
             key={i}
-            className="flex items-center gap-3 py-3 border-b border-gray-50 last:border-0 dark:border-white/5"
+            className="flex items-center gap-3 border-b border-gray-50 py-3 last:border-0 dark:border-white/5"
           >
-            <div className="h-3 w-10 bg-gray-100 rounded dark:bg-white/10" />
-            <div className="h-3 flex-1 max-w-[8rem] bg-gray-200 rounded dark:bg-white/15" />
-            <div className="h-3 flex-1 max-w-[6rem] bg-gray-100 rounded dark:bg-white/10" />
-            <div className="h-3 flex-1 max-w-[6rem] bg-gray-100 rounded dark:bg-white/10" />
-            <div className="h-5 w-16 bg-gray-100 rounded-full dark:bg-white/10" />
+            <div className="h-3 w-10 rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-3 max-w-[8rem] flex-1 rounded bg-gray-200 dark:bg-white/15" />
+            <div className="h-3 max-w-[6rem] flex-1 rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-3 max-w-[6rem] flex-1 rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-5 w-16 rounded-full bg-gray-100 dark:bg-white/10" />
           </div>
         ))}
       </div>
@@ -120,22 +132,26 @@ export function StaffDetailSkeleton() {
 
       <div className="flex flex-col gap-6">
         {/* Weekly sales + performance radar */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white dark:bg-[#1b2436] rounded-xl px-4 py-3 shadow-lg border border-gray-100 animate-pulse dark:border-white/10">
-            <div className="mb-4">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Weekly sales */}
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white animate-pulse shadow-sm dark:border-white/10 dark:bg-[#161d2e]">
+            <div className="px-5 pt-5">
               <HeaderSkeleton titleWidth="w-36" subWidth="w-52" />
             </div>
-            <div className="h-56">
+
+            <div className="h-56 px-5 pb-4">
               <BarsSkeleton />
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#1b2436] rounded-xl px-4 py-3 shadow-lg border border-gray-100 min-w-44 animate-pulse dark:border-white/10">
-            <div className="mb-4">
+          {/* Performance radar */}
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white animate-pulse shadow-sm dark:border-white/10 dark:bg-[#161d2e]">
+            <div className="px-5 pt-5">
               <HeaderSkeleton titleWidth="w-40" subWidth="w-48" />
             </div>
-            <div className="h-56 flex items-center justify-center">
-              <div className="w-44 h-44 rounded-full border-[18px] border-gray-100 dark:border-white/10" />
+
+            <div className="flex h-56 items-center justify-center">
+              <div className="size-44 rounded-full border-[18px] border-gray-100 dark:border-white/10" />
             </div>
           </div>
         </div>

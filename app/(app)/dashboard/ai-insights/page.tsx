@@ -8,6 +8,8 @@ import { ROLE_COOKIE, isAdminRole } from "@/lib/auth/roles";
 
 export const metadata: Metadata = { title: "AI Insights" };
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * AI Insights: advice generated from this business's own completed months,
  * quarters and years.
@@ -22,6 +24,9 @@ export const metadata: Metadata = { title: "AI Insights" };
  * one button that costs anything.
  */
 export default async function Page() {
+  // TEMPORARY: Test loading.tsx
+  // await delay(30000);
+
   const role = (await cookies()).get(ROLE_COOKIE)?.value;
 
   return (

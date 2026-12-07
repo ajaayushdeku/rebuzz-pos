@@ -92,7 +92,7 @@ export default function InventoryAlerts({ items }: { items: InventoryItem[] }) {
           body: "Products at or below their low-stock threshold, and those with nothing left. A product with variants is checked one variant at a time, so the name shown is the variant. Products you do not count are left out — their zero means “not tracked”, not “empty shelf”. The number on each chip is what is on hand.",
         }}
         subtitle={`${total} item${total > 1 ? "s" : ""} need attention`}
-        controls={
+        buttons={
           <div className="flex items-center gap-3">
             {groups.map(({ key, entries }) => {
               const meta = GROUP_META[key];

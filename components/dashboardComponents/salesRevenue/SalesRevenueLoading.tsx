@@ -5,39 +5,45 @@ import {
   PeakHoursAnalysisSkeleton,
   PeakDaysAnalysisSkeleton,
 } from "@/components/dashboardComponents/salesRevenue/SalesRevenueSkeletons";
+import { PageHeaderSkeleton } from "@/components/ui/PageHeader";
 
 export default function SalesRevenueLoading() {
   return (
-    <div className="flex min-h-screen flex-col gap-6">
-      {/* Revenue vs Profit */}
-      <ChartSkeleton />
+    <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
+      {/* Page Header */}
+      <PageHeaderSkeleton />
 
-      {/* Sales Trend */}
-      <ChartSkeleton />
-
-      {/* Forecast and Target Tracker */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="flex flex-col gap-6">
+        {/* Revenue vs Profit */}
         <ChartSkeleton />
+
+        {/* Sales Trend */}
         <ChartSkeleton />
-      </div>
 
-      {/* Peak Hours and Peak Days */}
-      <PeakHoursAnalysisSkeleton />
-      <PeakDaysAnalysisSkeleton />
+        {/* Forecast and Target Tracker */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 gap-4">
+          <ChartSkeleton />
+          <ChartSkeleton />
+        </div>
 
-      {/* Top and Slow Products */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <TableSkeleton rows={5} />
-        <TableSkeleton rows={5} />
-      </div>
+        {/* Peak Hours and Peak Days */}
+        <PeakHoursAnalysisSkeleton />
+        <PeakDaysAnalysisSkeleton />
 
-      {/* Time-wise Product Analysis */}
-      <ChartSkeleton />
+        {/* Top and Slow Products */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 gap-4">
+          <TableSkeleton rows={5} />
+          <TableSkeleton rows={5} />
+        </div>
 
-      {/* Campaign and Price Change Analysis */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Time-wise Product Analysis */}
         <ChartSkeleton />
-        <ChartSkeleton />
+
+        {/* Campaign and Price Change Analysis */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 gap-4">
+          <ChartSkeleton />
+          <ChartSkeleton />
+        </div>
       </div>
     </div>
   );

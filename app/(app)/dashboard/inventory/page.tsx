@@ -112,19 +112,19 @@ export default function InventoryPage() {
           </Suspense>
         </ChartErrorBoundary>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <ChartErrorBoundary>
-            <Suspense fallback={<PredictiveRestockingSkeleton />}>
-              <PredictiveRestockingSuggestionsWrapper />
-            </Suspense>
-          </ChartErrorBoundary>
+        {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-6"> */}
+        <ChartErrorBoundary>
+          <Suspense fallback={<PredictiveRestockingSkeleton />}>
+            <PredictiveRestockingSuggestionsWrapper />
+          </Suspense>
+        </ChartErrorBoundary>
 
-          <ChartErrorBoundary>
-            <Suspense fallback={<InventoryMovementAnalysisSkeleton />}>
-              <InventoryMovementAnalysisWrapper />
-            </Suspense>
-          </ChartErrorBoundary>
-        </div>
+        <ChartErrorBoundary>
+          <Suspense fallback={<InventoryMovementAnalysisSkeleton />}>
+            <InventoryMovementAnalysisWrapper />
+          </Suspense>
+        </ChartErrorBoundary>
+        {/* </div> */}
       </div>
     </div>
   );

@@ -1,7 +1,14 @@
-function Skeleton({ className = "" }: { className?: string }) {
+function Skeleton({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   return (
     <div
       className={`animate-pulse rounded-md bg-gray-200 dark:bg-white/[0.07] ${className}`}
+      style={style}
     />
   );
 }
@@ -21,22 +28,35 @@ function StatCardSkeleton() {
 
 function SummaryTableSkeleton() {
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#151c2a]">
-      <div className="border-b border-gray-100 p-5 dark:border-white/10">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="mt-2 h-3 w-52" />
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[#e3e3e3] bg-white dark:border-white/10 dark:bg-[#161d2e]">
+      {/* Header */}
+      <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-4 dark:border-white/10">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50/70 dark:border-blue-400/10 dark:bg-blue-400/10">
+          <Skeleton className="h-4 w-4 rounded bg-gray-300 dark:bg-white/15" />
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-4 w-36 max-w-full" />
+          <Skeleton className="h-3 w-52 max-w-full" />
+        </div>
       </div>
 
-      <div className="space-y-4 p-5">
+      {/* Summary rows */}
+      <div className="divide-y divide-gray-100 px-5 dark:divide-white/[0.06]">
         {[1, 2, 3, 4].map((item) => (
-          <div key={item} className="flex items-center justify-between gap-4">
+          <div
+            key={item}
+            className="flex items-center justify-between gap-4 py-4"
+          >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+              <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+
               <div className="min-w-0 flex-1 space-y-2">
                 <Skeleton className="h-3 w-28 max-w-full" />
                 <Skeleton className="h-2.5 w-20 max-w-full" />
               </div>
             </div>
+
             <Skeleton className="h-4 w-20 shrink-0" />
           </div>
         ))}
@@ -46,23 +66,37 @@ function SummaryTableSkeleton() {
 }
 
 function RecentTransactionsSkeleton() {
+  const headerWidths = [36, 24, 28, 24, 20];
+
   return (
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#151c2a]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5 dark:border-white/10">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3 w-56" />
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[#e3e3e3] bg-white dark:border-white/10 dark:bg-[#161d2e]">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-white/10">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50/70 dark:border-blue-400/10 dark:bg-blue-400/10">
+            <Skeleton className="h-4 w-4 rounded bg-gray-300 dark:bg-white/15" />
+          </div>
+
+          <div className="min-w-0 space-y-2">
+            <Skeleton className="h-4 w-40 max-w-full" />
+            <Skeleton className="h-3 w-56 max-w-full" />
+          </div>
         </div>
-        <Skeleton className="h-9 w-32 rounded-lg" />
+
+        <Skeleton className="h-8 w-28 shrink-0 rounded-lg bg-gray-300 dark:bg-white/15" />
       </div>
 
+      {/* Transactions table */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[750px]">
+        <table className="w-full min-w-[750px] table-fixed">
           <thead>
             <tr className="border-b border-gray-100 dark:border-white/10">
-              {[36, 24, 28, 24, 20].map((width, index) => (
-                <th key={index} className="px-5 py-4 text-left">
-                  <Skeleton className={`h-3 w-${width}`} />
+              {headerWidths.map((width, index) => (
+                <th key={index} className="px-5 py-3.5 text-left">
+                  <Skeleton
+                    className="h-3 max-w-full"
+                    style={{ width: `${width * 4}px` }}
+                  />
                 </th>
               ))}
             </tr>
@@ -72,28 +106,38 @@ function RecentTransactionsSkeleton() {
             {Array.from({ length: 6 }).map((_, index) => (
               <tr
                 key={index}
-                className="border-b border-gray-100 last:border-0 dark:border-white/[0.06]"
+                className="border-b border-gray-50 last:border-0 dark:border-white/[0.06]"
               >
-                <td className="px-5 py-4">
-                  <div className="flex items-center gap-3">
+                {/* Transaction */}
+                <td className="px-5 py-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
-                    <div className="space-y-2">
-                      <Skeleton className="h-3 w-32" />
-                      <Skeleton className="h-2.5 w-20" />
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-3 w-32 max-w-full" />
+                      <Skeleton className="h-2.5 w-20 max-w-full" />
                     </div>
                   </div>
                 </td>
-                <td className="px-5 py-4">
-                  <Skeleton className="h-3 w-24" />
+
+                {/* Date */}
+                <td className="px-5 py-3.5">
+                  <Skeleton className="h-3 w-24 max-w-full" />
                 </td>
-                <td className="px-5 py-4">
-                  <Skeleton className="h-3 w-20" />
+
+                {/* Amount */}
+                <td className="px-5 py-3.5">
+                  <Skeleton className="h-3 w-20 max-w-full" />
                 </td>
-                <td className="px-5 py-4">
-                  <Skeleton className="h-6 w-20 rounded-full" />
+
+                {/* Status */}
+                <td className="px-5 py-3.5">
+                  <Skeleton className="h-6 w-20 max-w-full rounded-full" />
                 </td>
-                <td className="px-5 py-4">
-                  <Skeleton className="h-3 w-16" />
+
+                {/* Payment method */}
+                <td className="px-5 py-3.5">
+                  <Skeleton className="h-3 w-16 max-w-full" />
                 </td>
               </tr>
             ))}
@@ -101,9 +145,11 @@ function RecentTransactionsSkeleton() {
         </table>
       </div>
 
-      <div className="flex items-center justify-between border-t border-gray-100 px-5 py-4 dark:border-white/10">
-        <Skeleton className="h-3 w-32" />
-        <div className="flex gap-2">
+      {/* Pagination */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-5 py-3.5 dark:border-white/10">
+        <Skeleton className="h-3 w-32 max-w-full" />
+
+        <div className="flex shrink-0 items-center gap-2">
           <Skeleton className="h-8 w-8 rounded-lg" />
           <Skeleton className="h-8 w-8 rounded-lg" />
           <Skeleton className="h-8 w-8 rounded-lg" />
@@ -117,18 +163,21 @@ export default function ExpenseRecordsLoading() {
   return (
     <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
       {/* Header */}
-      <div className="mb-7 flex flex-col items-start justify-between gap-5">
-        <div className="space-y-3">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-4 w-80 max-w-full" />
+      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="w-full min-w-0 space-y-3">
+          <div className="h-6 w-48 animate-pulse rounded-md bg-gray-200 dark:bg-white/10 sm:h-7 sm:w-56" />
+          <div className="h-3 w-64 max-w-[80%] animate-pulse rounded bg-gray-200 dark:bg-white/10" />
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-3">
-          <Skeleton className="h-10 w-full rounded-lg sm:w-36" />
-          <Skeleton className="h-10 w-full rounded-lg sm:w-36" />
-          <Skeleton className="h-10 w-full rounded-lg sm:w-40" />
+        {/* Date filter and Manage Employees button */}
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
         </div>
       </div>
+
+      {/* PageHeader divider */}
+      <div className="mb-6 h-px w-full bg-gray-200 dark:bg-white/10" />
 
       <div className="mx-auto w-full space-y-6">
         {/* Expense statistics */}

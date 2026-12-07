@@ -25,6 +25,7 @@ import type {
 import type { EmployeeRecord } from "@/lib/ai-insights/sections/staffing";
 import {
   MAX_MORE_BATCHES,
+  shiftIsoDate,
   type DateWindow,
   type MenuProduct,
   type SalesByItemRow,
@@ -175,6 +176,21 @@ async function posGet(token: string, path: string) {
   return res.json();
 }
 
+/**
+ * Shifts an ISO date by calendar years.
+ * Clamps the day when the target year does not contain that date,
+ * such as February 29 in a non-leap year.
+ */
+function shiftIsoYear(iso: string, years: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const targetYear = year + years;
+  const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+
+  return new Date(Date.UTC(targetYear, month - 1, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+}
+
 export async function fetchSalesRows(
   token: string,
   { startDate, endDate }: DateWindow,
@@ -197,6 +213,85 @@ export async function fetchSalesRowsByWindow(
   windows: DateWindow[],
 ): Promise<SalesByItemRow[][]> {
   return Promise.all(windows.map((w) => fetchSalesRows(token, w)));
+}
+
+/** Fresh inventory data for predictive restocking, including variant stock. */
+export async function fetchRestockInventory(
+  token: string,
+): Promise<ReturnType<typeof mapInventoryProduct>[]> {
+  const json = await posGet(token, INVENTORY_PRODUCTS_PATH);
+  const products: Record<string, unknown>[] = json?.data?.products ?? [];
+
+  return products.map(mapInventoryProduct);
+}
+
+/** Raw sales rows for restocking, before any name-based merging. */
+export async function fetchRestockSalesRows(
+  token: string,
+  window: DateWindow,
+): Promise<{ itemName: string; count: number }[]> {
+  const rows = await fetchSalesRows(token, window);
+
+  return rows.flatMap((row) => {
+    const itemName = row.itemName?.trim();
+    const count = Number(row.count);
+
+    if (!itemName || !Number.isFinite(count) || count <= 0) {
+      return [];
+    }
+
+    return [{ itemName, count }];
+  });
+}
+
+/** Three overlapping sales windows, calculated using Nepal's local date. */
+export async function fetchRestockSalesWindows(
+  token: string,
+  today = nepalToday(),
+) {
+  const windows: DateWindow[] = [
+    {
+      startDate: shiftIsoDate(today, -6),
+      endDate: today,
+    },
+    {
+      startDate: shiftIsoDate(today, -13),
+      endDate: today,
+    },
+    {
+      startDate: shiftIsoDate(today, -29),
+      endDate: today,
+    },
+  ];
+
+  const [days7, days14, days30] = await Promise.all(
+    windows.map((window) => fetchRestockSalesRows(token, window)),
+  );
+
+  return { days7, days14, days30 };
+}
+
+/**
+ * Sales from the equivalent upcoming 30-day calendar period
+ * in the previous year, used to identify seasonal demand patterns.
+ *
+ * Example:
+ * Upcoming period: 2026-12-04 → 2027-01-02
+ * Historical period: 2025-12-04 → 2026-01-02
+ */
+export async function fetchRestockSeasonalSalesRows(
+  token: string,
+  today = nepalToday(),
+) {
+  const upcomingStart = today;
+  const upcomingEnd = shiftIsoDate(today, 29);
+
+  const historicalWindow: DateWindow = {
+    startDate: shiftIsoYear(upcomingStart, -1),
+    endDate: shiftIsoYear(upcomingEnd, -1),
+  };
+
+  return fetchRestockSalesRows(token, historicalWindow);
 }
 
 /** Sales per day over a window. Days with no sales are not in the list. */

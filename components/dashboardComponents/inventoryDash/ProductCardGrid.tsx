@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect } from "react";
+import {
+  Fragment,
+  useState,
+  useCallback,
+  useMemo,
+  useEffect,
+  useRef,
+} from "react";
 import {
   Search,
   ArrowUpDown,
@@ -11,6 +18,8 @@ import {
   PackageCheck,
   PackageX,
   type LucideIcon,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 
 import { InventoryItem } from "@/lib/mockData/mock-inventory-data";
@@ -93,6 +102,9 @@ const SORT_COMPARATORS: Record<
 const CATEGORY_PILL =
   "cursor-pointer rounded-full border bg-white dark:bg-white/5 px-3.5 py-1 text-xs transition-colors hover:bg-[#f8f9fa] dark:hover:bg-white/10";
 
+const TOGGLE_PILL =
+  "cursor-pointer rounded-full border px-3.5 py-1 text-xs transition-colors ";
+
 const SALES_SORT_KEYS: SalesSortKey[] = [
   "revenue-desc",
   "revenue-asc",
@@ -143,12 +155,26 @@ const ProductCardGrid = ({
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("default");
-  const [stockTab, setStockTab] = useState<StockTab>("tracked");
+  const [stockTab, setStockTab] = useState<StockTab>("all");
 
   const { data: categories = [] } = useCategories();
   const [selectedCategory, setSelectedCategory] = useState<
     string | undefined
   >();
+
+  const [categoryView, setCategoryView] = useState<"scroll" | "grid">("scroll");
+
+  const activeCategoryRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (categoryView === "scroll") {
+      activeCategoryRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  }, [selectedCategory, categoryView]);
 
   useEffect(() => {
     if (!selectedCategory && categories.length) {
@@ -354,6 +380,21 @@ const ProductCardGrid = ({
     processed.length - visibleCount,
   );
 
+  const categoryPills = [
+    ...defaultCategories.map((cat) => ({
+      ...cat,
+      isDefault: true,
+      label: cat.name === "None" ? "Uncategorized" : cat.name,
+    })),
+    ...[...customCategories]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((cat) => ({
+        ...cat,
+        isDefault: false,
+        label: cat.name,
+      })),
+  ];
+
   return (
     <div className="flex flex-col gap-3">
       {/* Toolbar: search + sort */}
@@ -465,53 +506,56 @@ const ProductCardGrid = ({
         </div>
       </div>
 
-      <div className="flex flex-col-reverse  items-start justify-between gap-5  mb-4">
-        <div className="flex items-center flex-wrap gap-2 ">
-          {/* Default filters */}
-          {defaultCategories.map((cat) => {
-            const isActive = selectedCategory === cat._id;
+      <div className="mb-4">
+        {/* First row: Toggle + All + Uncategorized */}
+        <div className="flex items-center gap-2">
+          {/* View toggle */}
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCategoryView("scroll")}
+              title="Horizontal scroll"
+              aria-label="Show categories in horizontal scroll"
+              aria-pressed={categoryView === "scroll"}
+              className={`${TOGGLE_PILL} flex items-center justify-center gap-1.5 ${
+                categoryView === "scroll"
+                  ? "border-[#244074] text-[#edf2fa] bg-[#244074] dark:border-blue-400/40 dark:text-white dark:bg-[#5386E4]"
+                  : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
+              }`}
+            >
+              <List size={15} />
+            </button>
 
-            return (
-              <button
-                key={cat._id ?? cat.name}
-                type="button"
-                onClick={() => setSelectedCategory(cat._id)}
-                className={`${CATEGORY_PILL} ${
-                  isActive
-                    ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
-                    : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
-                }`}
-                style={
-                  isActive
-                    ? ({
-                        "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
-                        "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
-                        backgroundColor: `${categoryColor}20`,
-                        borderColor: categoryColor,
-                      } as React.CSSProperties)
-                    : undefined
-                }
-              >
-                {cat.name === "None" ? "Uncategorized" : cat.name}
-              </button>
-            );
-          })}
+            <button
+              type="button"
+              onClick={() => setCategoryView("grid")}
+              title="Grid view"
+              aria-label="Show categories in grid"
+              aria-pressed={categoryView === "grid"}
+              className={`${TOGGLE_PILL} flex items-center justify-center gap-1.5 ${
+                categoryView === "grid"
+                  ? "border-[#244074] text-[#edf2fa] bg-[#244074] dark:border-blue-400/40 dark:text-white dark:bg-[#5386E4]"
+                  : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
+              }`}
+            >
+              <LayoutGrid size={15} />
+            </button>
+          </div>
 
-          {/* Vertical divider */}
           <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
 
-          {/* User categories */}
-          {customCategories
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((cat) => {
+          {/* Default categories: All + Uncategorized */}
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
+            {defaultCategories.map((cat) => {
               const isActive = selectedCategory === cat._id;
 
               return (
                 <button
                   key={cat._id ?? cat.name}
+                  ref={isActive ? activeCategoryRef : null}
                   type="button"
                   onClick={() => setSelectedCategory(cat._id)}
-                  className={`${CATEGORY_PILL} ${
+                  className={`${CATEGORY_PILL} shrink-0 whitespace-nowrap ${
                     isActive
                       ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
                       : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
@@ -522,16 +566,87 @@ const ProductCardGrid = ({
                           "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
                           "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
                           backgroundColor: `${categoryColor}20`,
-                          borderColor: `color-mix(in oklab, ${categoryColor}, white 15%)`,
+                          borderColor: categoryColor,
                         } as React.CSSProperties)
                       : undefined
                   }
                 >
-                  {cat.name}
+                  {cat.name === "None" ? "Uncategorized" : cat.name}
                 </button>
               );
             })}
+          </div>
         </div>
+
+        {/* Second row: Custom categories */}
+        {customCategories.length > 0 && (
+          // <div
+          //   className={`mt-2 ${
+          //     categoryView === "scroll"
+          //       ? "overflow-x-auto overscroll-x-contain pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
+          //       : ""
+          //   }`}
+          // >
+          //   <div
+          //     className={
+          //       categoryView === "scroll"
+          //         ? "flex w-max items-center gap-2"
+          //         : "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
+          //     }
+          //   >
+
+          <div
+            className={`min-w-0 mt-3 flex-1 ${
+              categoryView === "scroll"
+                ? "overflow-x-auto overscroll-x-contain pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
+                : ""
+            }`}
+          >
+            <div
+              className={
+                categoryView === "scroll"
+                  ? "flex w-max items-center gap-2"
+                  : "flex flex-wrap items-center gap-2"
+              }
+            >
+              {[...customCategories]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((cat) => {
+                  const isActive = selectedCategory === cat._id;
+
+                  return (
+                    <button
+                      key={cat._id ?? cat.name}
+                      ref={isActive ? activeCategoryRef : null}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat._id)}
+                      className={`${CATEGORY_PILL} ${
+                        categoryView === "grid"
+                          ? " justify-center truncate"
+                          : "shrink-0 whitespace-nowrap"
+                      } ${
+                        isActive
+                          ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
+                          : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
+                      }`}
+                      style={
+                        isActive
+                          ? ({
+                              "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
+                              "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
+                              backgroundColor: `${categoryColor}20`,
+                              borderColor: `color-mix(in oklab, ${categoryColor}, white 15%)`,
+                            } as React.CSSProperties)
+                          : undefined
+                      }
+                    >
+                      {cat.name}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Empty state */}

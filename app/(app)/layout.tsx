@@ -14,7 +14,7 @@ import { SidebarProvider } from "@/providers/SidebarProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CurrencyProvider } from "@/providers/CurrencyContext";
 
-import Navbar from "@/components/layout/Navbar";
+// import Navbar from "@/components/layout/Navbar";
 import Sidebar from "@/components/layout/Sidebar";
 import MainContent from "@/components/layout/MainContent";
 import MobileSidebarOverlay from "@/components/layout/MobileSidebarOverlay";
@@ -104,11 +104,13 @@ export default async function RootLayout({
          */}
         <QueryProvider>
           <SidebarProvider>
-            <div className="fixed top-0 left-0 right-0 z-50 md:h-(--navbar-height)">
+            {/* <div className="fixed top-0 left-0 right-0 z-50 md:h-(--navbar-height)">
               <Navbar />
-            </div>
+            </div> */}
 
-            <div className="fixed top-(--navbar-height) left-0 bottom-0  z-40 hidden md:block">
+            {/* <div className="fixed top-(--navbar-height) left-0 bottom-0  z-40 hidden md:block"> */}
+            {/* Desktop sidebar only */}
+            <div className="fixed top-0 left-0 bottom-0 z-40 hidden md:block">
               <Sidebar />
             </div>
 

@@ -19,6 +19,8 @@ import {
 } from "@/components/componentWrappers/StaffWrapper";
 import PageHeader from "@/components/ui/PageHeader";
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const Page = async ({
   searchParams,
 }: {
@@ -28,6 +30,9 @@ const Page = async ({
     endDate?: string;
   }>;
 }) => {
+  // // TEMPORARY: Test loading.tsx
+  // await delay(30000);
+
   const params = await searchParams;
   /**
    * `undefined`, not "" — a default parameter only fires on `undefined`, so an

@@ -33,17 +33,14 @@ const OrderHistoryStatBox = ({
 
   if (isLoading) {
     return (
-      <div
-        className="bg-white rounded-xl border border-[#e3e3e3] p-4 animate-pulse dark:bg-[#161d2e] dark:border-white/10"
-        aria-busy="true"
-        aria-live="polite"
-      >
-        <div className="flex items-center justify-between mb-2">
-          <div className="h-3 w-24 bg-gray-200 rounded dark:bg-white/10" />
-          <div className="w-7 h-7 bg-gray-200 rounded-lg dark:bg-white/10" />
+      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-[#161d2e]">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="animate-pulse rounded-md bg-gray-200 dark:bg-white/[0.07] h-3 w-28" />
+          <div className="animate-pulse rounded-md bg-gray-200 dark:bg-white/[0.07] h-8 w-8 rounded-lg" />
         </div>
-        <div className="h-6 w-32 bg-gray-200 rounded dark:bg-white/10" />
-        <div className="h-3 w-20 bg-gray-200 rounded mt-2 dark:bg-white/10" />
+
+        <div className="animate-pulse rounded-md bg-gray-200 dark:bg-white/[0.07] h-7 w-32" />
+        <div className="animate-pulse rounded-md bg-gray-200 dark:bg-white/[0.07] mt-2 h-3 w-24" />
       </div>
     );
   }

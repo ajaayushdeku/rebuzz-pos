@@ -123,20 +123,25 @@ export function PeakDaysAnalysisSkeleton() {
     <div className={CARD_FRAME}>
       <HeaderSkeleton titleWidth="w-44" subWidth="w-80" />
 
-      {/* Chart — square bars, like the card's */}
-      <div className="flex h-[300px] w-full items-end justify-between gap-4 pt-4">
-        {DAY_BARS.map(([a, b], i) => (
-          <div key={i} className="flex flex-1 items-end justify-center gap-1">
+      {/* Chart — grouped bars */}
+      <div className="h-[300px] w-full pt-4">
+        <div className="flex h-full w-full items-end justify-between gap-3">
+          {DAY_BARS.map(([orders, sales], i) => (
             <div
-              className="w-1/3 bg-gray-100 dark:bg-white/10"
-              style={{ height: `${a}%` }}
-            />
-            <div
-              className="w-1/3 bg-gray-100/70 dark:bg-white/10"
-              style={{ height: `${b}%` }}
-            />
-          </div>
-        ))}
+              key={i}
+              className="flex h-full min-w-0 flex-1 items-end justify-center gap-1"
+            >
+              <div
+                className="min-w-0 flex-1 bg-gray-100 dark:bg-white/10"
+                style={{ height: `${orders}%` }}
+              />
+              <div
+                className="min-w-0 flex-1 bg-gray-100/70 dark:bg-white/10"
+                style={{ height: `${sales}%` }}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       <LegendSkeleton items={2} />

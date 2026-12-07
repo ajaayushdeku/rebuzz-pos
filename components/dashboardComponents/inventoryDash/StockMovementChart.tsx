@@ -1,35 +1,93 @@
 "use client";
 
-import { useState } from "react";
-import { MergedSalesItem } from "@/services/apiInventory";
-import { ChartColumnBig } from "lucide-react";
-import { classifySalesVelocity, type Velocity } from "@/lib/salesVelocity";
+import { useMemo, useState } from "react";
 import {
-  // CHART_PALETTE,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import type {
+  NameType,
+  Payload,
+  ValueType,
+} from "recharts/types/component/DefaultTooltipContent";
+import { ChartColumnBig } from "lucide-react";
+
+import { MergedSalesItem } from "@/services/apiInventory";
+import { classifySalesVelocity, type Velocity } from "@/lib/salesVelocity";
+
+import {
+  CHART_PALETTE,
   ChartCard,
   ChartLegend,
   ChartPager,
+  ChartTooltipBox,
 } from "../chartCard";
+
 import { formatCompactNumber } from "@/utils/helper";
 import { useCurrency } from "@/providers/CurrencyContext";
 
 const PAGE_SIZE = 8;
 
-/** Gutter widths, shared by the bars and the axis so ticks line up. */
-const LABEL_W = "w-18 sm:w-26";
-const VALUE_W = "w-10";
-
 const VELOCITY_COLOR: Record<Velocity, string> = {
-  fast: "#22c55e", // green
-  normal: "#3b82f6", // blue
-  slow: "#f59e0b", // amber
+  fast: "#22c55e",
+  normal: "#3b82f6",
+  slow: "#f59e0b",
 };
 
-/** Axis ticks, deduped — a small max (e.g. 2) would otherwise repeat values. */
+interface ChartDataPoint {
+  name: string;
+  count: number;
+  velocity: Velocity;
+}
+
 function buildTicks(max: number): number[] {
   const raw = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f));
+
   return Array.from(new Set(raw));
 }
+
+// ── Tooltip ──────────────────────────────────────────────────────────────
+
+const CustomTooltip = ({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  label?: string;
+  payload?: Payload<ValueType, NameType>[];
+}) => {
+  if (!active || !payload?.length) return null;
+
+  const point = payload[0]?.payload as ChartDataPoint | undefined;
+
+  if (!point) return null;
+
+  return (
+    <ChartTooltipBox
+      label={point.name}
+      rows={[
+        {
+          name: "Units sold",
+          color: VELOCITY_COLOR[point.velocity],
+          value: String(point.count),
+        },
+        {
+          name: "Movement",
+          color: VELOCITY_COLOR[point.velocity],
+          value:
+            point.velocity.charAt(0).toUpperCase() + point.velocity.slice(1),
+        },
+      ]}
+    />
+  );
+};
+
+// ── Main chart ───────────────────────────────────────────────────────────
 
 export default function StockMovementChart({
   items,
@@ -39,20 +97,33 @@ export default function StockMovementChart({
   const { currency } = useCurrency();
   const [page, setPage] = useState(0);
 
-  // Velocity comes from the whole catalogue, not just the bars on screen, so
-  // the colours agree with the movement analysis
   const { ranked, byName } = classifySalesVelocity(items);
 
-  // Show ALL products with pagination instead of slicing to a fixed max.
+  // Pagination
   const totalItems = ranked.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages - 1);
+
   const start = currentPage * PAGE_SIZE;
+
   const chartItems = ranked.slice(start, start + PAGE_SIZE);
 
-  // The max value across ALL items, so bar widths are comparable across pages.
-  const max = Math.max(...ranked.map((i) => i.count), 1);
+  // Keep the same scale across every page.
+  const max = Math.max(...ranked.map((item) => item.count), 1);
   const ticks = buildTicks(max);
+
+  // Prepare data for Recharts.
+  const chartData = useMemo<ChartDataPoint[]>(
+    () =>
+      chartItems.map((item) => ({
+        name: item.name,
+        count: item.count,
+        velocity: byName.get(item.name) ?? "normal",
+      })),
+    [chartItems, byName],
+  );
+
+  const isEmpty = chartData.length === 0;
 
   return (
     <ChartCard
@@ -60,10 +131,9 @@ export default function StockMovementChart({
       title="Stock Movement Chart"
       info={{
         heading: "Reading this chart",
-        // From classifySalesVelocity: colours come from the whole catalogue.
-        body: "Units sold per product over the past 30 days, highest first, eight at a time. Bar width is against the busiest product in the whole catalogue, so a bar means the same thing on every page. The colour is how fast that product moves compared with the rest of your range.",
+        body: "Units sold per product over the past 30 days, ranked from highest to lowest. Each point represents a product, and the connecting curve shows how sales volume changes across your product range. Point colors indicate movement velocity: Fast, Normal, or Slow. The chart displays eight products at a time.",
       }}
-      subtitle="Units sold per item – fast vs slow movers (Past 30 days)"
+      subtitle="Product sales distribution · Past 30 days"
       buttons={
         totalPages > 1 && (
           <ChartPager
@@ -72,13 +142,13 @@ export default function StockMovementChart({
             total={totalItems}
             onPrev={() => setPage((p) => Math.max(0, p - 1))}
             onNext={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            itemLabel="items"
+            itemLabel="products"
           />
         )
       }
       className="flex-1"
     >
-      {chartItems.length === 0 ? (
+      {isEmpty ? (
         <div className="flex flex-col items-center justify-center py-12">
           <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#f1f3f4] dark:bg-white/10">
             <ChartColumnBig
@@ -86,70 +156,145 @@ export default function StockMovementChart({
               className="text-[#9aa0a6] dark:text-[#9aa6bd]"
             />
           </div>
+
           <p className="text-sm text-[#3c4043] dark:text-[#e8ecf4]">
             No stock movement data available
           </p>
+
           <p className="mt-1 text-xs text-[#9aa0a6] dark:text-[#9aa6bd]">
-            Stock Movement data will appear here
+            Stock movement data will appear here
           </p>
         </div>
       ) : (
         <>
-          <div className="space-y-3">
-            {chartItems.map((item) => {
-              const pct = (item.count / max) * 100;
-              const velocity = byName.get(item.name) ?? "normal";
+          <div className="h-[260px] w-full sm:h-[300px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={chartData}
+                margin={{
+                  top: 12,
+                  right: 16,
+                  left: -12,
+                  bottom: 8,
+                }}
+              >
+                <CartesianGrid
+                  vertical={false}
+                  stroke={CHART_PALETTE.grid}
+                  strokeDasharray="3 4"
+                />
 
-              return (
-                <div key={item.name} className="flex items-center gap-3">
-                  <span
-                    className={`text-[10px] sm:text-xs ${LABEL_W} shrink-0 truncate text-right leading-tight text-[#3c4043] dark:text-[#e8ecf4]`}
-                    title={item.name}
-                  >
-                    {item.name}
-                  </span>
-                  <div className="relative h-4 flex-1 overflow-hidden rounded-full bg-[#e8eaed] dark:bg-white/10">
-                    <div
-                      className="h-4 rounded-full transition-all duration-700"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: VELOCITY_COLOR[velocity],
-                      }}
-                    />
-                  </div>
-                  <span
-                    className={`text-xs tabular-nums ${VALUE_W} shrink-0 text-right text-[#5f6368] dark:text-[#a9b4c7]`}
-                  >
-                    {formatCompactNumber(item.count, currency.locale)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                <XAxis
+                  dataKey="name"
+                  axisLine={false}
+                  tickLine={false}
+                  interval={0}
+                  height={45}
+                  tick={({ x, y, payload }) => (
+                    <text
+                      x={x}
+                      y={Number(y) + 12}
+                      textAnchor="middle"
+                      className="fill-[#5f6368] dark:fill-[#9aa6bd]"
+                      fontSize={10}
+                    >
+                      {payload.value.length > 11
+                        ? `${payload.value.slice(0, 10)}…`
+                        : payload.value}
+                    </text>
+                  )}
+                />
 
-          {/* X-axis — gutters match the rows above so the ticks align */}
-          <div className="mt-4 flex items-center gap-3">
-            <div className={`${LABEL_W} shrink-0`} />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  domain={[0, max]}
+                  ticks={ticks}
+                  width={48}
+                  tick={({ x, y, payload }) => (
+                    <text
+                      x={Number(x) - 8}
+                      y={Number(y) + 4}
+                      textAnchor="end"
+                      className="fill-[#5f6368] dark:fill-[#9aa6bd]"
+                      fontSize={11}
+                    >
+                      {formatCompactNumber(
+                        Number(payload.value),
+                        currency.locale,
+                      )}
+                    </text>
+                  )}
+                />
 
-            <div className="flex flex-1 justify-between">
-              {ticks.map((v) => (
-                <span
-                  key={v}
-                  className="text-[10px] sm:text-xs tabular-nums text-[#5f6368] dark:text-[#a9b4c7]"
-                >
-                  {formatCompactNumber(v, currency.locale)}
-                </span>
-              ))}
-            </div>
+                <Tooltip
+                  content={<CustomTooltip />}
+                  cursor={{
+                    stroke: "#94a3b8",
+                    strokeDasharray: "4 4",
+                  }}
+                />
 
-            <div className={`${VALUE_W} shrink-0`} />
+                <Line
+                  type="monotone"
+                  dataKey="count"
+                  stroke="#244074"
+                  strokeWidth={2.5}
+                  connectNulls
+                  dot={(props) => {
+                    const point = props.payload as ChartDataPoint;
+                    const color = VELOCITY_COLOR[point.velocity];
+
+                    return (
+                      <circle
+                        cx={props.cx}
+                        cy={props.cy}
+                        r={4}
+                        fill={color}
+                        stroke="#fff"
+                        strokeWidth={2}
+                      />
+                    );
+                  }}
+                  activeDot={(props) => {
+                    const point = props.payload as ChartDataPoint;
+                    const color = VELOCITY_COLOR[point.velocity];
+
+                    return (
+                      <circle
+                        cx={props.cx}
+                        cy={props.cy}
+                        r={6}
+                        fill={color}
+                        stroke="#fff"
+                        strokeWidth={2}
+                      />
+                    );
+                  }}
+                  animationDuration={700}
+                  animationEasing="ease-out"
+                />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
 
           <ChartLegend
             items={[
-              { label: "Fast", color: VELOCITY_COLOR.fast, shape: "dot" },
-              { label: "Normal", color: VELOCITY_COLOR.normal, shape: "dot" },
-              { label: "Slow", color: VELOCITY_COLOR.slow, shape: "dot" },
+              {
+                label: "Fast",
+                color: VELOCITY_COLOR.fast,
+                shape: "dot",
+              },
+              {
+                label: "Normal",
+                color: VELOCITY_COLOR.normal,
+                shape: "dot",
+              },
+              {
+                label: "Slow",
+                color: VELOCITY_COLOR.slow,
+                shape: "dot",
+              },
             ]}
           />
         </>

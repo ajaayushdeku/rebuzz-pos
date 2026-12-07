@@ -1,13 +1,22 @@
 function InvoiceHeaderSkeleton() {
   return (
-    <div className="mb-6 flex items-center justify-between animate-pulse">
-      <div className="space-y-2">
-        <div className="h-5 w-36 rounded bg-gray-200 dark:bg-white/15" />
-        <div className="h-3 w-64 rounded bg-gray-100 dark:bg-white/10" />
+    <>
+      {/* Header */}
+      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="w-full min-w-0 space-y-3">
+          <div className="h-6 w-48 animate-pulse rounded-md bg-gray-200 dark:bg-white/10 sm:h-7 sm:w-56" />
+          <div className="h-3 w-64 max-w-[80%] animate-pulse rounded bg-gray-200 dark:bg-white/10" />
+        </div>
+
+        {/* Date filter and Manage Employees button */}
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+        </div>
       </div>
 
-      <div className="h-9 w-32 rounded-xl bg-gray-100 dark:bg-white/5" />
-    </div>
+      {/* PageHeader divider */}
+      <div className="mb-6 h-px w-full bg-gray-200 dark:bg-white/10" />
+    </>
   );
 }
 

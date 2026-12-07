@@ -7,7 +7,7 @@ import { ExpenseTrackerProvider, useTracker } from "@/providers/ExpenseContext";
 import {
   BudgetVsActualSkeleton,
   CashFlowTrendSkeleton,
-  ExpenseAnalyticsSkeleton,
+  // ExpenseAnalyticsSkeleton,
   ExpenseBudgetGaugesSkeleton,
   ExpenseCardSkeleton,
   ExpensesByCategorySkeleton,
