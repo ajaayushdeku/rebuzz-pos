@@ -10,7 +10,12 @@ export const metadata: Metadata = {
   title: "Saved Insights",
 };
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default async function Page() {
+  // TEMPORARY: Test loading.tsx
+  // await delay(3000);
+
   const role = (await cookies()).get(ROLE_COOKIE)?.value;
 
   return (

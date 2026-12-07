@@ -451,3 +451,35 @@
     box-shadow: 0 0 0 7px rgba(36, 64, 116, 0);
   }
 }
+
+@keyframes sidebarCharIn {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sidebarCharOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-animated-text,
+  .sidebar-animated-text * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

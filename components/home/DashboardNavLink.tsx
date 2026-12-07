@@ -13,23 +13,46 @@ export function DashboardNavLink() {
       aria-label={isNavigating ? "Loading dashboard" : "Go to Dashboard"}
       aria-busy={isNavigating}
       onNavigate={() => setIsNavigating(true)}
-      className="group inline-flex h-8 rounded-xs items-center justify-center gap-2 border border-transparent bg-transparent px-1 tracking-wider text-sm font-medium text-gray-600 transition-all duration-200 hover:-translate-y-px hover:bg-[#1b3159] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#244074]/30 md:h-9 md:rounded-md md:border-[#244074]/20 md:bg-[#244074] md:px-3 md:text-white md:shadow-sm dark:text-[#7BA2CA] dark:md:text-white"
+      className="
+        group inline-flex h-8 md:h-9
+        items-center justify-center gap-2
+        rounded-md border border-transparent
+        bg-transparent px-2.5 md:px-3
+        text-sm font-medium tracking-wide
+        text-gray-600 dark:text-[#A8B8CC]
+        transition-all duration-200 ease-out
+        hover:-translate-y-px
+        hover:border-[#244074]/20
+        hover:bg-[#244074]
+        hover:text-white
+        hover:shadow-sm hover:shadow-[#244074]/15
+        active:translate-y-0 active:scale-[0.98]
+        focus-visible:outline-none
+        focus-visible:ring-2 focus-visible:ring-[#244074]/40
+        focus-visible:ring-offset-2
+        dark:hover:border-[#7BA2CA]/20
+        dark:hover:bg-[#243b5d]
+        dark:hover:text-white
+        dark:focus-visible:ring-[#7BA2CA]/40
+        dark:focus-visible:ring-offset-[#161d2e]
+      "
     >
       {isNavigating ? (
         <LoaderCircle
           size={16}
           strokeWidth={2.5}
-          className="animate-spin text-[#244074] hover:text-white dark:text-blue-400"
-          aria-hidden
+          className="shrink-0 animate-spin"
+          aria-hidden="true"
         />
       ) : (
         <LayoutDashboard
           size={16}
-          strokeWidth={2.5}
-          className="text-gray-600 transition-transform duration-200 group-hover:scale-105 dark:text-gray-300 group-hover:text-white dark:group-hover:text-white"
-          aria-hidden
+          strokeWidth={2.2}
+          className="shrink-0 transition-transform duration-200 group-hover:scale-105"
+          aria-hidden="true"
         />
       )}
+
       <span className="hidden md:inline">
         {isNavigating ? "Loading…" : "Dashboard"}
       </span>

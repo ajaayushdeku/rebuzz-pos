@@ -10,11 +10,16 @@ export default function ChangePasswordSkeleton() {
   return (
     <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
       <div className="mx-auto w-full">
-        {/* Page header */}
-        <div className="mb-6 space-y-2">
-          <Skeleton className="h-7 w-44" />
-          <Skeleton className="h-4 w-64 max-w-full" />
+        {/* Header */}
+        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full min-w-0 space-y-3">
+            <div className="h-6 w-48 animate-pulse rounded-md bg-gray-200 dark:bg-white/10 sm:h-7 sm:w-56" />
+            <div className="h-3 w-64 max-w-[80%] animate-pulse rounded bg-gray-200 dark:bg-white/10" />
+          </div>
         </div>
+
+        {/* PageHeader divider */}
+        <div className="mb-6 h-px w-full bg-gray-200 dark:bg-white/10" />
 
         {/* Main content */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">

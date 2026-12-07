@@ -63,6 +63,8 @@ function getPresetRange(range: string): { startDate: string; endDate: string } {
   return { startDate: start.toISOString().split("T")[0], endDate: end };
 }
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default async function Page({
   searchParams,
 }: {
@@ -72,6 +74,9 @@ export default async function Page({
     endDate?: string;
   }>;
 }) {
+  // TEMPORARY: Test loading.tsx
+  // await delay(30000);
+
   const params = await searchParams;
   const range = params.range ?? "";
   const startDate = params.startDate ?? "";

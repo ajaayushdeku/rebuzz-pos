@@ -176,6 +176,40 @@ export default function PeriodSelector({
 
   return (
     <div className="sticky top-1 z-10 -mx-2 sm:mx-0">
+      {/* Date range and generation status */}
+      <div className="absolute -top-5 right-0 w-full flex min-w-0 items-center justify-end gap-3 px-2 ">
+        {current && (
+          <span className="truncate text-[10px] font-medium tabular-nums text-slate-400 dark:text-slate-500">
+            {current.from} – {current.to}
+          </span>
+        )}
+
+        <span className="shrink-0 text-[10px] font-medium">
+          {isLoading ? (
+            <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Checking
+            </span>
+          ) : isError ? (
+            <span className="text-rose-500 dark:text-rose-400">
+              Unavailable
+            </span>
+          ) : allGenerated ? (
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+              <Check size={11} strokeWidth={2.5} />
+              Complete
+            </span>
+          ) : current && current.generatedSections > 0 ? (
+            <span className="tabular-nums text-slate-500 dark:text-slate-400">
+              {current.generatedSections}/{total} generated
+            </span>
+          ) : current ? (
+            <span className="text-slate-400 dark:text-slate-500">
+              Not generated
+            </span>
+          ) : null}
+        </span>
+      </div>
       <div className="overflow-visible rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.035)] dark:border-white/[0.08] dark:bg-[#161d2e] dark:shadow-none">
         {/* Compact period controls */}
         <div className="px-3 py-2.5 sm:px-4 sm:py-3">
@@ -371,7 +405,7 @@ export default function PeriodSelector({
       </div>
 
       {/* Date range and generation status */}
-      <div className="absolute right-0 w-full flex min-w-0 items-center justify-end gap-3 px-2 pt-0.5">
+      {/* <div className="absolute right-0 w-full flex min-w-0 items-center justify-end gap-3 px-2 pt-0.5">
         {current && (
           <span className="truncate text-[10px] font-medium tabular-nums text-slate-400 dark:text-slate-500">
             {current.from} – {current.to}
@@ -403,7 +437,7 @@ export default function PeriodSelector({
             </span>
           ) : null}
         </span>
-      </div>
+      </div> */}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { navigationConfig, NavigationItem } from "@/lib/config/navigation";
 import { Button } from "../ui/button";
 import SidebarItem from "./SidebarItem";
 import SidebarSection from "./SidebarSection";
+import SidebarAnimatedText from "./SidebarAnimatedText";
 import ServerEnvBadge from "../ServerEnvBadge";
 import ThemeToggle from "../ui/ThemeToggle";
 import SidebarUser from "./SidebarUser";
@@ -26,7 +27,6 @@ export default function Sidebar() {
   const hasAiKey = useHasSavedAiKey();
   const { data: businessData } = useBusiness();
 
-  // Entries for features the business has not set up are left out entirely.
   const visibleNavigation = navigationConfig
     .map((item) => {
       if (item.type === "single") {
@@ -69,9 +69,9 @@ export default function Sidebar() {
         "relative flex h-full flex-col overflow-hidden",
         "border-r border-[#EDF1F8] bg-[#FDFEFF]",
         "dark:border-white/10 dark:bg-background",
-        "transition-[width] duration-300 ease-in-out",
+        "transition-[width] duration-[450ms] ease-in-out",
         "motion-reduce:transition-none",
-        isCollapsed ? "w-12" : "w-70 md:w-60",
+        isCollapsed ? "w-12" : "w-60",
       )}
     >
       {/* Sidebar topbar */}
@@ -79,18 +79,16 @@ export default function Sidebar() {
         {/* Branding */}
         <div
           className={cn(
-            "flex h-12 min-w-0 items-center overflow-visible transition-all duration-300",
-            isCollapsed ? "justify-center" : "gap-2 px-2",
+            "flex h-12 min-w-0 items-center overflow-visible",
+            "px-2",
           )}
         >
           <Link
             href="/"
             aria-label="ReBuzz IQ home"
-            className={cn(
-              "flex shrink-0 items-center",
-              isCollapsed ? "justify-center" : "gap-2 px-2",
-            )}
+            className="flex min-w-0 items-center gap-2"
           >
+            {/* Fixed logo position */}
             <span className="relative inline-flex h-[30px] w-[30px] shrink-0">
               <Image
                 src="/rebuzz.png"
@@ -107,24 +105,40 @@ export default function Sidebar() {
               )}
             </span>
 
-            {!isCollapsed && (
-              <span className="whitespace-nowrap text-[17px] font-bold tracking-tight">
-                <span className="text-[#244074] dark:text-[#7ba2e3]">Re</span>
-                <span className="text-[#E26924]">Buzz</span>
-                <span className="ml-1.5 text-[13px] font-semibold uppercase tracking-[1.5px] text-gray-400 dark:text-gray-500">
-                  IQ
-                </span>
+            {/* Animated brand title */}
+            <span
+              className={cn(
+                "inline-flex min-w-0 items-baseline overflow-hidden whitespace-nowrap",
+                "transition-[max-width,opacity] duration-[420ms] ease-in-out",
+                "motion-reduce:transition-none",
+                isCollapsed ? "max-w-0 opacity-0" : "max-w-[150px] opacity-100",
+              )}
+            >
+              <span className="inline-flex text-[17px] font-bold tracking-tight">
+                <SidebarAnimatedText
+                  text="Re"
+                  collapsed={isCollapsed}
+                  delay={40}
+                  className="text-[#244074] dark:text-[#7ba2e3]"
+                />
+
+                <SidebarAnimatedText
+                  text="Buzz"
+                  collapsed={isCollapsed}
+                  delay={80}
+                  className="text-[#E26924]"
+                />
               </span>
-            )}
+
+              <SidebarAnimatedText
+                text="IQ"
+                collapsed={isCollapsed}
+                delay={140}
+                className="ml-1.5 text-[13px] font-semibold uppercase tracking-[1.5px] text-gray-400 dark:text-gray-500"
+              />
+            </span>
           </Link>
-
-          {/* {!isCollapsed && (
-            <div className="ml-auto shrink-0">
-              <ServerEnvBadge />
-            </div>
-          )} */}
         </div>
-
         {/* Create Invoice and collapse button */}
         <div
           className={cn(
@@ -132,28 +146,51 @@ export default function Sidebar() {
             isCollapsed ? "justify-center" : "justify-between gap-1",
           )}
         >
-          {!isCollapsed && (
-            <Link href="/invoices/add" className="min-w-0 flex-1">
-              <button
-                type="button"
-                className="group flex w-full cursor-pointer items-center gap-1 rounded-lg  py-2 text-left text-blue-500 transition-all duration-200 hover:bg-[#244074]/[0.09] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-[#244074]/50 dark:text-[#7ba2e3] dark:hover:bg-[#7ba2e3]/[0.12] dark:focus:ring-[#7ba2e3]/50"
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-blue-500 transition-colors dark:text-[#7ba2e3]">
-                  <Plus size={15} strokeWidth={2.5} />
-                </span>
+          {/* Keep mounted so the content doesn't abruptly disappear */}
+          <Link
+            href="/invoices/add"
+            aria-label="Create Invoice"
+            tabIndex={isCollapsed ? -1 : 0}
+            className={cn(
+              "min-w-0 overflow-hidden",
+              "transition-[max-width,opacity] duration-300 ease-in-out",
+              "motion-reduce:transition-none",
+              isCollapsed
+                ? "pointer-events-none max-w-0 flex-none opacity-0"
+                : "max-w-[190px] flex-1 opacity-100",
+            )}
+          >
+            <span
+              className="
+                group flex w-full cursor-pointer items-center gap-1
+                whitespace-nowrap rounded-lg py-2 text-left
+                text-blue-500 transition-colors duration-200
+                hover:bg-[#244074]/[0.09]
+                active:scale-[0.98]
+                dark:text-[#7ba2e3]
+                dark:hover:bg-[#7ba2e3]/[0.12]
+              "
+            >
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+                <Plus size={15} strokeWidth={2.5} />
+              </span>
 
-                <span className="text-[13px] font-semibold tracking-[0.01em]">
-                  Create Invoice
-                </span>
-              </button>
-            </Link>
-          )}
+              <SidebarAnimatedText
+                text="Create Invoice"
+                collapsed={isCollapsed}
+                delay={70}
+                className="text-[13px] font-semibold tracking-[0.01em]"
+              />
+            </span>
+          </Link>
 
           <Button
             variant="ghost"
             size="icon"
             className={cn(
-              "h-8 w-8 shrink-0 cursor-pointer text-blue-500 hover:bg-[#244074]/10 hover:text-blue-600 dark:text-[#7ba2e3] dark:hover:bg-white/10 dark:hover:text-[#a8c4ee]",
+              "h-8 w-8 shrink-0 cursor-pointer text-blue-500",
+              "hover:bg-[#244074]/10 hover:text-blue-600",
+              "dark:text-[#7ba2e3] dark:hover:bg-white/10 dark:hover:text-[#a8c4ee]",
               "transition-transform duration-300 ease-in-out motion-reduce:transition-none",
               isCollapsed ? "rotate-180" : "rotate-0",
             )}
@@ -168,7 +205,7 @@ export default function Sidebar() {
       {/* Navigation */}
       <nav
         className={cn(
-          "min-h-0 flex-1 pt-2 overflow-x-hidden overflow-y-auto px-2",
+          "min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pt-2",
           "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           "transition-[padding] duration-300 ease-in-out motion-reduce:transition-none",
         )}
@@ -203,17 +240,22 @@ export default function Sidebar() {
         {/* Theme toggle */}
         <div
           className={cn(
-            "mb-2 flex items-center",
-            isCollapsed ? "justify-center" : "justify-between px-2",
+            "mb-2 flex h-9 min-w-0 items-center justify-between",
+            "transition-[padding] duration-300 ease-in-out",
+            "motion-reduce:transition-none",
+            isCollapsed ? "px-0" : "px-2",
           )}
         >
-          {!isCollapsed && (
-            <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
-              Appearance
-            </span>
-          )}
+          <SidebarAnimatedText
+            text="Appearance"
+            collapsed={isCollapsed}
+            delay={80}
+            className="min-w-0 flex-1 text-[11px] font-medium text-gray-400 dark:text-gray-500"
+          />
 
-          <ThemeToggle />
+          <div className="ml-auto flex shrink-0 items-center justify-center">
+            <ThemeToggle />
+          </div>
         </div>
 
         <SidebarUser

@@ -19,6 +19,7 @@ import {
   Clock,
   ChartNoAxesCombined,
   Users,
+  Trophy,
   // GitBranch,
   // Layers,
 } from "lucide-react";
@@ -85,6 +86,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   "hour-playbook": Clock,
   "sales-recommendations": ChartNoAxesCombined,
   staffing: Users,
+  "top-items": Trophy,
 };
 
 const SAVED_INSIGHT_SECTIONS = [
@@ -95,6 +97,7 @@ const SAVED_INSIGHT_SECTIONS = [
   "hour-playbook",
   "sales-recommendations",
   "staffing",
+  "top-items",
 ] as const;
 
 const DEFAULT_SECTION_ACCENT = {

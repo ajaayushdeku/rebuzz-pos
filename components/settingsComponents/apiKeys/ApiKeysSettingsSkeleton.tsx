@@ -8,27 +8,60 @@ function Skeleton({ className = "" }: { className?: string }) {
 
 function ProviderPickerSkeleton() {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-[#161d2e]">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <Skeleton className="h-4 w-32" />
+    <section>
+      {/* Section heading */}
+      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
         <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-3 w-64 max-w-full" />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+      {/* Provider cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="flex items-center gap-3 rounded-xl border border-gray-200 p-3 dark:border-white/10"
+            className="relative flex min-h-[218px] flex-col overflow-hidden rounded-[20px] border border-slate-200 bg-white dark:border-[#293750] dark:bg-[#182338]"
           >
-            <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-3 w-24 max-w-full" />
-              <Skeleton className="h-2.5 w-16 max-w-full" />
+            {/* Brand accent strip */}
+            <Skeleton className="h-1 w-full rounded-none" />
+
+            {/* Main content */}
+            <div className="flex flex-1 flex-col p-4">
+              {/* Logo and status */}
+              <div className="flex items-start justify-between gap-3">
+                <Skeleton className="size-[72px] shrink-0 rounded-[20px]" />
+
+                <div className="flex flex-col items-end gap-2">
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                  <Skeleton className="size-7 rounded-full" />
+                </div>
+              </div>
+
+              {/* Provider details */}
+              <div className="mt-5 min-w-0">
+                <Skeleton className="h-4 w-32 max-w-full" />
+                <Skeleton className="mt-2 h-3 w-24 max-w-full" />
+
+                <div className="mt-3 space-y-1.5">
+                  <Skeleton className="h-2.5 w-full" />
+                  <Skeleton className="h-2.5 w-4/5 max-w-full" />
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom capability bar */}
+            <div className="flex min-h-[43px] items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/80 px-4 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.025]">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <Skeleton className="h-2.5 w-24 max-w-full" />
+                <Skeleton className="h-2.5 w-28 max-w-full" />
+              </div>
+
+              <Skeleton className="h-3 w-16 shrink-0" />
             </div>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -124,14 +157,21 @@ export default function ApiKeysSettingsSkeleton() {
   return (
     <div className="min-h-screen mx-auto w-full bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
       <div className="w-full">
-        {/* Page header */}
-        <div className="flex flex-col items-start gap-3">
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-28" />
-            <Skeleton className="h-4 w-80 max-w-full" />
+        {/* Header */}
+        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full min-w-0 space-y-3">
+            <div className="h-6 w-48 animate-pulse rounded-md bg-gray-200 dark:bg-white/10 sm:h-7 sm:w-56" />
+            <div className="h-3 w-64 max-w-[80%] animate-pulse rounded bg-gray-200 dark:bg-white/10" />
           </div>
-          <Skeleton className="h-9 w-36 rounded-lg" />
+
+          {/* Date filter and Manage Employees button */}
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+            <div className="h-9 w-36 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+          </div>
         </div>
+
+        {/* PageHeader divider */}
+        <div className="mb-6 h-px w-full bg-gray-200 dark:bg-white/10" />
 
         {/* ApiKeysScreen */}
         <div className="mt-6 space-y-6">

@@ -32,6 +32,7 @@ import { planBadge } from "@/lib/config/plans";
 import { useSubscriptionType } from "@/hooks/useSubscriptionType";
 import LogoutModal from "../signup/LogoutModal";
 import { cn } from "@/lib/utils";
+import SidebarAnimatedText from "./SidebarAnimatedText";
 
 interface UserProps {
   initialBusinessName: string;
@@ -236,13 +237,17 @@ export default function SidebarUser({
             title={isCollapsed ? initialBusinessName : undefined}
             aria-label={`Account menu: ${initialBusinessName}`}
             className={cn(
-              "group flex h-auto cursor-pointer items-center rounded-lg transition-colors",
+              "group flex h-12 min-w-0 cursor-pointer items-center rounded-lg",
+              "overflow-hidden transition-[padding,background-color] duration-300 ease-in-out",
+              "motion-reduce:transition-none",
               "hover:bg-gray-100 dark:hover:bg-white/[0.07]",
+
               isCollapsed
-                ? "h-9 w-9 justify-center p-0"
-                : "w-full justify-start gap-2.5 px-2 py-2",
+                ? "w-full justify-start px-0"
+                : "w-full justify-start gap-2.5 py-2 px-2",
             )}
           >
+            {/* Fixed business logo / initials */}
             {businessLogo ? (
               <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-gray-200 bg-white dark:border-white/15">
                 <Image
@@ -259,24 +264,35 @@ export default function SidebarUser({
               </span>
             )}
 
-            {!isCollapsed && (
-              <>
-                <span
-                  title={initialBusinessName}
-                  className="min-w-0 flex-1 truncate text-left text-[12px] font-medium text-gray-700 dark:text-gray-200"
-                >
-                  {shortName(initialBusinessName)}
-                </span>
+            {/* Animated business name */}
+            <SidebarAnimatedText
+              text={shortName(initialBusinessName)}
+              collapsed={isCollapsed}
+              delay={60}
+              className={cn(
+                "min-w-0 flex-1 text-left text-[12px] font-medium",
+                "text-gray-700 dark:text-gray-200",
+              )}
+            />
 
-                <ChevronRight
-                  size={14}
-                  className="shrink-0 text-gray-400 transition-transform duration-200 group-data-[state=open]:rotate-[-180deg] dark:text-gray-500"
-                />
-              </>
-            )}
+            {/* Animated dropdown chevron */}
+            <span
+              className={cn(
+                "grid shrink-0 place-items-center overflow-hidden",
+                "transition-[width,opacity,margin] duration-300 ease-in-out",
+                "motion-reduce:transition-none",
+                isCollapsed
+                  ? "ml-0 w-0 opacity-0"
+                  : "ml-0.5 w-[14px] opacity-100",
+              )}
+            >
+              <ChevronRight
+                size={14}
+                className="text-gray-400 transition-transform duration-200 group-data-[state=open]:rotate-[-180deg] dark:text-gray-500"
+              />
+            </span>
           </Button>
         </DropdownMenuTrigger>
-
         <DropdownMenuContent
           side="right"
           align="end"

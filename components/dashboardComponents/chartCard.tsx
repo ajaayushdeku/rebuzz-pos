@@ -361,19 +361,102 @@ export function ChartLegend({
 
 export function ChartLegendEmployee({
   items,
+  onToggle,
+  onSelectAll,
 }: {
-  items: { key: string; color: string; shape: LegendShape }[];
+  items: {
+    key: string;
+    color: string;
+    shape: LegendShape;
+    selected: boolean;
+  }[];
+  onToggle: (name: string) => void;
+  onSelectAll: () => void;
 }) {
+  const allSelected = items.every((item) => item.selected);
+  const selectedCount = items.filter((item) => item.selected).length;
+
   return (
-    <div className="mt-1 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 pr-2">
-      {items.map(({ key, color, shape }) => (
-        <span key={key} className="flex items-center gap-1.5">
-          <LegendSwatch color={color} shape={shape} />
-          <span className="text-[11px] sm:text-[13px] text-[#3c4043] dark:text-[#c3ccdc]">
-            {key}
-          </span>
-        </span>
-      ))}
+    <div className=" flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-1 ">
+      {items.map(({ key, color, shape, selected }) => {
+        const isLastSelected = selected && selectedCount === 1;
+
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onToggle(key)}
+            disabled={isLastSelected}
+            aria-pressed={selected}
+            aria-label={`${selected ? "Hide" : "Show"} ${key} on chart`}
+            title={
+              isLastSelected
+                ? "At least one employee must remain selected"
+                : `${selected ? "Hide" : "Show"} ${key}`
+            }
+            className={`
+              group inline-flex items-center gap-1.5
+              rounded-md px-1.5 py-1
+              transition-all duration-200
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-blue-500
+              ${
+                isLastSelected
+                  ? "cursor-not-allowed"
+                  : "cursor-pointer hover:bg-gray-100 dark:hover:bg-white/[0.06]"
+              }
+              ${selected ? "opacity-100" : "opacity-45 hover:opacity-80"}
+            `}
+          >
+            <span
+              className="shrink-0 transition-all duration-200"
+              style={{
+                opacity: selected ? 1 : 0.45,
+                filter: selected ? "none" : "grayscale(35%)",
+              }}
+            >
+              <LegendSwatch color={color} shape={shape} />
+            </span>
+
+            <span
+              className={`
+                max-w-32 truncate text-[9px] sm:text-[11px]
+                transition-colors duration-200
+                ${
+                  selected
+                    ? "font-medium text-[#3c4043] dark:text-[#c3ccdc]"
+                    : "font-normal text-gray-500 line-through decoration-gray-400/60 dark:text-[#7b869b]"
+                }
+              `}
+            >
+              {key}
+            </span>
+          </button>
+        );
+      })}
+
+      {!allSelected && (
+        <>
+          <span className="h-3.5 w-px bg-gray-200 dark:bg-white/10" />
+
+          <button
+            type="button"
+            onClick={onSelectAll}
+            className="
+              inline-flex items-center gap-1
+              rounded-md px-1.5 py-1
+              text-[10px] font-medium
+              text-blue-600 transition-colors
+              hover:bg-blue-50
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-blue-500
+              dark:text-[#7ba2e3] dark:hover:bg-white/[0.06]
+            "
+          >
+            Show all
+          </button>
+        </>
+      )}
     </div>
   );
 }
