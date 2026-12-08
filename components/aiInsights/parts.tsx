@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Children, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -8,6 +8,8 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   FlaskConical,
   RefreshCw,
   ShieldCheck,
@@ -218,9 +220,210 @@ export function DismissButton({
 
 /** Three across on wide screens, the grid every card section uses. */
 export function CardGrid({ children }: { children: ReactNode }) {
+  const cards = Children.toArray(children);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(1);
+
+  // Responsive cards per page:
+  // Mobile: 1 | Tablet: 2 | Large desktop: 3
+  useEffect(() => {
+    let currentPageSize = 1;
+
+    const updatePageSize = () => {
+      const width = window.innerWidth;
+
+      const nextPageSize = width >= 1500 ? 3 : width >= 750 ? 2 : 1;
+
+      if (nextPageSize !== currentPageSize) {
+        currentPageSize = nextPageSize;
+        setPageSize(nextPageSize);
+        setPage(0);
+      }
+    };
+
+    updatePageSize();
+    window.addEventListener("resize", updatePageSize);
+
+    return () => {
+      window.removeEventListener("resize", updatePageSize);
+    };
+  }, []);
+
+  const totalPages = Math.ceil(cards.length / pageSize);
+
+  const pages = Array.from({ length: totalPages }, (_, index) =>
+    cards.slice(index * pageSize, (index + 1) * pageSize),
+  );
+
+  const canGoPrevious = page > 0;
+  const canGoNext = page < totalPages - 1;
+
+  if (!cards.length) return null;
+
   return (
-    // <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-    <div className={STAT_ROW_AI_INSIGHTS}>{children}</div>
+    <div className="space-y-4">
+      {/* Carousel */}
+      <div className="relative">
+        <div className="overflow-hidden">
+          <div
+            className="
+              flex items-stretch
+              transition-transform duration-500
+              ease-[cubic-bezier(0.22,1,0.36,1)]
+              will-change-transform
+            "
+            style={{
+              transform: `translateX(-${page * 100}%)`,
+            }}
+          >
+            {pages.map((pageCards, pageIndex) => (
+              <div key={pageIndex} className="w-full shrink-0">
+                <div
+                  className="grid h-full items-stretch gap-3"
+                  style={{
+                    gridTemplateColumns: `repeat(${pageSize}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {pageCards.map((card, cardIndex) => (
+                    <div
+                      key={pageIndex * pageSize + cardIndex}
+                      className="min-w-0"
+                    >
+                      {card}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Floating previous button */}
+        {totalPages > 1 && canGoPrevious && (
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            aria-label="Previous page"
+            className="
+  group absolute left-1 top-1/2 z-20 cursor-pointer
+  flex h-10 w-10 -translate-y-1/2
+  items-center justify-center rounded-full
+  border border-transparent
+  bg-transparent text-[#526078]/70
+  shadow-none
+  transition-all duration-200 ease-out
+
+  hover:scale-110
+  hover:border-[#244074]
+  hover:bg-[#244074]
+  hover:text-white
+  hover:shadow-lg hover:shadow-[#244074]/20
+
+  active:scale-95
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-[#244074]/50
+  focus-visible:ring-offset-2
+
+  dark:border-white/10
+  dark:bg-[#263246]/20
+  dark:text-[#c4cede]
+  dark:shadow-sm
+  dark:hover:border-[#42649e]
+  dark:hover:bg-[#244074]
+  dark:hover:text-white
+  dark:hover:shadow-lg dark:hover:shadow-[#244074]/30
+
+  motion-safe:animate-[carouselHint_2.5s_ease-in-out_infinite]
+"
+          >
+            <ChevronLeft
+              size={16}
+              className="transition-transform duration-200 group-hover:-translate-x-0.5"
+            />
+          </button>
+        )}
+
+        {/* Floating next button */}
+        {totalPages > 1 && canGoNext && (
+          <button
+            type="button"
+            onClick={() =>
+              setPage((current) => Math.min(totalPages - 1, current + 1))
+            }
+            aria-label="Next page"
+            className="
+  group absolute right-1 top-1/2 z-20 cursor-pointer
+  flex h-10 w-10 -translate-y-1/2
+  items-center justify-center rounded-full
+  border border-transparent
+  bg-transparent text-[#526078]/70
+  shadow-none
+  transition-all duration-200 ease-out
+
+  hover:scale-110
+  hover:border-[#244074]
+  hover:bg-[#244074]
+  hover:text-white
+  hover:shadow-lg hover:shadow-[#244074]/20
+
+  active:scale-95
+
+  focus-visible:outline-none
+  focus-visible:ring-2
+  focus-visible:ring-[#244074]/50
+  focus-visible:ring-offset-2
+
+  dark:border-white/10
+  dark:bg-[#263246]/20
+  dark:text-[#c4cede]
+  dark:shadow-sm
+  dark:hover:border-[#42649e]
+  dark:hover:bg-[#244074]
+  dark:hover:text-white
+  dark:hover:shadow-lg dark:hover:shadow-[#244074]/30
+
+  motion-safe:animate-[carouselHint_2.5s_ease-in-out_infinite]
+"
+          >
+            <ChevronRight
+              size={16}
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+            />
+          </button>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+          <span className="text-[10px] font-medium tabular-nums text-[#8994a3] dark:text-[#9ba9bc]">
+            {page + 1} / {totalPages}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            {pages.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => setPage(index)}
+                aria-label={`Go to page ${index + 1}`}
+                aria-current={page === index ? "page" : undefined}
+                className={`
+                  h-1.5 rounded-full transition-all duration-300
+                  ${
+                    page === index
+                      ? "w-5 bg-[#244074] dark:bg-blue-400"
+                      : "w-1.5 bg-[#d5dbe4] hover:bg-[#aab4c3] dark:bg-white/20 dark:hover:bg-white/40"
+                  }
+                `}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -559,6 +762,8 @@ export const ACCENTS = {
     bgIcon: "bg-emerald-200 dark:bg-emerald-400/25",
     tile: "bg-emerald-50 text-emerald-600 dark:text-emerald-300 dark:bg-emerald-400/10",
     text: "text-emerald-700 dark:text-emerald-300",
+    gradient:
+      "bg-gradient-to-b from-emerald-500/[0.10] via-emerald-500/[0.035] to-transparent dark:from-emerald-400/[0.13] dark:via-emerald-400/[0.045] dark:to-transparent",
   },
   blue: {
     bar: "bg-blue-500",
@@ -566,6 +771,8 @@ export const ACCENTS = {
     bgIcon: "bg-blue-200 dark:bg-blue-400/25",
     tile: "bg-blue-50 text-blue-600 dark:text-blue-300 dark:bg-blue-400/10",
     text: "text-blue-700 dark:text-blue-300",
+    gradient:
+      "bg-gradient-to-b from-blue-500/[0.10] via-blue-500/[0.035] to-transparent dark:from-blue-400/[0.13] dark:via-blue-400/[0.045] dark:to-transparent",
   },
   red: {
     bar: "bg-red-500",
@@ -573,6 +780,8 @@ export const ACCENTS = {
     bgIcon: "bg-red-200 dark:bg-red-400/25",
     tile: "bg-red-50 text-red-600 dark:text-red-300 dark:bg-red-400/10",
     text: "text-red-600 dark:text-red-300",
+    gradient:
+      "bg-gradient-to-b from-red-500/[0.10] via-red-500/[0.035] to-transparent dark:from-red-400/[0.13] dark:via-red-400/[0.045] dark:to-transparent",
   },
   rose: {
     bar: "bg-rose-400",
@@ -580,6 +789,8 @@ export const ACCENTS = {
     bgIcon: "bg-rose-200 dark:bg-rose-400/25",
     tile: "bg-rose-50 text-rose-600 dark:text-rose-300 dark:bg-rose-400/10",
     text: "text-rose-600 dark:text-rose-300",
+    gradient:
+      "bg-gradient-to-b from-rose-500/[0.10] via-rose-500/[0.035] to-transparent dark:from-rose-400/[0.13] dark:via-rose-400/[0.045] dark:to-transparent",
   },
   amber: {
     bar: "bg-amber-400",
@@ -587,6 +798,8 @@ export const ACCENTS = {
     bgIcon: "bg-amber-200 dark:bg-amber-400/25",
     tile: "bg-amber-50 text-amber-600 dark:text-amber-300 dark:bg-amber-400/10",
     text: "text-amber-700 dark:text-amber-300",
+    gradient:
+      "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] dark:to-transparent",
   },
   orange: {
     bar: "bg-orange-400",
@@ -594,6 +807,8 @@ export const ACCENTS = {
     bgIcon: "bg-orange-200 dark:bg-orange-400/25",
     tile: "bg-orange-50 text-orange-600 dark:text-orange-300 dark:bg-orange-400/10",
     text: "text-orange-700 dark:text-orange-300",
+    gradient:
+      "bg-gradient-to-b from-orange-500/[0.10] via-orange-500/[0.035] to-transparent dark:from-orange-400/[0.13] dark:via-orange-400/[0.045] dark:to-transparent",
   },
   pink: {
     bar: "bg-pink-500",
@@ -601,6 +816,8 @@ export const ACCENTS = {
     bgIcon: "bg-pink-200 dark:bg-pink-400/25",
     tile: "bg-pink-50 text-pink-600 dark:text-pink-300 dark:bg-pink-400/10",
     text: "text-pink-600 dark:text-pink-300",
+    gradient:
+      "bg-gradient-to-b from-pink-500/[0.10] via-pink-500/[0.035] to-transparent dark:from-pink-400/[0.13] dark:via-pink-400/[0.045] dark:to-transparent",
   },
   slate: {
     bar: "bg-slate-300 dark:bg-white/20",
@@ -608,9 +825,10 @@ export const ACCENTS = {
     bgIcon: "bg-slate-200 dark:bg-white/15",
     tile: "bg-slate-100 text-slate-500 dark:text-[#9aa6bd] dark:bg-white/10",
     text: "text-slate-500 dark:text-[#9aa6bd]",
+    gradient:
+      "bg-gradient-to-b from-slate-400/[0.09] via-slate-400/[0.03] to-transparent dark:from-slate-300/[0.08] dark:via-slate-300/[0.025] dark:to-transparent",
   },
 } as const;
-
 export type AccentName = keyof typeof ACCENTS;
 
 /** A square in the card's accent, holding an emoji or an icon. */
@@ -623,7 +841,7 @@ export function LeadTile({
 }) {
   return (
     <span
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl leading-none ${ACCENTS[accent].bgIcon}`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[25px] leading-none ${ACCENTS[accent].bgIcon}`}
       aria-hidden
     >
       {children}
@@ -813,24 +1031,64 @@ export function CardAction({
   onClick,
   primary = true,
   external = false,
+  icon: Icon = Sparkles,
   children,
 }: {
   href?: string;
   onClick?: () => void;
   primary?: boolean;
-  /** Another site (WhatsApp): opened in a new tab, not routed in the app. */
   external?: boolean;
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
   const className = primary
-    ? "flex w-full items-center justify-center gap-2 rounded-lg border border-[#244074] shadow-sm transition-all duration-200 bg-[#244074] px-3 py-2.5 text-[13px]  font-semibold text-white hover:bg-[#1b3158] hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none dark:border-[#42649e] dark:bg-[#244074] dark:hover:bg-[#2e5087] cursor-pointer hover:border-[#1b3158]"
-    : "flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#dadce0] px-3 py-2.5 text-[13px] font-semibold text-[#3c4043] transition-colors hover:bg-[#f8f9fa] dark:hover:bg-white/5 dark:border-white/15 dark:text-[#e8ecf4] cursor-pointer";
+    ? `
+        group/button flex w-full items-center
+        justify-between gap-3 rounded-xl
+        bg-[#244074] px-4 py-3
+        text-[12px] font-semibold text-white
+        transition-all duration-200
+        hover:bg-[#1b3158]
+        active:scale-[0.99]
+        focus-visible:outline-none
+        focus-visible:ring-2
+        focus-visible:ring-[#244074]/40
+        focus-visible:ring-offset-2
+        disabled:cursor-not-allowed
+        disabled:opacity-50
+        dark:bg-[#244074]
+        dark:hover:bg-[#2e5087]
+      `
+    : `
+        group/button flex w-full items-center
+        justify-between gap-3 rounded-xl
+        border border-[#dadce0]
+        bg-white px-4 py-3
+        text-[12px] font-semibold text-[#3c4043]
+        transition-all duration-200
+        hover:bg-[#f8f9fa]
+        active:scale-[0.99]
+        dark:border-white/15
+        dark:bg-white/[0.035]
+        dark:text-[#e8ecf4]
+        dark:hover:bg-white/[0.07]
+      `;
+
   const content = (
     <>
-      {children}
-      <ArrowUpRight size={14} aria-hidden />
+      <span className="flex min-w-0 items-center gap-2">
+        <Icon size={15} className="shrink-0" aria-hidden />
+        <span className="truncate text-left">{children}</span>
+      </span>
+
+      <ArrowUpRight
+        size={16}
+        aria-hidden
+        className="shrink-0 transition-transform duration-200 group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+      />
     </>
   );
+
   if (href && external) {
     return (
       <a
@@ -843,6 +1101,7 @@ export function CardAction({
       </a>
     );
   }
+
   return href ? (
     <Link href={href} className={className}>
       {content}
@@ -853,7 +1112,6 @@ export function CardAction({
     </button>
   );
 }
-
 export function InsightCard({
   accent,
   lead,
@@ -884,62 +1142,81 @@ export function InsightCard({
   return (
     <article
       className={cn(
-        "relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.025] transition-all duration-200 hover:border-slate-300 hover:shadow-md dark:border-[#293750] dark:bg-[#182338] dark:shadow-black/10 dark:hover:border-[#40516e]",
+        `
+          overflow-hidden rounded-2xl
+          border border-gray-200/80
+          bg-white dark:border-white/[0.08] dark:bg-[#1b2432]
+          transition-colors duration-200
+          hover:border-gray-300 dark:hover:border-white/[0.14]
+        `,
+        a.gradient,
         STAT_ROW_ITEM_AI_INSIGHTS,
       )}
     >
-      {/* Accent strip
-      <div className={`h-[3px] w-full ${a.bar}`} aria-hidden="true" /> */}
+      <div className="flex h-full flex-col gap-4 p-4 sm:p-5">
+        {/* Header */}
+        <div className="flex items-start gap-3">
+          {lead}
 
-      {/* Card heading */}
-      <header
-        className={`relative flex items-start gap-3 px-5 pb-4 pt-4 ${a.bg}`}
-      >
-        {lead}
+          <div className="min-w-0 flex-1 pt-0.5">
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+              <p
+                className={`
+                  flex flex-wrap items-center gap-1.5
+                  text-[10px] font-bold uppercase tracking-[0.08em]
+                  ${a.text}
+                `}
+              >
+                {label}
+              </p>
+            </div>
 
-        <div className={`min-w-0 flex-1 ${corner ? "pr-12" : "pr-6"}`}>
-          <p
-            className={`flex flex-wrap items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] ${a.text}`}
-          >
-            {label}
-          </p>
+            <h3
+              className="
+                text-[16px] font-bold leading-snug
+                tracking-[-0.35px] text-[#202938]
+                dark:text-[#edf2fa]
+              "
+            >
+              {title}
+            </h3>
+          </div>
 
-          <h3 className="mt-1 text-[15px] font-semibold leading-snug tracking-[0.005em] text-slate-800 dark:text-[#e8edf7]">
-            {title}
-          </h3>
-        </div>
+          {/* Corner content and dismiss */}
+          {(corner || dismissible) && (
+            <div className="flex shrink-0 items-center gap-1">
+              {corner}
 
-        <div className="absolute right-3 top-3.5 flex items-center gap-1">
-          {corner}
-
-          {dismissible && (
-            <DismissButton
-              label={dismissLabel}
-              onClick={onDismiss}
-              className=""
-            />
+              {dismissible && (
+                <DismissButton
+                  label={dismissLabel}
+                  onClick={onDismiss}
+                  className="
+                    flex h-8 w-8 shrink-0 items-center justify-center
+                    rounded-lg text-[#9aa3b1] transition-colors
+                    hover:bg-red-50 hover:text-red-500
+                    dark:text-[#9ba9bc]
+                    dark:hover:bg-red-400/10 dark:hover:text-red-300
+                  "
+                />
+              )}
+            </div>
           )}
         </div>
-      </header>
 
-      {/* Metrics */}
-      {metrics && metrics.length > 0 && <MetricStrip metrics={metrics} />}
+        {/* Metrics */}
+        {metrics && metrics.length > 0 && <MetricStrip metrics={metrics} />}
 
-      {/* Main content */}
-      <div
-        className={`flex flex-1 flex-col gap-4 px-5 pt-4 ${
-          footer ? "pb-4" : "pb-5"
-        }`}
-      >
-        {children}
+        {/* Main content */}
+        <div className="flex flex-1 flex-col gap-4">{children}</div>
+
+        {/* Footer / Action */}
+        {footer && (
+          <div className="border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+            {footer}
+          </div>
+        )}
       </div>
-
-      {/* Footer */}
-      {footer && (
-        <footer className="mt-auto border-t border-slate-100 px-5 pb-4 pt-3 dark:border-[#293750]">
-          {footer}
-        </footer>
-      )}
     </article>
   );
 }

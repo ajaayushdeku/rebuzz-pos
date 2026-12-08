@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Hourglass,
+  Lightbulb,
   Loader2,
   Scale,
   Sparkles,
@@ -32,11 +33,6 @@ import {
   AiSectionBody,
   CardAction,
   CardGrid,
-  InsightCard,
-  LabelNote,
-  LeadTile,
-  Recommendation,
-  TipList,
   SectionHeader,
   useMoney,
   type AccentName,
@@ -230,6 +226,101 @@ function SuggestedRow({
   );
 }
 
+/** Subtle top-fade backgrounds for each pricing finding. */
+const PRICING_GRADIENT: Record<PricingKind, string> = {
+  "price-change": [
+    "bg-gradient-to-b from-emerald-500/[0.10] via-emerald-500/[0.035] to-transparent",
+    "dark:from-emerald-400/[0.13] dark:via-emerald-400/[0.045] dark:to-transparent",
+  ].join(" "),
+  "just-changed": [
+    "bg-gradient-to-b from-slate-500/[0.09] via-slate-500/[0.03] to-transparent",
+    "dark:from-slate-400/[0.12] dark:via-slate-400/[0.04] dark:to-transparent",
+  ].join(" "),
+  discount: [
+    "bg-gradient-to-b from-blue-500/[0.10] via-blue-500/[0.035] to-transparent",
+    "dark:from-blue-400/[0.13] dark:via-blue-400/[0.045] dark:to-transparent",
+  ].join(" "),
+  "below-cost": [
+    "bg-gradient-to-b from-red-500/[0.10] via-red-500/[0.035] to-transparent",
+    "dark:from-red-400/[0.13] dark:via-red-400/[0.045] dark:to-transparent",
+  ].join(" "),
+  "low-margin": [
+    "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent",
+    "dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] dark:to-transparent",
+  ].join(" "),
+};
+
+const PRICING_TITLE: Record<
+  PricingKind,
+  {
+    label: string;
+    accent: AccentName;
+    gradient: string;
+    tile: string;
+    badge: string;
+  }
+> = {
+  "price-change": {
+    label: "Price change",
+    accent: "emerald",
+    gradient: [
+      "bg-gradient-to-b from-emerald-500/[0.15] via-emerald-500/[0.035] to-transparent",
+      "dark:from-emerald-400/[0.13] dark:via-emerald-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-emerald-200/80 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300",
+    badge:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300",
+  },
+
+  "just-changed": {
+    label: "Too new to judge",
+    accent: "slate",
+    gradient: [
+      "bg-gradient-to-b from-slate-500/[0.12] via-slate-500/[0.03] to-transparent",
+      "dark:from-slate-400/[0.12] dark:via-slate-400/[0.04] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-slate-200/80 text-slate-600 dark:bg-slate-400/10 dark:text-slate-300",
+    badge:
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-400/20 dark:bg-slate-400/10 dark:text-slate-300",
+  },
+
+  discount: {
+    label: "Discount review",
+    accent: "blue",
+    gradient: [
+      "bg-gradient-to-b from-blue-500/[0.15] via-blue-500/[0.035] to-transparent",
+      "dark:from-blue-400/[0.13] dark:via-blue-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-blue-200/80 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300",
+    badge:
+      "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300",
+  },
+
+  "below-cost": {
+    label: "Selling below cost",
+    accent: "red",
+    gradient: [
+      "bg-gradient-to-b from-red-500/[0.15] via-red-500/[0.035] to-transparent",
+      "dark:from-red-400/[0.13] dark:via-red-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-red-200/80 text-red-600 dark:bg-red-400/10 dark:text-red-300",
+    badge:
+      "border-red-200 bg-red-50 text-red-700 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-300",
+  },
+
+  "low-margin": {
+    label: "Thin margin",
+    accent: "amber",
+    gradient: [
+      "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent",
+      "dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-amber-200/80 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300",
+  },
+};
+
 /** Individual pricing insight card. */
 function PricingCard({
   item,
@@ -255,79 +346,165 @@ function PricingCard({
 
   const up = price !== null && price > f.price;
   const hasSuggestion = price !== null || discount !== null;
+
   const isDismissed = item.status === "dismissed";
   const isApplied = item.status === "applied";
   const isCompleted = isDismissed || isApplied;
 
+  const supportingTips = item.tips ?? [];
+
   return (
-    <InsightCard
-      accent={kind.accent}
-      lead={<LeadTile accent={kind.accent}>{item.icon}</LeadTile>}
-      label={
-        <>
-          <kind.icon size={11} aria-hidden />
-          {kind.label}
-
-          {f.kind === "price-change" && (
-            <LabelNote>since {weekLabel(f.changedWeekOf)}</LabelNote>
-          )}
-        </>
-      }
-      title={f.name}
-      onDismiss={() => {
-        if (!isCompleted) onDismiss(item.id);
-      }}
-      dismissLabel={f.name}
-      metrics={metrics}
-      footer={
-        isApplied ? (
-          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-            <CheckCircle2 size={14} aria-hidden />
-            {item.actionType === "price-updated"
-              ? "Price updated"
-              : "Discount removed"}
-          </div>
-        ) : isDismissed ? (
-          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f8f9fa] px-3 py-2.5 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
-            <CheckCircle2 size={14} aria-hidden />
-            Dismissed
-          </div>
-        ) : price !== null && f.productId ? (
-          <button
-            type="button"
-            onClick={() => onApplyPrice(item)}
-            disabled={isUpdatingPrice}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#244074] px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#1d3561] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#171e2c]"
-          >
-            Apply new price
-            <ArrowUpRight size={14} aria-hidden />
-          </button>
-        ) : discount !== null && f.productId ? (
-          <button
-            type="button"
-            onClick={() => onManageDiscounts(item)}
-            disabled={isLoadingDiscounts}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-semibold text-[#244074] transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300 dark:hover:bg-blue-400/15"
-          >
-            Update discount
-            <BadgePercent size={14} aria-hidden />
-          </button>
-        ) : (
-          <CardAction href="/records/products" primary={hasSuggestion}>
-            View in products
-          </CardAction>
-        )
-      }
+    <article
+      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white dark:border-white/[0.08] dark:bg-[#1b2432] ${PRICING_GRADIENT[f.kind]}`}
     >
-      <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-        {item.verdict}
-      </p>
+      <div className="relative flex flex-1 flex-col gap-4 p-4 sm:p-5">
+        {/* Header */}
+        <div className="flex items-start gap-3">
+          <div
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${PRICING_TITLE[f.kind].tile}`}
+          >
+            <span className="text-[25px] leading-none">{item.icon}</span>
+          </div>
 
-      <div className="mt-auto">
-        <Recommendation
-          details={
-            hasSuggestion ? (
-              <>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${PRICING_TITLE[f.kind].badge}`}
+              >
+                <kind.icon size={11} aria-hidden />
+                {PRICING_TITLE[f.kind].label}
+              </span>
+
+              {f.kind === "price-change" && (
+                <span className="text-[10px] font-medium text-[#929baa] dark:text-[#8997ac]">
+                  Since {weekLabel(f.changedWeekOf)}
+                </span>
+              )}
+            </div>
+
+            <h3 className="mt-1.5 truncate text-[16px] font-bold text-[#252b36] dark:text-[#e8ecf4]">
+              {f.name}
+            </h3>
+          </div>
+
+          {isCompleted ? (
+            <span
+              className={`mt-1 inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold ${
+                isApplied
+                  ? "text-emerald-600 dark:text-emerald-300"
+                  : "text-[#8993a3] dark:text-[#8997ac]"
+              }`}
+            >
+              <CheckCircle2 size={13} />
+              {isApplied ? "Completed" : "Dismissed"}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onDismiss(item.id)}
+              aria-label={`Dismiss ${f.name}`}
+              title="Dismiss suggestion"
+              className="shrink-0 rounded-lg p-1.5 text-[#a0a8b5] transition-colors hover:bg-red-50 hover:text-red-500 dark:text-[#7f8da3] dark:hover:bg-red-400/10 dark:hover:text-red-300"
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
+
+        {/* Performance snapshot */}
+        <div
+          className="grid divide-x divide-[#e9edf2] rounded-xl border border-[#e9edf2] bg-white/35 py-3 dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-white/[0.025]"
+          style={{
+            gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`,
+          }}
+        >
+          {metrics.map((metric, index) => {
+            const delta = metric.delta?.pct;
+            const hasDelta = delta !== null && delta !== undefined;
+
+            return (
+              <div
+                key={`${metric.label}-${index}`}
+                className="min-w-0 px-2.5 sm:px-3"
+              >
+                <p className="truncate text-[10px] font-medium text-[#8993a3] dark:text-[#9ba9bc]">
+                  {metric.label}
+                </p>
+
+                <p
+                  className={`mt-1 truncate text-[14px] font-bold tabular-nums text-[#303846] dark:text-[#e1e7f0] ${
+                    metric.valueClassName ?? ""
+                  }`}
+                >
+                  {metric.value}
+                </p>
+
+                {metric.note && (
+                  <p className="mt-0.5 truncate text-[10px] text-[#929baa] dark:text-[#8997ac]">
+                    {metric.note}
+                  </p>
+                )}
+
+                {hasDelta && (
+                  <span
+                    className={`mt-1 inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums ${
+                      metric.delta?.neutral
+                        ? "text-[#718096] dark:text-[#a9b4c7]"
+                        : delta < 0
+                          ? "text-red-600 dark:text-red-300"
+                          : "text-emerald-600 dark:text-emerald-300"
+                    }`}
+                  >
+                    {metric.delta?.neutral ? null : delta < 0 ? (
+                      <ArrowDownRight size={11} />
+                    ) : (
+                      <ArrowUpRight size={11} />
+                    )}
+                    {delta > 0 ? "+" : ""}
+                    {delta}%
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* What's happening */}
+        <div className="rounded-xl border border-red-200/70 bg-red-50/45 p-3.5 dark:border-red-400/15 dark:bg-red-400/[0.035]">
+          <div className="mb-2 flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-red-100 text-red-600 dark:bg-red-400/10 dark:text-red-300">
+              <TriangleAlert size={13} />
+            </div>
+
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700 dark:text-red-300">
+              What&rsquo;s happening
+            </span>
+          </div>
+
+          <p className="text-[12px] leading-[1.7] text-[#566174] dark:text-[#c4cede]">
+            {item.verdict}
+          </p>
+        </div>
+
+        {/* Recommended solution */}
+        {item.solution && (
+          <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.035]">
+            <div className="mb-2 flex items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                <Sparkles size={13} />
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
+                Recommended solution
+              </span>
+            </div>
+
+            <p className="text-[12px] font-medium leading-[1.7] text-[#465467] dark:text-[#d0d9e6]">
+              {item.solution}
+            </p>
+
+            {/* Suggested pricing figures */}
+            {hasSuggestion && (
+              <div className="mt-3 space-y-2 border-t border-emerald-200/70 pt-3 dark:border-emerald-400/15">
                 {price !== null && (
                   <SuggestedRow
                     label="Suggested price"
@@ -362,20 +539,105 @@ function PricingCard({
                 )}
 
                 {item.breakEvenUnitsPct !== null && (
-                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
+                  <p className="flex items-start gap-1.5 pt-1 text-[11px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
                     <Scale size={12} className="mt-0.5 shrink-0" aria-hidden />
                     {breakEvenText(item.breakEvenUnitsPct)}.
                   </p>
                 )}
-              </>
-            ) : undefined
-          }
-          title={item.advice.length > 1 ? "Ways to fix it" : "Recommendation"}
-        >
-          <TipList tips={item.advice} />
-        </Recommendation>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Supporting tips */}
+        {supportingTips.length > 0 && (
+          <div className="rounded-xl border border-[#edf0f4] bg-[#fafbfd]/70 px-3.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.025]">
+            <div className="mb-3 flex items-center gap-2">
+              <Lightbulb
+                size={13}
+                className="shrink-0 text-blue-600 dark:text-blue-300"
+              />
+
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#9ba9bc]">
+                Supporting tips
+              </span>
+
+              <div className="h-px flex-1 bg-[#e9edf2] dark:bg-white/[0.08]" />
+            </div>
+
+            <div className="space-y-2">
+              {supportingTips.map((tip, index) => (
+                <div
+                  key={`${index}-${tip}`}
+                  className="flex items-start gap-2.5"
+                >
+                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#a0a9b7] dark:bg-[#718096]" />
+
+                  <p className="text-[11px] leading-[1.6] text-[#687487] dark:text-[#b0bdcf]">
+                    {tip}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Action */}
+        <div className="mt-auto border-t border-[#e9edf2] pt-3 dark:border-white/[0.08]">
+          {isApplied ? (
+            <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-3 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+              <CheckCircle2 size={14} aria-hidden />
+              {item.actionType === "price-updated"
+                ? "Price updated"
+                : "Discount removed"}
+            </div>
+          ) : isDismissed ? (
+            <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa]/70 px-3 py-3 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
+              <CheckCircle2 size={14} aria-hidden />
+              Dismissed
+            </div>
+          ) : price !== null && f.productId ? (
+            <button
+              type="button"
+              onClick={() => onApplyPrice(item)}
+              disabled={isUpdatingPrice}
+              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432]"
+            >
+              <span className="flex items-center gap-2">
+                <Tags size={15} aria-hidden />
+                Apply new price
+              </span>
+              <ArrowUpRight
+                size={16}
+                className="transition-transform group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+                aria-hidden
+              />
+            </button>
+          ) : discount !== null && f.productId ? (
+            <button
+              type="button"
+              onClick={() => onManageDiscounts(item)}
+              disabled={isLoadingDiscounts}
+              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-[12px] font-semibold text-[#244074] transition-all hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-400/20 dark:bg-blue-400/[0.08] dark:text-blue-300 dark:hover:bg-blue-400/15"
+            >
+              <span className="flex items-center gap-2">
+                <BadgePercent size={15} aria-hidden />
+                Update discount
+              </span>
+              <ArrowUpRight
+                size={16}
+                className="transition-transform group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+                aria-hidden
+              />
+            </button>
+          ) : (
+            <CardAction href="/records/products" primary={hasSuggestion}>
+              View in products
+            </CardAction>
+          )}
+        </div>
       </div>
-    </InsightCard>
+    </article>
   );
 }
 
@@ -1091,8 +1353,6 @@ export default function PricingSection({
       setIsRemovingDiscount(false);
     }
   };
-
-  console.log("PricingSection render", state);
 
   return (
     <section>

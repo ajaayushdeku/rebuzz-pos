@@ -40,6 +40,7 @@ import type {
 
 import {
   AiSectionBody,
+  CardGrid,
   SectionHeader,
   SectionMoreButton,
   SectionRefreshButton,
@@ -97,8 +98,8 @@ const TYPE_LABELS = {
   product: "Product performance",
 } as const;
 
-const INITIAL_VISIBLE_ITEMS = 3;
-const LOAD_MORE_COUNT = 3;
+// const INITIAL_VISIBLE_ITEMS = 3;
+// const LOAD_MORE_COUNT = 3;
 
 type ReviewMutation = ReturnType<typeof useReviewSalesRecommendation>;
 
@@ -143,21 +144,21 @@ export default function SalesRecommendationsSection({
   );
 
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
+  // const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
   const [expandedPlans, setExpandedPlans] = useState<string[]>([]);
 
-  const visibleItems = items.slice(0, visibleCount);
-  const hasMoreVisibleItems = visibleCount < items.length;
+  // const visibleItems = items.slice(0, visibleCount);
+  // const hasMoreVisibleItems = visibleCount < items.length;
 
-  const handleLoadMore = () => {
-    setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
-  };
+  // const handleLoadMore = () => {
+  //   setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
+  // };
 
-  const handleShowLess = () => {
-    setVisibleCount((prev) =>
-      Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
-    );
-  };
+  // const handleShowLess = () => {
+  //   setVisibleCount((prev) =>
+  //     Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
+  //   );
+  // };
 
   const handleReview = async (
     item: SalesRecommendation,
@@ -317,8 +318,8 @@ export default function SalesRecommendationsSection({
               noSalesMessage={`No sales in ${windowText}, so there is nothing to analyse.`}
               emptyMessage="No sales recommendations right now."
             >
-              <div className="flex flex-col gap-3">
-                {visibleItems.map((item) => {
+              <CardGrid>
+                {items.map((item) => {
                   const kind = KIND[item.kind];
                   const Icon = kind.icon;
                   const priority = PRIORITY[item.recommendation.priority];
@@ -644,10 +645,10 @@ export default function SalesRecommendationsSection({
                     </article>
                   );
                 })}
-              </div>
+              </CardGrid>
 
               {/* Load more / Show less */}
-              {items.length > INITIAL_VISIBLE_ITEMS && (
+              {/* {items.length > INITIAL_VISIBLE_ITEMS && (
                 <div className="mt-4 flex items-center justify-center gap-2">
                   {visibleCount > INITIAL_VISIBLE_ITEMS && (
                     <button
@@ -687,7 +688,7 @@ export default function SalesRecommendationsSection({
                     </button>
                   )}
                 </div>
-              )}
+              )} */}
             </AiSectionBody>
           )}
         </div>

@@ -7,6 +7,13 @@ import {
   PackageSearch,
   CheckCircle2,
   Sparkles,
+  Lightbulb,
+  X,
+  TrendingDown,
+  Activity,
+  Gift,
+  Percent,
+  Tags,
 } from "lucide-react";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
@@ -23,10 +30,6 @@ import {
   AiSectionBody,
   CardAction,
   CardGrid,
-  InsightCard,
-  LeadTile,
-  Recommendation,
-  TipList,
   SectionHeader,
   type AccentName,
   SectionRefreshButton,
@@ -38,10 +41,51 @@ import ApplySlowItemDiscountDialog from "../ApplySlowItemDiscountDialog";
 import { useDiscounts } from "@/hooks/useDiscounts";
 
 /** Each kind of slow item: its label and the card's accent. */
-const KIND: Record<SlowKind, { label: string; accent: AccentName }> = {
-  drop: { label: "Sales falling", accent: "red" },
-  "no-sales": { label: "No sales", accent: "rose" },
-  low: { label: "Low seller", accent: "amber" },
+const KIND: Record<
+  SlowKind,
+  {
+    label: string;
+    accent: AccentName;
+    gradient: string;
+    tile: string;
+    badge: string;
+  }
+> = {
+  drop: {
+    label: "Sales falling",
+    accent: "red",
+    gradient: [
+      "bg-gradient-to-b from-red-500/[0.15] via-red-500/[0.035] to-transparent",
+      "dark:from-red-400/[0.13] dark:via-red-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-red-200/80 text-red-600 dark:bg-red-400/10 dark:text-red-300",
+    badge:
+      "border-red-200 bg-red-50 text-red-700 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-300",
+  },
+
+  "no-sales": {
+    label: "No sales",
+    accent: "rose",
+    gradient: [
+      "bg-gradient-to-b from-rose-500/[0.15] via-rose-500/[0.035] to-transparent",
+      "dark:from-rose-400/[0.13] dark:via-rose-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-rose-200/80 text-rose-600 dark:bg-rose-400/10 dark:text-rose-300",
+    badge:
+      "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-300",
+  },
+
+  low: {
+    label: "Low seller",
+    accent: "amber",
+    gradient: [
+      "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent",
+      "dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] dark:to-transparent",
+    ].join(" "),
+    tile: "bg-amber-200/80 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300",
+  },
 };
 
 /** Where each recommended action is carried out. */
@@ -319,81 +363,226 @@ export default function SlowItemsSection({
                     completedDiscountIds.has(item.id);
 
                   return (
-                    <InsightCard
+                    <article
                       key={item.id}
-                      accent={KIND[item.kind].accent}
-                      lead={
-                        <LeadTile accent={KIND[item.kind].accent}>
-                          {item.icon}
-                        </LeadTile>
-                      }
-                      label={KIND[item.kind].label}
-                      title={item.name}
-                      onDismiss={() => onDismiss(item.id)}
-                      dismissLabel={item.name}
-                      metrics={[
-                        {
-                          label:
-                            item.kind === "drop" ? "Sales change" : "Status",
-                          value: item.signal,
-                          valueClassName: "text-red-600 dark:text-red-300",
-                        },
-                        { label: "Pace", value: item.context },
-                      ]}
-                      footer={
-                        isApplied ? (
-                          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-                            <CheckCircle2 size={14} aria-hidden />
-                            {item.actionType === "discount-applied" ||
-                            completedDiscountIds.has(item.id)
-                              ? "Discount applied"
-                              : item.actionType === "freebie-created" ||
-                                  completedFreebieIds.has(item.id)
-                                ? "Free-item offer created"
-                                : "Action completed"}
-                          </div>
-                        ) : isDismissed ? (
-                          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] bg-[#f8f9fa] px-3 py-2.5 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
-                            <CheckCircle2 size={14} aria-hidden />
-                            Dismissed
-                          </div>
-                        ) : move === "freebie" ? (
-                          <CardAction
-                            onClick={() => handleFreebieSuggestion(item)}
-                          >
-                            {pendingFreebieOffers[item.id]
-                              ? "Finish offer setup"
-                              : item.action}
-                          </CardAction>
-                        ) : move === "discount" ? (
-                          <CardAction
-                            onClick={() => handleDiscountSuggestion(item)}
-                          >
-                            {item.action}
-                          </CardAction>
-                        ) : (
-                          <CardAction href={MOVE_HREF[move]}>
-                            {item.action}
-                          </CardAction>
-                        )
-                      }
+                      className={`
+    flex h-full flex-col overflow-hidden rounded-2xl
+    border border-gray-200/80 dark:border-white/[0.08]
+    bg-white dark:bg-[#1b2432]
+    ${KIND[item.kind].gradient}
+  `}
                     >
-                      <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-                        {item.description}
-                      </p>
+                      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                        {/* Header */}
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[25px] ${KIND[item.kind].tile}`}
+                          >
+                            {item.icon}
+                          </div>
 
-                      <div className="mt-auto">
-                        <Recommendation
-                          title={
-                            item.tips.length > 1
-                              ? "Things to try"
-                              : "Recommendation"
-                          }
-                        >
-                          <TipList tips={item.tips} />
-                        </Recommendation>
+                          <div className="min-w-0 flex-1 pt-0.5">
+                            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide ${KIND[item.kind].badge}`}
+                              >
+                                {KIND[item.kind].label}
+                              </span>
+
+                              {isApplied && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                  <CheckCircle2 size={10} />
+                                  Completed
+                                </span>
+                              )}
+
+                              {isDismissed && (
+                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                                  Dismissed
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="text-[16px] font-bold leading-snug tracking-[-0.35px] text-[#202938] dark:text-[#edf2fa]">
+                              {item.name}
+                            </h3>
+                          </div>
+
+                          {!isApplied && !isDismissed && (
+                            <button
+                              type="button"
+                              onClick={() => onDismiss(item.id)}
+                              aria-label={`Dismiss ${item.name}`}
+                              title="Dismiss suggestion"
+                              className="
+            flex h-8 w-8 shrink-0 items-center justify-center
+            rounded-lg text-[#9aa3b1] transition-colors
+            hover:bg-red-50 hover:text-red-500
+            dark:hover:bg-red-400/10 dark:hover:text-red-300
+          "
+                            >
+                              <X size={16} />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Performance snapshot */}
+                        <div className="overflow-hidden rounded-xl border border-[#e7eaf0] bg-white/55 dark:border-white/[0.07] dark:bg-white/[0.025]">
+                          <div className="grid grid-cols-2 divide-x divide-[#e7eaf0] dark:divide-white/[0.08]">
+                            {/* Sales signal */}
+                            <div className="min-w-0 px-3.5 py-3">
+                              <div className="mb-2 flex items-center gap-1.5">
+                                <TrendingDown
+                                  size={12}
+                                  className="shrink-0 text-red-500 dark:text-red-300"
+                                />
+                                <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
+                                  {item.kind === "drop"
+                                    ? "Sales change"
+                                    : "Sales status"}
+                                </p>
+                              </div>
+
+                              <p className="truncate text-[16px] font-extrabold tracking-[-0.4px] text-[#344054] dark:text-[#edf2fa]">
+                                {item.signal}
+                              </p>
+                            </div>
+
+                            {/* Sales pace */}
+                            <div className="min-w-0 px-3.5 py-3">
+                              <div className="mb-2 flex items-center gap-1.5">
+                                <Activity
+                                  size={12}
+                                  className="shrink-0 text-[#8994a3] dark:text-[#9ba9bc]"
+                                />
+                                <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
+                                  Sales pace
+                                </p>
+                              </div>
+
+                              <p className="truncate text-[13px] font-bold text-[#344054] dark:text-[#dce3ed]">
+                                {item.context}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Problem */}
+                        <div className="rounded-xl border border-red-100 bg-red-50/60 p-3.5 dark:border-red-400/15 dark:bg-red-400/[0.045]">
+                          <div className="mb-2 flex items-center gap-2">
+                            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-red-100 text-red-600 dark:bg-red-400/10 dark:text-red-300">
+                              <PackageSearch size={13} />
+                            </div>
+
+                            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700 dark:text-red-300">
+                              Needs attention
+                            </p>
+                          </div>
+
+                          <p className="text-[13px] leading-[1.7] text-[#5f6368] dark:text-[#c0cad8]">
+                            {item.description}
+                          </p>
+                        </div>
+
+                        {/* Recommended solution */}
+                        <div className="overflow-hidden rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-white dark:border-emerald-400/20 dark:from-emerald-400/[0.09] dark:via-[#1b2432] dark:to-[#1b2432]">
+                          <div className="p-3.5">
+                            <div className="mb-2 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                  <Sparkles size={13} />
+                                </div>
+
+                                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
+                                  Recommended solution
+                                </p>
+                              </div>
+                            </div>
+
+                            <p className="text-[13px] font-semibold leading-[1.7] text-[#344054] dark:text-[#dce8e2]">
+                              {item.solution}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Supporting tips */}
+                        {item.tips.length > 0 && (
+                          <div className="rounded-xl border border-[#edf0f4] bg-[#fafbfd]/70 px-3.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.025]">
+                            <div className="mb-3 flex items-center gap-2">
+                              <Lightbulb
+                                size={13}
+                                className="shrink-0 text-blue-600 dark:text-blue-300"
+                              />
+
+                              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#9ba9bc]">
+                                Supporting tips
+                              </span>
+
+                              <div className="h-px flex-1 bg-[#e9edf2] dark:bg-white/[0.08]" />
+                            </div>
+
+                            <div className="space-y-2">
+                              {item.tips.map((tip, index) => (
+                                <div
+                                  key={`${index}-${tip}`}
+                                  className="flex items-start gap-2.5"
+                                >
+                                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#a0a9b7] dark:bg-[#718096]" />
+
+                                  <p className="text-[11px] leading-[1.6] text-[#687487] dark:text-[#b0bdcf]">
+                                    {tip}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Action */}
+                        <div className="mt-auto border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+                          {isApplied ? (
+                            <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                              <CheckCircle2 size={15} aria-hidden />
+                              {item.actionType === "discount-applied" ||
+                              completedDiscountIds.has(item.id)
+                                ? "Discount applied"
+                                : item.actionType === "freebie-created" ||
+                                    completedFreebieIds.has(item.id)
+                                  ? "Free-item offer created"
+                                  : "Action completed"}
+                            </div>
+                          ) : isDismissed ? (
+                            <div className="flex items-center justify-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                              <CheckCircle2 size={15} aria-hidden />
+                              Suggestion dismissed
+                            </div>
+                          ) : move === "freebie" ? (
+                            <CardAction
+                              icon={Gift}
+                              onClick={() => handleFreebieSuggestion(item)}
+                            >
+                              {pendingFreebieOffers[item.id]
+                                ? "Finish offer setup"
+                                : item.action}
+                            </CardAction>
+                          ) : move === "discount" ? (
+                            <CardAction
+                              icon={Percent}
+                              onClick={() => handleDiscountSuggestion(item)}
+                            >
+                              {item.action}
+                            </CardAction>
+                          ) : (
+                            <CardAction
+                              icon={move === "reprice" ? Tags : Lightbulb}
+                              href={MOVE_HREF[move]}
+                            >
+                              {item.action}
+                            </CardAction>
+                          )}
+                        </div>
                       </div>
-                    </InsightCard>
+                    </article>
                   );
                 })}
               </CardGrid>

@@ -28,7 +28,7 @@ import {
 } from "./shared";
 
 /** Part of the cache key: bump when the prompt or the facts change. */
-export const SLOW_ITEMS_VERSION = "v4";
+export const SLOW_ITEMS_VERSION = "v5";
 
 // ── Facts ─────────────────────────────────────────────────────────────────
 
@@ -113,6 +113,7 @@ export function buildSlowItemsFacts(
   const before = salesByProduct(previous, match);
 
   const totalUnits = [...now.values()].reduce((sum, s) => sum + s.units, 0);
+
   // Only what a customer can order today. An item switched off, or with no
   // price, is not a slow seller — it is not for sale.
   const onMenu = menu.filter((p) => p.isAvailable && p.price > 0);
@@ -137,6 +138,7 @@ export function buildSlowItemsFacts(
           : sharePct < LOW_SHARE_PCT && perWeek(cur.units) < LOW_PER_WEEK
             ? "low"
             : null;
+
     if (!kind) continue;
 
     const candidate: SlowCandidate = {
@@ -170,11 +172,13 @@ export function buildSlowItemsFacts(
   // Worst first within each kind: the most sales lost, the most that used to
   // sell or the most money sitting on the shelf, the fewest sold.
   drops.sort((a, b) => b.previousSales - b.sales - (a.previousSales - a.sales));
+
   noSales.sort(
     (a, b) =>
       b.previousSales - a.previousSales ||
       (b.stockValue ?? 0) - (a.stockValue ?? 0),
   );
+
   lows.sort((a, b) => a.units - b.units);
 
   // A mix rather than one kind filling the list: three falls, three items
@@ -183,6 +187,7 @@ export function buildSlowItemsFacts(
     ...drops.slice(0, MAX_PER_KIND),
     ...noSales.slice(0, MAX_PER_KIND),
   ];
+
   for (const rest of [
     lows,
     drops.slice(MAX_PER_KIND),
@@ -193,6 +198,7 @@ export function buildSlowItemsFacts(
       picked.push(c);
     }
   }
+
   const chosen = picked.slice(0, MAX_CANDIDATES);
   const refs = stableRefs(chosen.map((c) => c.productId));
   const candidates = chosen.map((c, i) => ({ ...c, ref: refs[i] }));
@@ -233,12 +239,11 @@ export function slowItemsBriefing(
         ? `no sales in the last ${SECTION_WINDOW_DAYS} days (${whole(c.previousUnits)} sold in the ${SECTION_WINDOW_DAYS} before)`
         : `no sales in the last ${SECTION_WINDOW_DAYS * 2} days`;
     }
+
     if (c.kind === "drop") {
-      // Both sides as a weekly pace, the same unit the percent compares. With
-      // only "now N a week" beside it, the model wrote "fell 93.5% to 6.1
-      // weekly" — a percent with nothing to be a percent of.
       return `sales fell from ${perWeek(c.previousUnits)} a week to ${c.perWeek} a week (${whole(c.previousUnits)} sold in the ${SECTION_WINDOW_DAYS} days before, ${whole(c.units)} in the last ${SECTION_WINDOW_DAYS}), down ${dropPct(c)}%`;
     }
+
     return `low seller: ${whole(c.units)} sold, ${c.perWeek} a week`;
   };
 
@@ -264,6 +269,7 @@ export function slowItemsBriefing(
           ? `price ${money(c.price)}, margin unknown (no cost price)`
           : `price ${money(c.price)}, cost ${money(c.costPrice)}, margin ${c.marginPct}%`,
       ];
+
       if (c.stock !== null) {
         parts.push(
           c.stockValue !== null
@@ -271,7 +277,9 @@ export function slowItemsBriefing(
             : `${whole(c.stock)} in stock`,
         );
       }
+
       if (c.description) parts.push(`"${c.description.slice(0, 80)}"`);
+
       return `- ${parts.join(" · ")}`;
     }),
   ];
@@ -281,29 +289,43 @@ export function slowItemsBriefing(
 
 // ── Instructions and answer format ────────────────────────────────────────
 
-export const SLOW_ITEMS_PROMPT = `You advise the owner of a small shop, café or restaurant in Nepal that uses the Rebuzz POS. The app has already found the menu items that are selling slowly, with the facts for each. Write a practical fix for the ones worth acting on.
+export const SLOW_ITEMS_PROMPT = `You advise the owner of a small shop, café or restaurant in Nepal that uses the Rebuzz POS. The app has already found the menu items that are selling slowly, with the facts for each. Write practical, realistic advice for the ones worth acting on.
 
-Return at most 4 items, the one where acting matters most first. Leave out an item when you have nothing useful to say about it.
+Return at most 4 items, the ones where acting matters most first. Leave out an item when you have nothing useful to say about it.
 
 For each item:
 - ref: the item's ref exactly as given, e.g. p3caea5. Only refs from the list.
 - icon: one emoji that fits the item.
-- description: one sentence on what is going wrong, under 140 characters.
-- tips: two or three different things to try, best first. Each one short sentence under 140 characters, and each a genuinely different approach \u2014 not the same fix worded twice.
-- move: where the owner goes to act on it — "discount" (run a percentage or flat Rs offer on it), "freebie" (give it away with a best seller, as a free-item or buy-one-get-one offer), "reprice" (change its menu price for good), "rework" (change the recipe or format).
-- action: a short button label for the move, under 30 characters, naming the thing the owner is about to set up — e.g. "20% off for a week", "Free with Milk Tea", "Take off the menu".
+- description: one short sentence explaining the problem, under 140 characters.
+- solution: ONE clear, practical main recommendation. This is the primary action the owner should take. Keep it under 140 characters.
+- tips: two or three small, supporting tips that help the owner carry out or improve the main solution. Each must be a short sentence under 100 characters.
+- move: where the owner goes to carry out the main solution — "discount" (percentage or flat Rs offer), "freebie" (free item or buy-one-get-one offer), "reprice" (permanent menu price change), or "rework" (change the recipe or presentation).
+- action: a short button label for setting up the main solution, under 30 characters.
+
+Important distinction between solution and tips:
+- The solution is the ONE main recommendation. It must match the selected move and be something the owner can act on.
+- Tips are minor supporting improvements, NOT alternative solutions.
+- Tips should help make the main solution more effective, easier to notice, or easier for customers to try.
+- Good tips include improving menu visibility, displaying the offer, mentioning it to customers, checking presentation, keeping the item fresh, or asking customers for feedback.
+- Do not put another discount, freebie, price change, recipe change, or major promotion in tips.
+- Do not repeat the solution in different words in tips.
+- Do not make tips sound like additional tasks that require significant time, money, or operational changes.
+- Keep tips specific to the item and the chosen solution. Avoid generic advice.
 
 Rules:
 - Use only the facts given. Never invent numbers, items, sales forecasts or ingredients the facts do not mention.
 - Only pair an item with a best seller listed in the facts, named exactly as written.
-- A "discount" or a "freebie" is carried out in the app's offer builder, which makes four kinds of offer and no others: a percentage off, a flat Rs amount off, buy-one-get-one, and a free item. Advice has to be one of those. Never suggest a combo price, a set menu, a bundle SKU, a loyalty multiplier or a meal deal — the owner has no way to set those up, and an instruction they cannot follow is worse than no advice.
-- "reprice" is a permanent change to the menu price. Use "discount" when the cut should run for a while and then stop.
-- When you say sales fell, give both sides in the same unit, then the percent: "fell from 94 a week to 6 a week (down 94%)", using the figures given. Never a percent with only one side, as in "fell 94% to 6 a week".
+- A "discount" or a "freebie" is carried out in the app's offer builder, which makes four kinds of offer and no others: a percentage off, a flat Rs amount off, buy-one-get-one, and a free item. The main solution must be one of those. Never suggest a combo price, set menu, bundle SKU, loyalty multiplier or meal deal.
+- "reprice" is a permanent change to the menu price. Use "discount" when the price reduction should run temporarily.
+- When you say sales fell, give both sides in the same unit, then the percent: "fell from 94 a week to 6 a week (down 94%)", using the figures given.
 - When a lot of stock is sitting unsold, say how much money is tied up.
 - When the margin is unknown, do not judge the margin.
 - Plain words for a busy owner. No markdown. The only emoji goes in icon.
-- Never recommend removing an item from the menu. Do not use "remove" as the move. Even when an item has no sales or is performing very poorly, suggest a suitable discount or freebie offer to encourage customers to try it.
-- Prefer "discount" for slow-selling items: suggest a percentage or flat Rs discount that the owner can configure in the offer builder. Use "freebie" only when pairing it with a listed best seller makes practical sense.`;
+- Never recommend removing an item from the menu. Do not use "remove" as the move.
+- Prefer a discount for slow-selling items when a suitable offer makes sense. Use a freebie only when pairing it with a listed best seller is practical.
+- Do not recommend a permanent price increase or price reduction without a clear reason supported by the supplied facts.
+- If the facts do not support a specific main action, leave the item out rather than inventing an offer.
+- The action button label must describe the main solution, not one of the supporting tips.`;
 
 export const SLOW_ITEMS_SCHEMA = {
   type: "object",
@@ -316,19 +338,28 @@ export const SLOW_ITEMS_SCHEMA = {
           ref: { type: "string" },
           icon: { type: "string" },
           description: { type: "string" },
+          solution: { type: "string" },
           tips: {
             type: "array",
             items: { type: "string" },
-            minItems: 1,
+            minItems: 2,
             maxItems: 3,
           },
           move: {
             type: "string",
-            enum: ["discount", "freebie", "reprice", "rework", "remove"],
+            enum: ["discount", "freebie", "reprice", "rework"],
           },
           action: { type: "string" },
         },
-        required: ["ref", "icon", "description", "tips", "move", "action"],
+        required: [
+          "ref",
+          "icon",
+          "description",
+          "solution",
+          "tips",
+          "move",
+          "action",
+        ],
       },
     },
   },
@@ -337,16 +368,6 @@ export const SLOW_ITEMS_SCHEMA = {
 
 // ── Answer ────────────────────────────────────────────────────────────────
 
-/**
- * What to do about a slow item, named after where it gets done.
- *
- * Two of these live in the offer builder and three on the products page, and
- * that split is the point: every move has to be a thing the app can actually
- * carry out. "bundle" and "promote" were here until v4 and were neither — the
- * builder has no bundle, and "promote" was advice to go and do something
- * undefined somewhere else. A card whose button reads "Bundle with Tea" and
- * lands on a builder with no bundle in it has sent the owner on an errand.
- */
 export type SlowItemMove =
   | "discount"
   | "freebie"
@@ -368,11 +389,7 @@ const MOVES: readonly SlowItemMove[] = [
  * Translated rather than rejected: `parseSlowItems` drops an entry whose move it
  * does not recognise, so without this a card the owner had already read would
  * blank out when the page was reopened. The intent maps cleanly — pairing with
- * a best seller is a free-item offer, and pushing an item is a discount — and
- * both landed on /offers before, as they do now.
- *
- * The button label on such a card is still whatever the model wrote at the time
- * ("Bundle with Tea"); only Refresh will reword it.
+ * a best seller is a free-item offer, and pushing an item is a discount.
  */
 const LEGACY_MOVES: Readonly<Record<string, SlowItemMove>> = {
   bundle: "freebie",
@@ -388,6 +405,7 @@ export interface SlowItemInsight {
   signal: string;
   context: string;
   description: string;
+  solution: string;
   tips: string[];
   action: string;
   move: SlowItemMove;
@@ -402,16 +420,10 @@ function weekly(value: number): string {
   return value < 1 ? "under 1/week" : `${value}/week`;
 }
 
-/**
- * How far a falling item's sales fell, as a whole percent. One figure for the
- * model and the card alike: `Math.round(-93.5)` is -93, and a card saying 93%
- * under a sentence saying 93.5% looks like two different answers.
- */
 function dropPct(c: SlowCandidate): number {
   return Math.round(Math.abs(c.unitsChangePct ?? 0));
 }
 
-/** "94 → 6.1/week": the pace before and now, so the percent beside it reads. */
 function weeklyChange(before: number, now: number): string {
   const side = (value: number) => (value < 1 ? "<1" : `${value}`);
   return `${side(before)} → ${side(now)}/week`;
@@ -424,6 +436,7 @@ function signalFor(c: SlowCandidate): { signal: string; context: string } {
       context: weeklyChange(perWeek(c.previousUnits), c.perWeek),
     };
   }
+
   if (c.kind === "no-sales") {
     return {
       signal: "No sales",
@@ -433,17 +446,16 @@ function signalFor(c: SlowCandidate): { signal: string; context: string } {
           : `None in ${SECTION_WINDOW_DAYS * 2} days`,
     };
   }
+
   return { signal: "Low seller", context: weekly(c.perWeek) };
 }
 
 /**
  * The model's answer joined back onto the app's facts.
  *
- * An entry whose ref is not one the app sent is dropped, as is a second entry
- * for the same ref, so a card can only ever describe an item the app flagged,
- * under its real name and with its real figures.
+ * Entries are matched by ref so the model cannot rename a product or attach
+ * advice to a different product. Duplicate or unknown refs are discarded.
  */
-/** Kept in step with the prompt: more than three is a list, not advice. */
 const MAX_TIPS = 3;
 
 export function parseSlowItems(
@@ -462,25 +474,33 @@ export function parseSlowItems(
     const e = (entry ?? {}) as Record<string, unknown>;
     const ref = typeof e.ref === "string" ? e.ref.trim() : "";
     const candidate = byRef.get(ref);
+
     if (!candidate || seen.has(ref)) continue;
 
     const description = textOr(e.description, 220);
-    // `tip` as well as `tips`: a model that answers in the old shape, or a
-    // cached answer from before the version bump, still gives a usable card
-    // rather than being dropped for a field that moved.
-    const raw = Array.isArray(e.tips) ? e.tips : [e.tip];
-    const tips = raw
-      .map((t) => textOr(t, 300))
-      .filter((t): t is string => Boolean(t))
+    const solution = textOr(e.solution, 220);
+
+    // Accept both the current `tips` array and the older singular `tip` shape.
+    const rawTips = Array.isArray(e.tips) ? e.tips : [e.tip];
+
+    const tips = rawTips
+      .map((tip) => textOr(tip, 180))
+      .filter((tip): tip is string => Boolean(tip))
       .slice(0, MAX_TIPS);
+
     const action = textOr(e.action, 40);
     const rawMove = typeof e.move === "string" ? e.move.trim() : "";
+
     const move = MOVES.includes(rawMove as SlowItemMove)
       ? (rawMove as SlowItemMove)
       : (LEGACY_MOVES[rawMove] ?? null);
-    if (!description || tips.length === 0 || !action || !move) continue;
+
+    if (!description || !solution || tips.length === 0 || !action || !move) {
+      continue;
+    }
 
     seen.add(ref);
+
     out.push({
       id: `${idPrefix}-${ref}`,
       productId: candidate.productId,
@@ -489,12 +509,15 @@ export function parseSlowItems(
       kind: candidate.kind,
       ...signalFor(candidate),
       description,
+      solution,
       tips,
       action,
       move,
     });
+
     if (out.length >= MAX_ITEMS) break;
   }
+
   return out;
 }
 

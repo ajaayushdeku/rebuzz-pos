@@ -2,20 +2,23 @@
 
 import { useState } from "react";
 import {
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock3,
   ExternalLink,
+  Layers3,
+  Lightbulb,
   PackagePlus,
   Sparkles,
   Star,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
 
-import SegmentedControl from "@/components/ui/SegmentedControl";
 import type { AiSectionState } from "@/hooks/useAiSection";
 import type {
-  Difficulty,
   MenuIdeaKind,
   MenuSuggestion,
 } from "@/lib/ai-insights/sections/menuSuggestions";
@@ -23,29 +26,16 @@ import { SECTION_WINDOW_DAYS } from "@/lib/ai-insights/sections/shared";
 import { useWindowPhrase } from "@/components/aiInsights/periodLabel";
 import {
   AiSectionBody,
-  BodyLabel,
-  // CardAction,
+  CardAction,
   CardGrid,
   EmptySection,
-  InsightCard,
-  LeadTile,
   SectionHeader,
   SectionMoreButton,
   SectionRefreshButton,
-  TagList,
   useMoney,
-  type AccentName,
-  type Metric,
 } from "../parts";
 
-type DifficultyFilter = "all" | Difficulty;
-
-const DIFFICULTY_OPTIONS = [
-  { value: "all", label: "All" },
-  { value: "Easy", label: "Easy" },
-  { value: "Medium", label: "Medium" },
-  { value: "Hard", label: "Hard" },
-] as const satisfies readonly { value: DifficultyFilter; label: string }[];
+// type DifficultyFilter = "all" | Difficulty;
 
 const KIND_LABEL: Record<MenuIdeaKind, string> = {
   combo: "Combo",
@@ -53,56 +43,193 @@ const KIND_LABEL: Record<MenuIdeaKind, string> = {
   "add-on": "Add-on",
 };
 
-/** Each kind of idea has its own accent, so a row of cards scans by colour. */
-const KIND_ACCENT: Record<MenuIdeaKind, AccentName> = {
-  combo: "blue",
-  "new-item": "emerald",
-  "add-on": "amber",
+const KIND_THEME: Record<
+  MenuIdeaKind,
+  {
+    accent: string;
+    icon: string;
+    badge: string;
+    price: string;
+    priceSurface: string;
+  }
+> = {
+  combo: {
+    accent: "bg-blue-500",
+    icon: "bg-blue-200 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
+    badge:
+      "border-blue-200/80 bg-blue-50 text-blue-700 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300",
+    price: "text-blue-700 dark:text-blue-300",
+    priceSurface:
+      "border-blue-200/70 bg-blue-50/70 dark:border-blue-400/15 dark:bg-blue-400/[0.07]",
+  },
+  "new-item": {
+    accent: "bg-emerald-500",
+    icon: "bg-emerald-200/80 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
+    badge:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300",
+    price: "text-emerald-700 dark:text-emerald-300",
+    priceSurface:
+      "border-emerald-200/70 bg-emerald-50/70 dark:border-emerald-400/15 dark:bg-emerald-400/[0.07]",
+  },
+  "add-on": {
+    accent: "bg-amber-500",
+    icon: "bg-amber-200/80 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300",
+    price: "text-amber-700 dark:text-amber-300",
+    priceSurface:
+      "border-amber-200/70 bg-amber-50/70 dark:border-amber-400/15 dark:bg-amber-400/[0.07]",
+  },
 };
 
-/** The price to try, what it replaces, and the effort — all from the app. */
-function menuMetrics(
-  item: MenuSuggestion,
-  money: (value: number) => string,
-): Metric[] {
-  const metrics: Metric[] = [];
-  if (item.suggestedPrice !== null) {
-    metrics.push({
-      label: "Try at",
-      value: money(item.suggestedPrice),
-      valueClassName: "text-emerald-700 dark:text-emerald-300",
-    });
-  }
-  if (
-    item.suggestedPrice !== null &&
-    item.separatePrice !== null &&
-    item.separatePrice > item.suggestedPrice
-  ) {
-    metrics.push({
-      label: "Separately",
-      value: money(item.separatePrice),
-      valueClassName: "text-[#9aa0a6] line-through dark:text-[#9aa6bd]",
-      note: `saves ${money(item.separatePrice - item.suggestedPrice)}`,
-    });
-  } else {
-    metrics.push({
-      label: "Uses",
-      value: `${item.builtFrom.length} item${item.builtFrom.length === 1 ? "" : "s"}`,
-      note: "from your menu",
-    });
-  }
-  metrics.push({ label: "Effort", value: item.difficulty });
-  return metrics;
-}
+const kindGradient: Record<MenuIdeaKind, string> = {
+  combo: [
+    "bg-gradient-to-b from-blue-500/[0.10] via-blue-500/[0.035] to-transparent",
+    "dark:from-blue-400/[0.13] dark:via-blue-400/[0.045] dark:to-transparent",
+  ].join(" "),
 
-const INITIAL_VISIBLE_ITEMS = 3;
-const LOAD_MORE_COUNT = 3;
+  "new-item": [
+    "bg-gradient-to-b from-emerald-500/[0.10] via-emerald-500/[0.035] to-transparent",
+    "dark:from-emerald-400/[0.13] dark:via-emerald-400/[0.045] dark:to-transparent",
+  ].join(" "),
+
+  "add-on": [
+    "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent",
+    "dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] dark:to-transparent",
+  ].join(" "),
+};
+
+// const INITIAL_VISIBLE_ITEMS = 3;
+// const LOAD_MORE_COUNT = 3;
+
+/** Display the suggested price, combo comparison, and effort. */
+// function menuMetrics(
+//   item: MenuSuggestion,
+//   money: (value: number) => string,
+// ): Metric[] {
+//   const metrics: Metric[] = [];
+
+//   if (item.suggestedPrice !== null) {
+//     metrics.push({
+//       label: "Try at",
+//       value: money(item.suggestedPrice),
+//       valueClassName: "text-emerald-700 dark:text-emerald-300",
+//     });
+//   }
+
+//   if (
+//     item.suggestedPrice !== null &&
+//     item.separatePrice !== null &&
+//     item.separatePrice > item.suggestedPrice
+//   ) {
+//     metrics.push({
+//       label: "Separately",
+//       value: money(item.separatePrice),
+//       valueClassName: "text-[#9aa0a6] line-through dark:text-[#9aa6bd]",
+//       note: `saves ${money(item.separatePrice - item.suggestedPrice)}`,
+//     });
+//   } else if (item.kind === "add-on") {
+//     metrics.push({
+//       label: "Type",
+//       value: "Independent",
+//       note: "separate add-on",
+//     });
+//   } else {
+//     metrics.push({
+//       label: "Uses",
+//       value: `${item.builtFrom.length} item${item.builtFrom.length === 1 ? "" : "s"}`,
+//       note: "from your menu",
+//     });
+//   }
+
+//   metrics.push({
+//     label: "Effort",
+//     value: item.difficulty,
+//   });
+
+//   return metrics;
+// }
+
+function RecommendationPanel({
+  type,
+  title,
+  children,
+}: {
+  type: "problem" | "solution";
+  title: string;
+  children: React.ReactNode;
+}) {
+  const isProblem = type === "problem";
+
+  return (
+    <div
+      className={`
+        rounded-xl border p-3.5
+        ${
+          isProblem
+            ? `
+              border-amber-200/70 bg-amber-50/60
+              dark:border-amber-400/15 dark:bg-amber-400/[0.055]
+            `
+            : `
+              border-emerald-200/70 bg-emerald-50/60
+              dark:border-emerald-400/15 dark:bg-emerald-400/[0.055]
+            `
+        }
+      `}
+    >
+      <div className="mb-2.5 flex items-center gap-2.5">
+        <div
+          className={`
+            flex h-6 w-6 shrink-0 items-center justify-center
+            rounded-md
+            ${
+              isProblem
+                ? `
+                  bg-amber-100 text-amber-700
+                  dark:bg-amber-400/15 dark:text-amber-300
+                `
+                : `
+                  bg-emerald-100 text-emerald-700
+                  dark:bg-emerald-400/15 dark:text-emerald-300
+                `
+            }
+          `}
+        >
+          {isProblem ? <Lightbulb size={13} /> : <Sparkles size={13} />}
+        </div>
+
+        <span
+          className={`
+            text-[10px] font-bold uppercase tracking-[0.07em]
+            ${
+              isProblem
+                ? "text-amber-800 dark:text-amber-300"
+                : "text-emerald-800 dark:text-emerald-300"
+            }
+          `}
+        >
+          {title}
+        </span>
+      </div>
+
+      <p
+        className="
+        text-[12.5px] leading-[1.75]
+        text-[#596273] dark:text-[#b7c1d1]
+      "
+      >
+        {children}
+      </p>
+    </div>
+  );
+}
 
 export default function MenuSuggestionsSection({
   items,
   state,
-  shortlisted,
-  onToggleShortlist,
+  // shortlisted,
+  // onToggleShortlist,
   onDismiss,
   onAddToMenu,
   productLimitLoading,
@@ -126,37 +253,39 @@ export default function MenuSuggestionsSection({
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
 
   const money = useMoney();
-  const [query, setQuery] = useState("");
-  const [difficulty, setDifficulty] = useState<DifficultyFilter>("all");
 
+  // const [query] = useState("");
+  // const [difficulty] = useState<DifficultyFilter>("all");
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
+  // const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
 
-  const needle = query.trim().toLowerCase();
-  const visible = items.filter(
-    (item) =>
-      (difficulty === "all" || item.difficulty === difficulty) &&
-      (!needle ||
-        [
-          item.title,
-          item.description,
-          ...item.builtFrom.map((b) => b.name),
-        ].some((text) => text.toLowerCase().includes(needle))),
-  );
+  // // Filter suggestions before applying the visible-item limit.
+  // const needle = query.trim().toLowerCase();
 
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
+  // const visible = items.filter(
+  //   (item) =>
+  //     (difficulty === "all" || item.difficulty === difficulty) &&
+  //     (!needle ||
+  //       [
+  //         item.title,
+  //         item.problem,
+  //         item.solution,
+  //         ...item.builtFrom.map((b) => b.name),
+  //       ].some((text) => text.toLowerCase().includes(needle))),
+  // );
 
-  const visibleItems = items.slice(0, visibleCount);
-  const hasMoreVisibleItems = visibleCount < items.length;
+  // const visibleItems = visible.slice(0, visibleCount);
+  // const hasMoreVisibleItems = visibleCount < visible.length;
 
-  const handleLoadMore = () => {
-    setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
-  };
+  // const handleLoadMore = () => {
+  //   setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, visible.length));
+  // };
 
-  const handleShowLess = () => {
-    setVisibleCount((prev) =>
-      Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
-    );
-  };
+  // const handleShowLess = () => {
+  //   setVisibleCount((prev) =>
+  //     Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
+  //   );
+  // };
 
   return (
     <section>
@@ -167,27 +296,18 @@ export default function MenuSuggestionsSection({
         subtitle={`Ideas built from your best sellers in ${windowText}`}
         info={{
           heading: "Where these come from",
-          body: `The AI is given your best-selling items from ${windowText} and asked what else would sell beside them. Nothing here is on your menu yet — each card is a proposal, with the items it was built from listed on it.`,
+          body: `The AI analyzes your menu and sales patterns from ${windowText} to identify opportunities for new items, combos, and independent add-ons. Each suggestion explains the opportunity, recommends a solution, and lets you create it directly in your POS.`,
         }}
         align="flex-wrap"
-        // actionWidth="w-full"
         actions={
-          <div className="flex flex-row w-full md:w-fit items-end justify-end gap-2 ">
-            {/* <SegmentedControl
-              options={DIFFICULTY_OPTIONS}
-              value={difficulty}
-              onChange={setDifficulty}
-              accent="blue"
-              showText={true}
-            /> */}
-
+          <div className="flex w-full flex-row items-end justify-end gap-2 md:w-fit">
             {isBodyExpanded && (
               <>
-                {" "}
                 <SectionRefreshButton
                   state={state}
                   textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
                 />
+
                 <SectionMoreButton
                   state={state}
                   textClassName="text-pink-600 hover:bg-pink-100 border-pink-300 hover:border-pink-400 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/20 dark:border-pink-400/40 dark:text-pink-300"
@@ -195,7 +315,6 @@ export default function MenuSuggestionsSection({
               </>
             )}
 
-            {/* Collapse / Expand */}
             <button
               type="button"
               onClick={() => setIsBodyExpanded((prev) => !prev)}
@@ -205,16 +324,16 @@ export default function MenuSuggestionsSection({
               }
               title={isBodyExpanded ? "Collapse section" : "Expand section"}
               className="
-  inline-flex shrink-0 items-center justify-center
-  rounded-lg border border-[#e2e6ed]
-  bg-white p-2 text-[#737b89]
-  transition-all duration-200
-  hover:border-pink-300 hover:bg-pink-50 hover:text-pink-600
-  dark:border-[#293750] dark:bg-[#182338]
-  dark:text-[#aab4c4]
-  dark:hover:border-pink-400/40
-  dark:hover:bg-pink-400/10 dark:hover:text-pink-300
-"
+                inline-flex shrink-0 items-center justify-center
+                rounded-lg border border-[#e2e6ed]
+                bg-white p-2 text-[#737b89]
+                transition-all duration-200
+                hover:border-pink-300 hover:bg-pink-50 hover:text-pink-600
+                dark:border-[#293750] dark:bg-[#182338]
+                dark:text-[#aab4c4]
+                dark:hover:border-pink-400/40
+                dark:hover:bg-pink-400/10 dark:hover:text-pink-300
+              "
             >
               {isBodyExpanded ? (
                 <ChevronUp size={15} />
@@ -222,11 +341,6 @@ export default function MenuSuggestionsSection({
                 <ChevronDown size={15} />
               )}
             </button>
-
-            {/* <SectionRefreshButton
-                state={state}
-                textClassName="text-violet-600 hover:bg-violet-100 border-violet-300 hover:border-violet-400 dark:hover:border-violet-400/60 dark:hover:bg-violet-400/20 dark:border-violet-400/40 dark:text-violet-300"
-              /> */}
           </div>
         }
       />
@@ -296,221 +410,381 @@ export default function MenuSuggestionsSection({
               noSalesMessage={`No sales in ${windowText}, so there are no best sellers to build ideas on.`}
               emptyMessage="No menu ideas right now."
             >
-              {/* <div className="relative w-full mb-4">
-              <Search
-                size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9aa0a6] dark:text-[#9aa6bd]"
-              />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search menu ideas..."
-                aria-label="Search menu ideas"
-                className="h-9 w-full  rounded-lg border border-[#dadce0] bg-white dark:bg-white/5 pl-9 pr-3 text-[13px] outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100  dark:focus:border-violet-400/60 dark:focus:ring-violet-400/25 dark:border-white/15"
-              />
-            </div> */}
-              {visibleItems.length === 0 ? (
-                <EmptySection message="No menu ideas match that search." />
+              {items.length === 0 ? (
+                <EmptySection message="No menu ideas match your filters." />
               ) : (
                 <CardGrid>
-                  {visibleItems.map((item) => {
-                    const starred = shortlisted.has(item.id);
-                    const added = item.status === "added";
-                    const dismissed = item.status === "dismissed";
+                  {items.map((item) => {
                     return (
-                      <InsightCard
+                      <article
                         key={item.id}
-                        accent={KIND_ACCENT[item.kind]}
-                        lead={
-                          <LeadTile accent={KIND_ACCENT[item.kind]}>
-                            {item.icon}
-                          </LeadTile>
-                        }
-                        label={KIND_LABEL[item.kind]}
-                        title={item.title}
-                        onDismiss={() => onDismiss(item.id)}
-                        dismissLabel={item.title}
-                        dismissible={!added}
-                        // corner={
-                        //   <button
-                        //     type="button"
-                        //     onClick={() => onToggleShortlist(item.id)}
-                        //     aria-pressed={starred}
-                        //     aria-label={
-                        //       starred
-                        //         ? `Remove ${item.title} from shortlist`
-                        //         : `Shortlist ${item.title}`
-                        //     }
-                        //     className={`rounded-md p-1 transition-colors hover:bg-[#f1f3f4] ${
-                        //       starred
-                        //         ? "text-amber-400"
-                        //         : "text-[#9aa0a6] hover:text-[#5f6368] dark:hover:text-[#e8ecf4] dark:text-[#9aa6bd]"
-                        //     } dark:hover:bg-white/10`}
-                        //   >
-                        //     <Star
-                        //       size={14}
-                        //       fill={starred ? "currentColor" : "none"}
-                        //     />
-                        //   </button>
-                        // }
-                        metrics={menuMetrics(item, money)}
-                        // A new item is added on the products page.
-                        // footer={
-                        //   <CardAction href="/records/products" primary={true}>
-                        //     Add to menu
-                        //   </CardAction>
-                        // }
-                        footer={
-                          <div className="flex w-full flex-col gap-2.5 pt-2">
-                            {added ? (
-                              <>
-                                <div
-                                  className="
-            flex w-full items-center justify-center gap-2
-            rounded-lg border border-emerald-200
-            bg-emerald-50 px-3 py-2.5
-            text-[13px] font-semibold text-emerald-700
-            dark:border-emerald-400/25
-            dark:bg-emerald-400/10
-            dark:text-emerald-300
-          "
-                                >
-                                  <Check className="h-4 w-4 shrink-0" />
-                                  Added to Menu
+                        className={`
+    overflow-hidden rounded-2xl
+    border border-gray-200/80 dark:border-white/[0.08]
+    bg-white dark:bg-[#1b2432]
+    ${kindGradient[item.kind]}
+  `}
+                      >
+                        {(() => {
+                          const theme = KIND_THEME[item.kind];
+                          const added = item.status === "added";
+                          const dismissed = item.status === "dismissed";
+                          const isAddon = item.kind === "add-on";
+
+                          const hasComboSavings =
+                            item.kind === "combo" &&
+                            item.suggestedPrice !== null &&
+                            item.separatePrice !== null &&
+                            item.separatePrice > item.suggestedPrice;
+
+                          const savings = hasComboSavings
+                            ? item.separatePrice! - item.suggestedPrice!
+                            : 0;
+
+                          return (
+                            <>
+                              <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                                {/* Header */}
+                                <div className="flex items-start gap-3">
+                                  <div
+                                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[25px] ${theme.icon}`}
+                                  >
+                                    {item.icon}
+                                  </div>
+
+                                  <div className="min-w-0 flex-1 pt-0.5">
+                                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide ${theme.badge}`}
+                                      >
+                                        {KIND_LABEL[item.kind]}
+                                      </span>
+
+                                      {added && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                          <Check size={10} />
+                                          Created
+                                        </span>
+                                      )}
+
+                                      {dismissed && (
+                                        <span
+                                          className="
+                      rounded-full bg-gray-100 px-2 py-0.5
+                      text-[10px] font-semibold text-gray-500
+                      dark:bg-white/5 dark:text-gray-400
+                    "
+                                        >
+                                          Dismissed
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <h3
+                                      className="
+                  text-[16px] font-bold leading-snug
+                  tracking-[-0.35px] text-[#202938]
+                  dark:text-[#edf2fa]
+                "
+                                    >
+                                      {item.title}
+                                    </h3>
+                                  </div>
+
+                                  {!added && !dismissed && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDismiss(item.id)}
+                                      aria-label={`Dismiss ${item.title}`}
+                                      title="Dismiss suggestion"
+                                      className="
+                    flex h-8 w-8 shrink-0 items-center justify-center
+                    rounded-lg text-[#9aa3b1] transition-colors
+                    hover:bg-red-50 hover:text-red-500
+                    dark:hover:bg-red-400/10 dark:hover:text-red-300
+                  "
+                                    >
+                                      <X size={16} />
+                                    </button>
+                                  )}
                                 </div>
 
-                                {item.addedProductId && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onViewProduct(item.addedProductId!)
-                                    }
-                                    className="
-              flex w-full items-center justify-center gap-2
-              rounded-lg border border-[#244074]/20
-              bg-[#244074]/5  px-3 py-2.5 text-[13px]  font-semibold text-[#244074]
-              transition-all duration-200
-              hover:border-[#244074]/40
-              hover:bg-[#244074]/10
-              active:scale-[0.99]
-              focus-visible:outline-none
-              focus-visible:ring-2
-              focus-visible:ring-[#244074]/40
-              dark:border-blue-400/20
-              dark:bg-blue-400/10
-              dark:text-blue-300
-              dark:hover:bg-blue-400/15 cursor-pointer
-            "
+                                {/* Opportunity and solution */}
+                                <div className="space-y-2.5">
+                                  <RecommendationPanel
+                                    type="problem"
+                                    title="The opportunity"
                                   >
-                                    View Product
-                                    <ExternalLink className="h-4 w-4" />
-                                  </button>
-                                )}
-                              </>
-                            ) : dismissed ? (
-                              <div
-                                className="
-          flex w-full items-center justify-center gap-2
-          rounded-lg border border-gray-200
-          bg-gray-50 px-3 py-2.5
-          text-[13px] font-semibold text-gray-500
-          dark:border-white/10
-          dark:bg-white/5 dark:text-gray-400
-        "
-                              >
-                                Dismissed
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onAddToMenu(item)}
-                                disabled={
-                                  (productLimitLoading &&
-                                    item.kind !== "add-on") ||
-                                  added ||
-                                  dismissed
-                                }
-                                title={
-                                  productLimitLoading
-                                    ? "Checking product limit..."
-                                    : "Create a product from this suggestion"
-                                }
-                                className="
-          flex w-full items-center justify-center gap-2
-          rounded-lg border border-[#244074]
-          bg-[#244074] px-3 py-2.5 text-[13px]  font-semibold text-white
-          shadow-sm transition-all duration-200
-          hover:border-[#1b3158]
-          hover:bg-[#1b3158]
-          hover:shadow-md
-          active:scale-[0.99]
-          focus-visible:outline-none
-          focus-visible:ring-2
-          focus-visible:ring-[#244074]/40
-          focus-visible:ring-offset-2
-          disabled:pointer-events-none
-          disabled:cursor-not-allowed
-          disabled:opacity-50
-          disabled:shadow-none
-          dark:border-[#42649e]
-          dark:bg-[#244074]
-          dark:hover:bg-[#2e5087]
-          cursor-pointer
-        "
-                              >
-                                <PackagePlus className="h-4 w-4" />
-                                Add to Menu
-                              </button>
-                            )}
-                          </div>
-                        }
-                      >
-                        <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-                          {item.description}
-                        </p>
+                                    {item.problem}
+                                  </RecommendationPanel>
 
-                        <div className="mt-auto">
-                          <BodyLabel>Built from your menu</BodyLabel>
-                          <TagList
-                            tags={item.builtFrom.map((b) => ({
-                              key: b.name,
-                              content: (
-                                <>
-                                  {b.name}
-                                  <span className="ml-1.5 text-[#9aa0a6] dark:text-[#9aa6bd]">
-                                    {money(b.price)}
-                                  </span>
-                                </>
-                              ),
-                            }))}
-                          />
-                        </div>
-                      </InsightCard>
+                                  <RecommendationPanel
+                                    type="solution"
+                                    title="The suggested solution"
+                                  >
+                                    {item.solution}
+                                  </RecommendationPanel>
+                                </div>
+
+                                {/* Source menu items */}
+                                {item.builtFrom.length > 0 && (
+                                  <div
+                                    className="
+                rounded-xl border border-[#edf0f4]
+                bg-[#fafbfd] p-3
+                dark:border-white/[0.07] dark:bg-white/[0.025]
+              "
+                                  >
+                                    <div className="mb-2 flex items-center gap-2">
+                                      <Layers3
+                                        size={13}
+                                        className="text-[#7d899b] dark:text-[#9ba9bc]"
+                                      />
+
+                                      <span
+                                        className="
+                    text-[10px] font-bold uppercase
+                    tracking-[0.08em] text-[#7d899b]
+                    dark:text-[#9ba9bc]
+                  "
+                                      >
+                                        {item.kind === "combo"
+                                          ? "What's included"
+                                          : "Inspired by your menu"}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {item.builtFrom.map((source) => (
+                                        <span
+                                          key={source.name}
+                                          className="
+                        inline-flex max-w-full items-center gap-1.5
+                        rounded-lg border border-[#e5e9ef]
+                        bg-white px-2.5 py-1.5
+                        text-[11px] font-medium text-[#485466]
+                        dark:border-white/10 dark:bg-[#202e44]
+                        dark:text-[#d0d9e6]
+                      "
+                                        >
+                                          <span className="truncate">
+                                            {source.name}
+                                          </span>
+
+                                          <span
+                                            className="
+                        shrink-0 text-[10px] text-[#9aa3b1]
+                        dark:text-[#9ba9bc]
+                      "
+                                          >
+                                            {money(source.price)}
+                                          </span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Price recommendation */}
+                                <div
+                                  className={`
+              mt-auto flex items-center justify-between gap-3
+              rounded-xl border p-3.5
+              ${theme.priceSurface}
+            `}
+                                >
+                                  <div className="min-w-0">
+                                    <p
+                                      className="
+                  text-[10px] font-semibold uppercase
+                  tracking-[0.08em] text-[#7c8798]
+                  dark:text-[#9ba9bc]
+                "
+                                    >
+                                      Suggested selling price
+                                    </p>
+
+                                    <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                                      <span
+                                        className={`
+                    text-[23px] font-extrabold tracking-[-0.8px]
+                    ${theme.price}
+                  `}
+                                      >
+                                        {item.suggestedPrice !== null
+                                          ? money(item.suggestedPrice)
+                                          : "Not set"}
+                                      </span>
+
+                                      {hasComboSavings && (
+                                        <span
+                                          className="
+                      text-[10px] font-medium text-[#8994a3]
+                      line-through
+                    "
+                                        >
+                                          {money(item.separatePrice!)}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {hasComboSavings ? (
+                                      <p
+                                        className="
+                    mt-1 text-[10px] font-semibold
+                    text-emerald-700 dark:text-emerald-300
+                  "
+                                      >
+                                        Save {money(savings)} compared with
+                                        separate items
+                                      </p>
+                                    ) : isAddon ? (
+                                      <p
+                                        className="
+                    mt-1 text-[10px] text-[#8994a3]
+                    dark:text-[#9ba9bc]
+                  "
+                                      >
+                                        Independent add-on
+                                      </p>
+                                    ) : (
+                                      <p
+                                        className="
+                    mt-1 text-[10px] text-[#8994a3]
+                    dark:text-[#9ba9bc]
+                  "
+                                      >
+                                        {item.builtFrom.length} source menu item
+                                        {item.builtFrom.length === 1 ? "" : "s"}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div
+                                    className="
+                flex shrink-0 flex-col items-end gap-1
+              "
+                                  >
+                                    <span
+                                      className="
+                  inline-flex items-center gap-1
+                  rounded-full border border-[#e1e6ed]
+                  bg-white/80 px-2.5 py-1
+                  text-[10px] font-semibold capitalize
+                  text-[#687487]
+                  dark:border-white/10 dark:bg-white/5
+                  dark:text-[#b7c1d1]
+                "
+                                    >
+                                      <Clock3 size={11} />
+                                      {item.difficulty}
+                                    </span>
+
+                                    {hasComboSavings && (
+                                      <span
+                                        className="
+                    text-[10px] font-bold text-emerald-700
+                    dark:text-emerald-300
+                  "
+                                      >
+                                        Combo deal
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Action */}
+                                <div className="border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+                                  {added ? (
+                                    <div className="flex flex-col gap-2">
+                                      <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                        <Check size={15} aria-hidden />
+                                        {isAddon
+                                          ? "Add-on successfully created"
+                                          : "Successfully added to menu"}
+                                      </div>
+
+                                      {item.addedProductId && (
+                                        <CardAction
+                                          primary={false}
+                                          icon={ExternalLink}
+                                          onClick={() =>
+                                            onViewProduct(item.addedProductId!)
+                                          }
+                                        >
+                                          View Product
+                                        </CardAction>
+                                      )}
+                                    </div>
+                                  ) : dismissed ? (
+                                    <div className="flex items-center justify-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                                      Suggestion dismissed
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => onAddToMenu(item)}
+                                      disabled={productLimitLoading && !isAddon}
+                                      title={
+                                        isAddon
+                                          ? "Create this independent add-on"
+                                          : productLimitLoading
+                                            ? "Checking product limit..."
+                                            : item.kind === "combo"
+                                              ? "Create this combo as a menu product"
+                                              : "Create this menu item as a product"
+                                      }
+                                      className="group/button flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all duration-200 hover:bg-[#1b3158] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#244074] dark:hover:bg-[#2e5087]"
+                                    >
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        <PackagePlus
+                                          size={16}
+                                          className="shrink-0"
+                                        />
+                                        <span className="truncate">
+                                          {isAddon
+                                            ? "Create Add-on"
+                                            : item.kind === "combo"
+                                              ? "Create Combo"
+                                              : "Add to Menu"}
+                                        </span>
+                                      </span>
+
+                                      <ArrowUpRight
+                                        size={16}
+                                        className="shrink-0 transition-transform duration-200 group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </article>
                     );
                   })}
                 </CardGrid>
               )}
 
-              {items.length > INITIAL_VISIBLE_ITEMS && (
+              {/* {visible.length > INITIAL_VISIBLE_ITEMS && (
                 <div className="mt-4 flex items-center justify-center gap-2">
                   {visibleCount > INITIAL_VISIBLE_ITEMS && (
                     <button
                       type="button"
                       onClick={handleShowLess}
-                      disabled={visibleCount <= INITIAL_VISIBLE_ITEMS}
                       className="
-                      inline-flex items-center gap-1.5 rounded-lg
-                      border border-[#e2e6ed] bg-white
-                      px-4 py-2 text-xs font-semibold text-[#737b89]
-                      transition-all duration-200
-                      hover:border-indigo-300 hover:bg-indigo-50
-                      hover:text-indigo-600
-                      disabled:pointer-events-none disabled:opacity-40
-                      dark:border-[#293750] dark:bg-[#182338]
-                      dark:text-[#aab4c4]
-                      dark:hover:border-indigo-400/40
-                      dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
-                    "
+                        inline-flex items-center gap-1.5 rounded-lg
+                        border border-[#e2e6ed] bg-white
+                        px-4 py-2 text-xs font-semibold text-[#737b89]
+                        transition-all duration-200
+                        hover:border-indigo-300 hover:bg-indigo-50
+                        hover:text-indigo-600
+                        dark:border-[#293750] dark:bg-[#182338]
+                        dark:text-[#aab4c4]
+                        dark:hover:border-indigo-400/40
+                        dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
+                      "
                     >
                       <ChevronUp size={14} />
                       Show less
@@ -521,15 +795,22 @@ export default function MenuSuggestionsSection({
                     <button
                       type="button"
                       onClick={handleLoadMore}
-                      disabled={!hasMoreVisibleItems}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-2 text-xs font-semibold text-pink-700 transition-all duration-200 hover:border-pink-300 hover:bg-pink-100 disabled:pointer-events-none disabled:opacity-40 dark:border-pink-400/20 dark:bg-pink-400/10 dark:text-pink-300 dark:hover:bg-pink-400/20"
+                      className="
+                        inline-flex items-center gap-1.5 rounded-lg
+                        border border-pink-200 bg-pink-50
+                        px-4 py-2 text-xs font-semibold text-pink-700
+                        transition-all duration-200
+                        hover:border-pink-300 hover:bg-pink-100
+                        dark:border-pink-400/20 dark:bg-pink-400/10
+                        dark:text-pink-300 dark:hover:bg-pink-400/20
+                      "
                     >
                       Load more
                       <ChevronDown size={14} />
                     </button>
                   )}
                 </div>
-              )}
+              )} */}
             </AiSectionBody>
           )}
         </div>
