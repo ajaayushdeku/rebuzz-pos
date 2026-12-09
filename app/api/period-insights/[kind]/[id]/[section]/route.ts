@@ -352,8 +352,8 @@ export async function POST(
 
   const result = await generateSection({
     token,
-    kind: period.kind,
-    id: period.id,
+    kind,
+    id,
     section,
     mode,
     exclude,
@@ -365,6 +365,7 @@ export async function POST(
     responseSchema: built.responseSchema,
     basis: built.basis,
     extra: built.extra,
+    analytics: section === "top-items" ? built.analytics : undefined,
     resolve: built.resolve,
   });
 

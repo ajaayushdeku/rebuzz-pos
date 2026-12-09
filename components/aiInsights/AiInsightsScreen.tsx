@@ -33,6 +33,7 @@ import {
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
   useReviewSalesRecommendation,
+  useCompleteSalesRecommendationAction,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
@@ -61,7 +62,10 @@ import type {
   FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
 import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
-import { TopItemRecommendation } from "@/lib/ai-insights/sections/topItems";
+import type {
+  TopItemRecommendation,
+  TopItemsAnalytics,
+} from "@/lib/ai-insights/sections/topItems";
 import TopItemsSection from "./sections/TopItemsSection";
 
 const emptyAddonForm: AddonFormValues = {
@@ -112,7 +116,8 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
   const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
-  const reviewSalesRecommendationMutation = useReviewSalesRecommendation();
+  const completeSalesRecommendationMutation =
+    useCompleteSalesRecommendationAction();
 
   type PendingSuggestionStatusBase = {
     kind: PeriodKind;
@@ -705,7 +710,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           periodId={periodId ?? ""}
           promptVersion={stored["sales-recommendations"]?.promptVersion ?? ""}
           isAdmin={isAdmin}
-          reviewMutation={reviewSalesRecommendationMutation}
+          products={products}
+          productsLoading={productsLoading}
+          completeMutation={completeSalesRecommendationMutation}
           resultType={salesRecommendations.data?.resultType}
           explanation={
             typeof salesRecommendations.data?.extra?.explanation === "string"
@@ -730,6 +737,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       view: (
         <TopItemsSection
           items={topItems}
+          analytics={topItemsSection.data?.analytics ?? null}
           state={topItemsSection}
           onDismiss={dismiss}
           resultType={topItemsSection.data?.resultType}

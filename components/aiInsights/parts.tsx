@@ -427,6 +427,144 @@ export function CardGrid({ children }: { children: ReactNode }) {
   );
 }
 
+export function SingleCardGrid({ children }: { children: ReactNode }) {
+  const cards = Children.toArray(children);
+  const [page, setPage] = useState(0);
+
+  const totalPages = cards.length;
+
+  const canGoPrevious = page > 0;
+  const canGoNext = page < totalPages - 1;
+
+  if (!cards.length) return null;
+
+  return (
+    <div className="space-y-4">
+      {/* Carousel */}
+      <div className="relative">
+        <div className="overflow-hidden">
+          <div
+            className="
+              flex items-stretch
+              transition-transform duration-500
+              ease-[cubic-bezier(0.22,1,0.36,1)]
+              will-change-transform
+            "
+            style={{
+              transform: `translateX(-${page * 100}%)`,
+            }}
+          >
+            {cards.map((card, index) => (
+              <div key={index} className="w-full shrink-0">
+                <div className="min-w-0">{card}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Floating previous button */}
+        {totalPages > 1 && canGoPrevious && (
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            aria-label="Previous page"
+            className="
+              group absolute left-1 top-1/2 z-20
+              flex h-10 w-10 -translate-y-1/2
+              cursor-pointer items-center justify-center rounded-full
+              border border-transparent bg-transparent
+              text-[#526078]/70 shadow-none
+              transition-all duration-200 ease-out
+              hover:scale-110 hover:border-[#244074]
+              hover:bg-[#244074] hover:text-white
+              hover:shadow-lg hover:shadow-[#244074]/20
+              active:scale-95
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2
+              dark:border-white/10 dark:bg-[#263246]/20
+              dark:text-[#c4cede] dark:shadow-sm
+              dark:hover:border-[#42649e] dark:hover:bg-[#244074]
+              dark:hover:text-white dark:hover:shadow-lg
+              dark:hover:shadow-[#244074]/30
+              motion-safe:animate-[carouselHint_2.5s_ease-in-out_infinite]
+            "
+          >
+            <ChevronLeft
+              size={16}
+              className="transition-transform duration-200 group-hover:-translate-x-0.5"
+            />
+          </button>
+        )}
+
+        {/* Floating next button */}
+        {totalPages > 1 && canGoNext && (
+          <button
+            type="button"
+            onClick={() =>
+              setPage((current) => Math.min(totalPages - 1, current + 1))
+            }
+            aria-label="Next page"
+            className="
+              group absolute right-1 top-1/2 z-20
+              flex h-10 w-10 -translate-y-1/2
+              cursor-pointer items-center justify-center rounded-full
+              border border-transparent bg-transparent
+              text-[#526078]/70 shadow-none
+              transition-all duration-200 ease-out
+              hover:scale-110 hover:border-[#244074]
+              hover:bg-[#244074] hover:text-white
+              hover:shadow-lg hover:shadow-[#244074]/20
+              active:scale-95
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2
+              dark:border-white/10 dark:bg-[#263246]/20
+              dark:text-[#c4cede] dark:shadow-sm
+              dark:hover:border-[#42649e] dark:hover:bg-[#244074]
+              dark:hover:text-white dark:hover:shadow-lg
+              dark:hover:shadow-[#244074]/30
+              motion-safe:animate-[carouselHint_2.5s_ease-in-out_infinite]
+            "
+          >
+            <ChevronRight
+              size={16}
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+            />
+          </button>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+          <span className="text-[10px] font-medium tabular-nums text-[#8994a3] dark:text-[#9ba9bc]">
+            {page + 1} / {totalPages}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            {cards.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => setPage(index)}
+                aria-label={`Go to page ${index + 1}`}
+                aria-current={page === index ? "page" : undefined}
+                className={`
+                  h-1.5 rounded-full transition-all duration-300
+                  ${
+                    page === index
+                      ? "w-5 bg-[#244074] dark:bg-blue-400"
+                      : "w-1.5 bg-[#d5dbe4] hover:bg-[#aab4c3] dark:bg-white/20 dark:hover:bg-white/40"
+                  }
+                `}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Shown when every card in a section has been dismissed. */
 export function EmptySection({ message }: { message: string }) {
   return (

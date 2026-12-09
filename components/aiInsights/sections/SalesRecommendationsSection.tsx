@@ -8,19 +8,22 @@ import {
   Info,
   Sparkles,
   TriangleAlert,
-  ThumbsDown,
-  ThumbsUp,
   Lightbulb,
   ArrowUpRight,
   Loader2,
   ClipboardList,
   Target,
+  Pencil,
+  Check,
+  X,
+  RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
 import type { AiSectionState } from "@/hooks/useAiSection";
-import type { useReviewSalesRecommendation } from "@/hooks/usePeriodInsights";
+import { useCompleteSalesRecommendationAction } from "@/hooks/usePeriodInsights";
 
 import {
   useWindowPhrase,
@@ -33,14 +36,13 @@ import {
   type SalesRecommendation,
 } from "@/lib/ai-insights/sections/salesRecommendations";
 
-import type {
-  PeriodKind,
-  SalesRecommendationDecision,
-} from "@/services/apiPeriodInsights.client";
+import type { PeriodKind } from "@/services/apiPeriodInsights.client";
+import type { Product } from "@/lib/types/product";
+import { updateProduct } from "@/services/product/apiProduct.client";
 
 import {
   AiSectionBody,
-  CardGrid,
+  SingleCardGrid,
   SectionHeader,
   SectionMoreButton,
   SectionRefreshButton,
@@ -98,10 +100,26 @@ const TYPE_LABELS = {
   product: "Product performance",
 } as const;
 
-// const INITIAL_VISIBLE_ITEMS = 3;
-// const LOAD_MORE_COUNT = 3;
+type ActionType = "price-updated" | "cost-price-updated";
 
-type ReviewMutation = ReturnType<typeof useReviewSalesRecommendation>;
+type CompleteMutation = ReturnType<typeof useCompleteSalesRecommendationAction>;
+
+interface PendingCompletion {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  actionType: ActionType;
+  productId: string;
+  previousValue: number;
+  appliedValue: number;
+}
+
+interface SelectedAction {
+  item: SalesRecommendation;
+  product: Product;
+  actionType: ActionType;
+}
 
 function formatMetric(value: number, format: string) {
   const formatted = new Intl.NumberFormat("en-NP", {
@@ -114,6 +132,46 @@ function formatMetric(value: number, format: string) {
   return formatted;
 }
 
+function normalizeName(value: string) {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function getActionType(item: SalesRecommendation): ActionType | null {
+  if (item.subject.type !== "item") return null;
+
+  if (item.recommendation.type === "pricing") {
+    return "price-updated";
+  }
+
+  if (item.recommendation.type === "cost") {
+    return "cost-price-updated";
+  }
+
+  return null;
+}
+
+function getMatchingProduct(
+  item: SalesRecommendation,
+  products: Product[],
+): Product | null {
+  if (item.subject.type !== "item") return null;
+
+  const matchingProducts = products.filter(
+    (product) =>
+      normalizeName(product.name) === normalizeName(item.subject.name),
+  );
+
+  // Never guess when multiple products have the same name.
+  if (matchingProducts.length !== 1) return null;
+
+  const product = matchingProducts[0];
+
+  // Parent-level price updates should not affect variant products.
+  if (product.variants?.length) return null;
+
+  return product;
+}
+
 export default function SalesRecommendationsSection({
   items,
   state,
@@ -121,7 +179,9 @@ export default function SalesRecommendationsSection({
   periodId,
   promptVersion,
   isAdmin,
-  reviewMutation,
+  products,
+  productsLoading,
+  completeMutation,
   explanation,
   recommendations = [],
   resultType,
@@ -132,7 +192,9 @@ export default function SalesRecommendationsSection({
   periodId: string;
   promptVersion: string;
   isAdmin: boolean;
-  reviewMutation: ReviewMutation;
+  products: Product[];
+  productsLoading: boolean;
+  completeMutation: CompleteMutation;
   explanation?: string | null;
   recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
@@ -143,29 +205,33 @@ export default function SalesRecommendationsSection({
     `the last ${SALES_WINDOW_DAYS} days against the ${SALES_WINDOW_DAYS} before them`,
   );
 
+  const queryClient = useQueryClient();
+
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
-  // const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
   const [expandedPlans, setExpandedPlans] = useState<string[]>([]);
 
-  // const visibleItems = items.slice(0, visibleCount);
-  // const hasMoreVisibleItems = visibleCount < items.length;
+  const [selectedAction, setSelectedAction] = useState<SelectedAction | null>(
+    null,
+  );
 
-  // const handleLoadMore = () => {
-  //   setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
-  // };
+  const [newValue, setNewValue] = useState("");
+  const [isUpdatingProduct, setIsUpdatingProduct] = useState(false);
 
-  // const handleShowLess = () => {
-  //   setVisibleCount((prev) =>
-  //     Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
-  //   );
-  // };
+  // If the product update succeeds but saving the recommendation status fails,
+  // retain the completion request so it can be retried without updating twice.
+  const [pendingCompletions, setPendingCompletions] = useState<
+    Record<string, PendingCompletion>
+  >({});
 
-  const handleReview = async (
-    item: SalesRecommendation,
-    decision: SalesRecommendationDecision,
-  ) => {
+  const getCurrentValue = (action: SelectedAction) => {
+    return action.actionType === "price-updated"
+      ? action.product.price
+      : (action.product.costPrice ?? 0);
+  };
+
+  const openActionModal = (item: SalesRecommendation) => {
     if (!isAdmin) {
-      toast.error("Only the business admin can review recommendations.");
+      toast.error("Only the business admin can update product prices.");
       return;
     }
 
@@ -174,25 +240,140 @@ export default function SalesRecommendationsSection({
       return;
     }
 
+    const actionType = getActionType(item);
+    const product = getMatchingProduct(item, products);
+
+    if (!actionType || !product) {
+      toast.error("A matching, non-variant product could not be identified.");
+      return;
+    }
+
+    setSelectedAction({ item, product, actionType });
+    setNewValue(String(getCurrentValue({ item, product, actionType })));
+  };
+
+  const closeActionModal = () => {
+    if (isUpdatingProduct) return;
+
+    setSelectedAction(null);
+    setNewValue("");
+  };
+
+  const saveCompletion = async (request: PendingCompletion) => {
+    await completeMutation.mutateAsync(request);
+
+    setPendingCompletions((previous) => {
+      const next = { ...previous };
+      delete next[request.suggestionId];
+      return next;
+    });
+  };
+
+  const handleApplyAction = async () => {
+    if (!selectedAction) return;
+
+    if (!isAdmin) {
+      toast.error("Only the business admin can update product prices.");
+      return;
+    }
+
+    const { item, product, actionType } = selectedAction;
+    const previousValue = getCurrentValue(selectedAction);
+    const appliedValue = Number(newValue);
+
+    if (!Number.isFinite(appliedValue) || appliedValue <= 0) {
+      toast.error("Enter a valid amount greater than zero.");
+      return;
+    }
+
+    if (appliedValue === previousValue) {
+      toast.error("The new amount must be different from the current amount.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved recommendation.");
+      return;
+    }
+
+    setIsUpdatingProduct(true);
+
     try {
-      await reviewMutation.mutateAsync({
+      // 1. Update the actual POS product first.
+      if (actionType === "price-updated") {
+        await updateProduct(product.id, {
+          price: appliedValue,
+        });
+      } else {
+        await updateProduct(product.id, {
+          costPrice: appliedValue,
+        });
+      }
+
+      // 2. Refresh the product list without blocking completion persistence.
+      void queryClient.invalidateQueries({
+        queryKey: ["products-list"],
+      });
+
+      // 3. Prepare the recommendation completion record.
+      const completion: PendingCompletion = {
         kind: periodKind,
         id: periodId,
         promptVersion,
         suggestionId: item.id,
-        decision,
-      });
+        actionType,
+        productId: product.id,
+        previousValue,
+        appliedValue,
+      };
 
-      toast.success(
-        decision === "approved"
-          ? "Recommendation approved. Its action plan is now available."
-          : "Recommendation marked as unsuitable.",
-      );
+      // 4. Record the action as applied.
+      try {
+        await saveCompletion(completion);
+
+        toast.success(
+          actionType === "price-updated"
+            ? "Selling price updated successfully."
+            : "Cost price updated successfully.",
+        );
+      } catch {
+        // The product was already updated. Never repeat that update on retry.
+        setPendingCompletions((previous) => ({
+          ...previous,
+          [item.id]: completion,
+        }));
+
+        toast.error(
+          "Product updated, but recommendation status couldn't be saved. You can retry it.",
+        );
+      }
+
+      setSelectedAction(null);
+      setNewValue("");
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Couldn't save your recommendation review.",
+          : "The update couldn't be confirmed. Please check the product before trying again.",
+      );
+    } finally {
+      setIsUpdatingProduct(false);
+    }
+  };
+
+  const handleRetryCompletion = async (itemId: string) => {
+    const pending = pendingCompletions[itemId];
+
+    if (!pending) return;
+
+    try {
+      await saveCompletion(pending);
+      toast.success("Recommendation marked as applied.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Couldn't save the recommendation status.",
       );
     }
   };
@@ -318,18 +499,32 @@ export default function SalesRecommendationsSection({
               noSalesMessage={`No sales in ${windowText}, so there is nothing to analyse.`}
               emptyMessage="No sales recommendations right now."
             >
-              <CardGrid>
+              <SingleCardGrid>
                 {items.map((item) => {
                   const kind = KIND[item.kind];
                   const Icon = kind.icon;
                   const priority = PRIORITY[item.recommendation.priority];
 
-                  const isApproved = item.status === "approved";
-                  const isDisapproved = item.status === "disapproved";
+                  const actionType = getActionType(item);
+                  const matchingProduct = getMatchingProduct(item, products);
 
-                  const isReviewing =
-                    reviewMutation.isPending &&
-                    reviewMutation.variables?.suggestionId === item.id;
+                  const isApplied = item.status === "applied";
+                  const pendingCompletion = pendingCompletions[item.id];
+
+                  const canTakeAction =
+                    Boolean(actionType) &&
+                    Boolean(matchingProduct) &&
+                    !isApplied &&
+                    !pendingCompletion;
+
+                  const isRetrying =
+                    completeMutation.isPending &&
+                    completeMutation.variables?.suggestionId === item.id;
+
+                  const isProductAction =
+                    actionType === "price-updated"
+                      ? "selling price"
+                      : "cost price";
 
                   return (
                     <article
@@ -371,21 +566,21 @@ export default function SalesRecommendationsSection({
 
                               <div
                                 className="
-                      flex gap-2 overflow-x-auto pb-2
-                      [scrollbar-width:thin]
-                      [scrollbar-color:#cbd5e1_transparent]
-                      dark:[scrollbar-color:#475569_transparent]
-                    "
+                                  flex gap-2 overflow-x-auto pb-2
+                                  [scrollbar-width:thin]
+                                  [scrollbar-color:#cbd5e1_transparent]
+                                  dark:[scrollbar-color:#475569_transparent]
+                                "
                               >
                                 {item.analysis.metrics.map((metric, index) => (
                                   <div
                                     key={`${metric.label}-${index}`}
                                     className="
-                          min-w-[112px] shrink-0 rounded-lg
-                          border border-[#e9ecf1] bg-[#f8f9fb]
-                          px-3 py-2
-                          dark:border-white/10 dark:bg-white/[0.035]
-                        "
+                                      min-w-[112px] shrink-0 rounded-lg
+                                      border border-[#e9ecf1] bg-[#f8f9fb]
+                                      px-3 py-2
+                                      dark:border-white/10 dark:bg-white/[0.035]
+                                    "
                                   >
                                     <p className="truncate text-[10px] text-[#8490a0] dark:text-[#8492a9]">
                                       {metric.label}
@@ -448,93 +643,101 @@ export default function SalesRecommendationsSection({
                             </span>
                           </div>
 
-                          {/* Review status */}
+                          {/* Direct action status */}
                           <div className="mt-3 border-t border-[#edf0f4] pt-3 dark:border-white/10">
-                            {isApproved ? (
+                            {isApplied ? (
                               <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 <CircleCheck size={15} />
-                                Approved by business owner
+                                Action applied successfully
                               </div>
-                            ) : isDisapproved ? (
-                              <div className="flex items-center gap-2 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
-                                <Info size={15} />
-                                Marked as unsuitable
-                              </div>
-                            ) : (
-                              <>
-                                <p className="mb-2.5 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
-                                  Review this recommendation to see its proposed
-                                  action plan.
+                            ) : pendingCompletion ? (
+                              <div className="space-y-2">
+                                <p className="flex items-center gap-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                  <Info size={14} />
+                                  Product updated; status needs saving.
                                 </p>
 
-                                <div className="flex flex-wrap gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleReview(item, "approved")
-                                    }
-                                    disabled={
-                                      !isAdmin || reviewMutation.isPending
-                                    }
-                                    className="
-                          inline-flex items-center justify-center gap-1.5
-                          rounded-lg bg-emerald-600 px-3 py-2
-                          text-[11px] font-semibold text-white
-                          transition hover:bg-emerald-700
-                          disabled:cursor-not-allowed disabled:opacity-50
-                        "
-                                  >
-                                    {isReviewing ? (
-                                      <Loader2
-                                        size={13}
-                                        className="animate-spin"
-                                      />
-                                    ) : (
-                                      <ThumbsUp size={13} />
-                                    )}
-                                    Approve
-                                  </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleRetryCompletion(item.id)
+                                  }
+                                  disabled={isRetrying}
+                                  className="
+                                    inline-flex items-center justify-center gap-1.5
+                                    rounded-lg border border-amber-200
+                                    bg-amber-50 px-3 py-2
+                                    text-[11px] font-semibold text-amber-700
+                                    transition hover:bg-amber-100
+                                    disabled:cursor-not-allowed disabled:opacity-50
+                                    dark:border-amber-400/20
+                                    dark:bg-amber-400/10 dark:text-amber-300
+                                  "
+                                >
+                                  {isRetrying ? (
+                                    <Loader2
+                                      size={13}
+                                      className="animate-spin"
+                                    />
+                                  ) : (
+                                    <RefreshCw size={13} />
+                                  )}
+                                  Retry status update
+                                </button>
+                              </div>
+                            ) : canTakeAction ? (
+                              <>
+                                <p className="mb-2.5 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                                  Apply this recommendation directly to the
+                                  matching POS product.
+                                </p>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleReview(item, "disapproved")
-                                    }
-                                    disabled={
-                                      !isAdmin || reviewMutation.isPending
-                                    }
-                                    className="
-                          inline-flex items-center justify-center gap-1.5
-                          rounded-lg border border-[#e2e6ed] bg-white
-                          px-3 py-2 text-[11px] font-semibold text-[#697386]
-                          transition hover:border-rose-200 hover:bg-rose-50
-                          hover:text-rose-600
-                          disabled:cursor-not-allowed disabled:opacity-50
-                          dark:border-white/10 dark:bg-white/5
-                          dark:text-[#aab4c4]
-                          dark:hover:border-rose-400/30
-                          dark:hover:bg-rose-400/10 dark:hover:text-rose-300
-                        "
-                                  >
-                                    <ThumbsDown size={13} />
-                                    Disapprove
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openActionModal(item)}
+                                  disabled={
+                                    !isAdmin ||
+                                    productsLoading ||
+                                    completeMutation.isPending
+                                  }
+                                  className="
+                                    inline-flex items-center justify-center gap-1.5
+                                    rounded-lg bg-cyan-600 px-3 py-2
+                                    text-[11px] font-semibold text-white
+                                    transition hover:bg-cyan-700
+                                    disabled:cursor-not-allowed disabled:opacity-50
+                                  "
+                                >
+                                  <Pencil size={13} />
+                                  Update {isProductAction}
+                                </button>
 
                                 {!isAdmin && (
                                   <p className="mt-2 text-[10px] text-[#929baa] dark:text-[#8492a9]">
-                                    Only the business admin can review
-                                    recommendations.
+                                    Only the business admin can update products.
                                   </p>
                                 )}
                               </>
+                            ) : (
+                              <div>
+                                <p className="text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                                  This recommendation is informational and
+                                  doesn&rsquo;t have a direct product update
+                                  action.
+                                </p>
+
+                                {actionType && productsLoading && (
+                                  <p className="mt-1 text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                                    Checking available products...
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </div>
 
-                          {/* Approved action plan */}
-                          {isApproved && item.solution && (
-                            <div className="mt-3 overflow-hidden rounded-lg border border-emerald-200/70 bg-emerald-50/60 dark:border-emerald-400/15 dark:bg-emerald-400/[0.045]">
-                              {/* Expand / Collapse header */}
+                          {/* Recommendation solution / guidance */}
+                          {item.solution && (
+                            <div className="mt-3 overflow-hidden rounded-lg border border-cyan-200/70 bg-cyan-50/50 dark:border-cyan-400/15 dark:bg-cyan-400/[0.045]">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -546,20 +749,20 @@ export default function SalesRecommendationsSection({
                                 }
                                 aria-expanded={expandedPlans.includes(item.id)}
                                 className="
-        flex w-full items-center justify-between gap-3 p-3
-        text-left transition-colors
-        hover:bg-emerald-100/60
-        dark:hover:bg-emerald-400/[0.07]
-      "
+                                  flex w-full items-center justify-between gap-3 p-3
+                                  text-left transition-colors
+                                  hover:bg-cyan-100/60
+                                  dark:hover:bg-cyan-400/[0.07]
+                                "
                               >
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300">
                                     <ClipboardList size={14} />
                                   </div>
 
                                   <div className="min-w-0">
-                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                                      Approved action plan
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+                                      Suggested steps
                                     </p>
 
                                     <h4 className="truncate text-[13px] font-semibold text-[#344054] dark:text-[#e8ecf4]">
@@ -568,25 +771,16 @@ export default function SalesRecommendationsSection({
                                   </div>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-2">
-                                  <span className="hidden text-[10px] font-medium text-emerald-700 sm:inline dark:text-emerald-300">
-                                    {expandedPlans.includes(item.id)
-                                      ? "Hide details"
-                                      : "View plan"}
-                                  </span>
-
-                                  <ChevronDown
-                                    size={16}
-                                    className={`text-emerald-700 transition-transform duration-200 dark:text-emerald-300 ${
-                                      expandedPlans.includes(item.id)
-                                        ? "rotate-180"
-                                        : ""
-                                    }`}
-                                  />
-                                </div>
+                                <ChevronDown
+                                  size={16}
+                                  className={`shrink-0 text-cyan-700 transition-transform duration-200 dark:text-cyan-300 ${
+                                    expandedPlans.includes(item.id)
+                                      ? "rotate-180"
+                                      : ""
+                                  }`}
+                                />
                               </button>
 
-                              {/* Expandable content */}
                               <div
                                 className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${
                                   expandedPlans.includes(item.id)
@@ -595,7 +789,7 @@ export default function SalesRecommendationsSection({
                                 }`}
                               >
                                 <div className="min-h-0 overflow-hidden">
-                                  <div className="border-t border-emerald-200/70 px-3 pb-3 pt-3 dark:border-emerald-400/15">
+                                  <div className="border-t border-cyan-200/70 px-3 pb-3 pt-3 dark:border-cyan-400/15">
                                     {item.solution.steps.length > 0 && (
                                       <div className="space-y-2.5">
                                         {item.solution.steps.map(
@@ -604,7 +798,7 @@ export default function SalesRecommendationsSection({
                                               key={index}
                                               className="flex items-start gap-2"
                                             >
-                                              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-100 text-[10px] font-semibold text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300">
                                                 {index + 1}
                                               </span>
 
@@ -618,14 +812,14 @@ export default function SalesRecommendationsSection({
                                     )}
 
                                     {item.solution.expectedOutcome && (
-                                      <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200/70 bg-white/70 p-2.5 dark:border-emerald-400/15 dark:bg-white/[0.035]">
+                                      <div className="mt-3 flex items-start gap-2 rounded-lg border border-cyan-200/70 bg-white/70 p-2.5 dark:border-cyan-400/15 dark:bg-white/[0.035]">
                                         <ArrowUpRight
                                           size={14}
-                                          className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300"
+                                          className="mt-0.5 shrink-0 text-cyan-600 dark:text-cyan-300"
                                         />
 
                                         <div className="min-w-0">
-                                          <p className="text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                                          <p className="text-[9px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
                                             Expected outcome
                                           </p>
 
@@ -645,54 +839,187 @@ export default function SalesRecommendationsSection({
                     </article>
                   );
                 })}
-              </CardGrid>
-
-              {/* Load more / Show less */}
-              {/* {items.length > INITIAL_VISIBLE_ITEMS && (
-                <div className="mt-4 flex items-center justify-center gap-2">
-                  {visibleCount > INITIAL_VISIBLE_ITEMS && (
-                    <button
-                      type="button"
-                      onClick={handleShowLess}
-                      className="
-            inline-flex items-center gap-1.5 rounded-lg
-            border border-[#e2e6ed] bg-white px-4 py-2
-            text-xs font-semibold text-[#737b89]
-            transition hover:border-cyan-300 hover:bg-cyan-50
-            hover:text-cyan-700
-            dark:border-[#293750] dark:bg-[#182338]
-            dark:text-[#aab4c4] dark:hover:border-cyan-400/40
-            dark:hover:bg-cyan-400/10 dark:hover:text-cyan-300
-          "
-                    >
-                      <ChevronUp size={14} />
-                      Show less
-                    </button>
-                  )}
-
-                  {hasMoreVisibleItems && (
-                    <button
-                      type="button"
-                      onClick={handleLoadMore}
-                      className="
-            inline-flex items-center gap-1.5 rounded-lg
-            border border-cyan-200 bg-cyan-50 px-4 py-2
-            text-xs font-semibold text-cyan-700
-            transition hover:border-cyan-300 hover:bg-cyan-100
-            dark:border-cyan-400/20 dark:bg-cyan-400/10
-            dark:text-cyan-300 dark:hover:bg-cyan-400/20
-          "
-                    >
-                      Load more
-                      <ChevronDown size={14} />
-                    </button>
-                  )}
-                </div>
-              )} */}
+              </SingleCardGrid>
             </AiSectionBody>
           )}
         </div>
       </div>
+
+      {/* Update price modal */}
+      {selectedAction && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeActionModal();
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sales-action-modal-title"
+            className="
+              w-full max-w-md overflow-hidden rounded-2xl
+              border border-[#e2e6ed] bg-white shadow-xl
+              dark:border-white/10 dark:bg-[#161d2e]
+            "
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#edf0f4] px-5 py-4 dark:border-white/10">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300">
+                  <Pencil size={17} />
+                </div>
+
+                <div className="min-w-0">
+                  <h3
+                    id="sales-action-modal-title"
+                    className="text-sm font-semibold text-[#273244] dark:text-[#e8ecf4]"
+                  >
+                    Update{" "}
+                    {selectedAction.actionType === "price-updated"
+                      ? "selling price"
+                      : "cost price"}
+                  </h3>
+
+                  <p className="mt-0.5 truncate text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                    {selectedAction.product.name}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeActionModal}
+                disabled={isUpdatingProduct}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-[#8993a3] transition hover:bg-[#f3f5f8] hover:text-[#344054] disabled:opacity-50 dark:hover:bg-white/5 dark:hover:text-white"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="space-y-4 px-5 py-4">
+              <div className="rounded-xl border border-cyan-200/70 bg-cyan-50/60 p-3 dark:border-cyan-400/15 dark:bg-cyan-400/[0.06]">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+                  Recommendation
+                </p>
+
+                <p className="mt-1 text-[12px] font-semibold text-[#344054] dark:text-[#e8ecf4]">
+                  {selectedAction.item.recommendation.title}
+                </p>
+
+                <p className="mt-1 text-[11px] leading-relaxed text-[#657184] dark:text-[#aab4c4]">
+                  {selectedAction.item.recommendation.description}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#e9ecf1] bg-[#f8f9fb] p-3 dark:border-white/10 dark:bg-white/[0.035]">
+                <p className="text-[10px] text-[#8993a3] dark:text-[#9ca9bc]">
+                  Current{" "}
+                  {selectedAction.actionType === "price-updated"
+                    ? "selling price"
+                    : "cost price"}
+                </p>
+
+                <p className="mt-1 text-lg font-semibold tabular-nums text-[#273244] dark:text-[#e8ecf4]">
+                  Rs.{" "}
+                  {new Intl.NumberFormat("en-NP", {
+                    maximumFractionDigits: 2,
+                  }).format(getCurrentValue(selectedAction))}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sales-recommendation-new-value"
+                  className="mb-2 block text-xs font-semibold text-[#465164] dark:text-[#d4dbea]"
+                >
+                  New{" "}
+                  {selectedAction.actionType === "price-updated"
+                    ? "selling price"
+                    : "cost price"}
+                </label>
+
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#8993a3]">
+                    Rs.
+                  </span>
+
+                  <input
+                    id="sales-recommendation-new-value"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    value={newValue}
+                    onChange={(event) => setNewValue(event.target.value)}
+                    disabled={isUpdatingProduct}
+                    placeholder="Enter new amount"
+                    className="
+                      w-full rounded-lg border border-[#dce1e9]
+                      bg-white py-2.5 pl-11 pr-3 text-sm
+                      font-semibold tabular-nums text-[#273244]
+                      outline-none transition
+                      focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100
+                      disabled:opacity-60
+                      dark:border-white/10 dark:bg-[#101827]
+                      dark:text-[#e8ecf4] dark:focus:border-cyan-400/50
+                      dark:focus:ring-cyan-400/10
+                    "
+                  />
+                </div>
+
+                <p className="mt-1.5 text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                  Enter the amount you want to apply to this product.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[#edf0f4] px-5 py-3.5 dark:border-white/10">
+              <button
+                type="button"
+                onClick={closeActionModal}
+                disabled={isUpdatingProduct}
+                className="
+                  rounded-lg border border-[#e2e6ed] bg-white
+                  px-3.5 py-2 text-[11px] font-semibold text-[#697386]
+                  transition hover:bg-[#f8f9fb]
+                  disabled:cursor-not-allowed disabled:opacity-50
+                  dark:border-white/10 dark:bg-white/5 dark:text-[#aab4c4]
+                  dark:hover:bg-white/10
+                "
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleApplyAction()}
+                disabled={isUpdatingProduct || !newValue.trim()}
+                className="
+                  inline-flex items-center justify-center gap-1.5
+                  rounded-lg bg-cyan-600 px-4 py-2
+                  text-[11px] font-semibold text-white
+                  transition hover:bg-cyan-700
+                  disabled:cursor-not-allowed disabled:opacity-50
+                "
+              >
+                {isUpdatingProduct ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <Check size={13} />
+                    Apply update
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

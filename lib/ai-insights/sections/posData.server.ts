@@ -436,3 +436,50 @@ export async function fetchMenu(token: string): Promise<MenuProduct[]> {
     };
   });
 }
+
+export interface DailyProductSales {
+  date: string;
+  rows: SalesByItemRow[];
+}
+
+export async function fetchDailyProductSales(
+  token: string,
+  { startDate, endDate }: DateWindow,
+  concurrency = 5,
+): Promise<DailyProductSales[]> {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error("Daily sales concurrency must be a positive integer.");
+  }
+
+  if (startDate > endDate) {
+    throw new Error("Daily sales start date must not be after end date.");
+  }
+
+  const dates: string[] = [];
+
+  // Include every calendar day, even days with no sales.
+  for (let date = startDate; date <= endDate; date = shiftIsoDate(date, 1)) {
+    dates.push(date);
+  }
+
+  const results: DailyProductSales[] = [];
+
+  // Fetch a limited number of daily reports concurrently.
+  for (let i = 0; i < dates.length; i += concurrency) {
+    const batch = dates.slice(i, i + concurrency);
+
+    const batchResults = await Promise.all(
+      batch.map(async (date) => ({
+        date,
+        rows: await fetchSalesRows(token, {
+          startDate: date,
+          endDate: date,
+        }),
+      })),
+    );
+
+    results.push(...batchResults);
+  }
+
+  return results;
+}

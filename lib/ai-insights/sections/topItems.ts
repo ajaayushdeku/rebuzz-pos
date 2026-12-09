@@ -1,6 +1,7 @@
 import {
   num,
   productMatcher,
+  type DateWindow,
   type MenuProduct,
   type SalesByItemRow,
 } from "./shared";
@@ -16,14 +17,13 @@ export const TOP_ITEMS_BATCH_SIZE = 3;
 export const TOP_ITEMS_MAX_ITEMS = 15;
 export const TOP_ITEMS_MAX_BATCHES = TOP_ITEMS_MAX_ITEMS / TOP_ITEMS_BATCH_SIZE;
 
-export const TOP_ITEMS_VERSION = "v1";
+export const TOP_ITEMS_VERSION = "v2";
 
 export type TopItemStrategyType =
   | "promotion"
   | "pricing"
   | "combo"
-  | "upsell"
-  | "visibility";
+  | "visibility_upsell";
 
 export interface TopItemStrategy {
   type: TopItemStrategyType;
@@ -47,6 +47,98 @@ export interface TopItemRecommendation extends RankedTopItem {
   strategies: TopItemStrategy[];
 }
 
+export interface DailyProductSales {
+  date: string;
+  rows: SalesByItemRow[];
+}
+
+interface ComparisonMetric {
+  current: number;
+  previous: number | null;
+  change: number | null;
+  changePercent: number | null;
+  comparisonAvailable: boolean;
+}
+
+interface TopItemDailyTrend {
+  date: string;
+  unitsSold: number;
+  revenue: number;
+}
+
+interface TopItemWeeklyTrend {
+  weekStart: string;
+  weekEnd: string;
+  unitsSold: number;
+  revenue: number;
+}
+
+type PerformanceHighlightCode =
+  | "strong_performer"
+  | "high_demand"
+  | "declining_sales"
+  | "high_profit_margin"
+  | "low_profit_margin"
+  | "consistent_performance";
+
+type PerformanceHighlightTone =
+  | "success"
+  | "info"
+  | "warning"
+  | "danger"
+  | "neutral";
+
+interface PerformanceHighlight {
+  code: PerformanceHighlightCode;
+  label: string;
+  tone: PerformanceHighlightTone;
+}
+
+export interface TopItemAnalytics {
+  itemId: string;
+  productId: string;
+
+  metrics: {
+    unitsSold: ComparisonMetric;
+    revenue: ComparisonMetric;
+    netProfit: ComparisonMetric;
+    averageSellingPrice: ComparisonMetric;
+    revenueSharePct: ComparisonMetric;
+    profitMarginPct: ComparisonMetric;
+  };
+
+  trend: {
+    daily: TopItemDailyTrend[];
+    weekly: TopItemWeeklyTrend[];
+  };
+
+  bestSellingDay: {
+    date: string;
+    unitsSold: number;
+    revenue: number;
+  } | null;
+
+  averageDailyUnitsSold: number;
+  performanceHighlight: PerformanceHighlight;
+}
+
+export interface TopItemsAnalytics {
+  schemaVersion: "v1";
+  calculatedAt: string;
+  currency: string;
+  periodDayCount: number;
+
+  businessRevenue: ComparisonMetric;
+  previousBusinessRevenue: number | null;
+
+  previousPeriod: {
+    start: string;
+    end: string;
+  };
+
+  items: TopItemAnalytics[];
+}
+
 interface ProductTotals {
   product: MenuProduct;
   units: number;
@@ -55,12 +147,258 @@ interface ProductTotals {
   itemDiscount: number;
 }
 
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function roundPercent(value: number): number {
+  return Number(value.toFixed(1));
+}
+
+function comparisonMetric(
+  current: number,
+  previous: number | null,
+): ComparisonMetric {
+  const safeCurrent = roundMoney(current);
+
+  // A zero or unavailable previous value is not a meaningful
+  // percentage-comparison baseline.
+  if (previous === null || !Number.isFinite(previous) || previous <= 0) {
+    return {
+      current: safeCurrent,
+      previous: previous === null ? null : roundMoney(previous),
+      change: null,
+      changePercent: null,
+      comparisonAvailable: false,
+    };
+  }
+
+  const change = safeCurrent - previous;
+
+  return {
+    current: safeCurrent,
+    previous: roundMoney(previous),
+    change: roundMoney(change),
+    changePercent: roundPercent((change / previous) * 100),
+    comparisonAvailable: true,
+  };
+}
+
+function calendarDayCount(window: DateWindow): number {
+  const start = new Date(`${window.startDate}T00:00:00.000Z`);
+  const end = new Date(`${window.endDate}T00:00:00.000Z`);
+
+  return Math.max(
+    0,
+    Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1,
+  );
+}
+
+function shiftDate(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Monday is the first day of each calendar week. */
+function weekStartDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  const day = date.getUTCDay();
+  const daysSinceMonday = (day + 6) % 7;
+
+  date.setUTCDate(date.getUTCDate() - daysSinceMonday);
+
+  return date.toISOString().slice(0, 10);
+}
+
+function aggregateBusinessRevenue(rows: SalesByItemRow[]): number {
+  return rows.reduce((total, row) => total + num(row.totalRevenue), 0);
+}
+
+function aggregateProductTotals(
+  rows: SalesByItemRow[],
+  menu: MenuProduct[],
+): Map<string, { units: number; revenue: number; netProfit: number }> {
+  const matchProduct = productMatcher(menu);
+  const totals = new Map<
+    string,
+    { units: number; revenue: number; netProfit: number }
+  >();
+
+  for (const row of rows) {
+    const product = matchProduct(row.itemName ?? "");
+    if (!product) continue;
+
+    const units = num(row.count);
+    if (units <= 0) continue;
+
+    const existing = totals.get(product.id) ?? {
+      units: 0,
+      revenue: 0,
+      netProfit: 0,
+    };
+
+    existing.units += units;
+    existing.revenue += num(row.totalRevenue);
+    existing.netProfit += num(row.netProfit);
+
+    totals.set(product.id, existing);
+  }
+
+  return totals;
+}
+
+function aggregateDailyTrend(
+  productId: string,
+  dailySales: DailyProductSales[],
+  menu: MenuProduct[],
+): TopItemDailyTrend[] {
+  const matchProduct = productMatcher(menu);
+
+  return dailySales.map(({ date, rows }) => {
+    let unitsSold = 0;
+    let revenue = 0;
+
+    for (const row of rows) {
+      const product = matchProduct(row.itemName ?? "");
+
+      if (product?.id !== productId) continue;
+
+      unitsSold += num(row.count);
+      revenue += num(row.totalRevenue);
+    }
+
+    return {
+      date,
+      unitsSold: roundMoney(unitsSold),
+      revenue: roundMoney(revenue),
+    };
+  });
+}
+
+function aggregateWeeklyTrend(
+  daily: TopItemDailyTrend[],
+  period: DateWindow,
+): TopItemWeeklyTrend[] {
+  const weeks = new Map<
+    string,
+    { weekStart: string; weekEnd: string; unitsSold: number; revenue: number }
+  >();
+
+  for (const day of daily) {
+    const monday = weekStartDate(day.date);
+
+    const existing = weeks.get(monday) ?? {
+      weekStart: monday,
+      weekEnd: shiftDate(monday, 6),
+      unitsSold: 0,
+      revenue: 0,
+    };
+
+    existing.unitsSold += day.unitsSold;
+    existing.revenue += day.revenue;
+
+    weeks.set(monday, existing);
+  }
+
+  return [...weeks.values()]
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+    .map((week) => ({
+      ...week,
+      // Clip the first and last calendar weeks to the selected period.
+      weekStart:
+        week.weekStart < period.startDate ? period.startDate : week.weekStart,
+      weekEnd: week.weekEnd > period.endDate ? period.endDate : week.weekEnd,
+      unitsSold: roundMoney(week.unitsSold),
+      revenue: roundMoney(week.revenue),
+    }));
+}
+
+function getBestSellingDay(
+  daily: TopItemDailyTrend[],
+): TopItemAnalytics["bestSellingDay"] {
+  const best = daily.reduce<TopItemDailyTrend | null>((current, day) => {
+    if (day.unitsSold <= 0) return current;
+
+    if (!current || day.unitsSold > current.unitsSold) {
+      return day;
+    }
+
+    return current;
+  }, null);
+
+  return best
+    ? {
+        date: best.date,
+        unitsSold: best.unitsSold,
+        revenue: best.revenue,
+      }
+    : null;
+}
+
+function getPerformanceHighlight(
+  rank: number,
+  unitsChange: ComparisonMetric,
+  profitMarginPct: number,
+  unitRank: number,
+  totalItems: number,
+): PerformanceHighlight {
+  if (
+    unitsChange.comparisonAvailable &&
+    unitsChange.changePercent !== null &&
+    unitsChange.changePercent <= -20
+  ) {
+    return {
+      code: "declining_sales",
+      label: "Declining Sales",
+      tone: "danger",
+    };
+  }
+
+  if (profitMarginPct >= 30) {
+    return {
+      code: "high_profit_margin",
+      label: "High Profit Margin",
+      tone: "success",
+    };
+  }
+
+  if (profitMarginPct < 15) {
+    return {
+      code: "low_profit_margin",
+      label: "Low Profit Margin",
+      tone: "warning",
+    };
+  }
+
+  if (totalItems > 0 && unitRank / totalItems <= 0.25) {
+    return {
+      code: "high_demand",
+      label: "High Demand",
+      tone: "info",
+    };
+  }
+
+  if (rank <= 3) {
+    return {
+      code: "strong_performer",
+      label: "Strong Performer",
+      tone: "success",
+    };
+  }
+
+  return {
+    code: "consistent_performance",
+    label: "Consistent Performance",
+    tone: "neutral",
+  };
+}
+
 const STRATEGY_TYPES: TopItemStrategyType[] = [
   "promotion",
   "pricing",
   "combo",
-  "upsell",
-  "visibility",
+  "visibility_upsell",
 ];
 
 /**
@@ -156,6 +494,157 @@ export function rankTopItems(
     }));
 }
 
+export function buildTopItemsAnalytics({
+  rankedItems,
+  currentRows,
+  previousRows,
+  dailySales,
+  menu,
+  period,
+  previousPeriod,
+  currency,
+  idPrefix,
+}: {
+  rankedItems: RankedTopItem[];
+  currentRows: SalesByItemRow[];
+  previousRows: SalesByItemRow[];
+  dailySales: DailyProductSales[];
+  menu: MenuProduct[];
+  period: DateWindow;
+  previousPeriod: DateWindow;
+  currency: string;
+  idPrefix: string;
+}): TopItemsAnalytics {
+  const currentTotals = aggregateProductTotals(currentRows, menu);
+  const previousTotals = aggregateProductTotals(previousRows, menu);
+
+  const currentBusinessRevenue = aggregateBusinessRevenue(currentRows);
+  const previousBusinessRevenue = aggregateBusinessRevenue(previousRows);
+
+  const currentBusinessMetric = comparisonMetric(
+    currentBusinessRevenue,
+    previousBusinessRevenue,
+  );
+
+  // Rank products by units sold separately for the demand highlight.
+  const unitRanks = new Map(
+    [...rankedItems]
+      .sort((a, b) => b.units - a.units)
+      .map((item, index) => [item.id, index + 1]),
+  );
+
+  const items: TopItemAnalytics[] = rankedItems
+    .slice(0, TOP_ITEMS_MAX_ITEMS)
+    .map((item) => {
+      const current = currentTotals.get(item.id) ?? {
+        units: 0,
+        revenue: 0,
+        netProfit: 0,
+      };
+
+      const previous = previousTotals.get(item.id) ?? {
+        units: 0,
+        revenue: 0,
+        netProfit: 0,
+      };
+
+      const averageSellingPrice =
+        current.units > 0 ? current.revenue / current.units : 0;
+
+      const previousAverageSellingPrice =
+        previous.units > 0 ? previous.revenue / previous.units : 0;
+
+      const revenueSharePct =
+        currentBusinessRevenue > 0
+          ? (current.revenue / currentBusinessRevenue) * 100
+          : 0;
+
+      const previousRevenueSharePct =
+        previousBusinessRevenue > 0
+          ? (previous.revenue / previousBusinessRevenue) * 100
+          : 0;
+
+      const profitMarginPct =
+        current.revenue > 0 ? (current.netProfit / current.revenue) * 100 : 0;
+
+      const previousProfitMarginPct =
+        previous.revenue > 0
+          ? (previous.netProfit / previous.revenue) * 100
+          : 0;
+
+      const daily = aggregateDailyTrend(item.id, dailySales, menu);
+      const weekly = aggregateWeeklyTrend(daily, period);
+
+      const unitsMetric = comparisonMetric(current.units, previous.units);
+      const revenueMetric = comparisonMetric(current.revenue, previous.revenue);
+      const profitMetric = comparisonMetric(
+        current.netProfit,
+        previous.netProfit,
+      );
+
+      return {
+        // Keep this ID consistent across batches so the analytics
+        // snapshot can be associated with the saved recommendation.
+        itemId: `${idPrefix}-${item.id}`,
+        productId: item.id,
+
+        metrics: {
+          unitsSold: unitsMetric,
+          revenue: revenueMetric,
+          netProfit: profitMetric,
+          averageSellingPrice: comparisonMetric(
+            averageSellingPrice,
+            previous.units > 0 ? previousAverageSellingPrice : null,
+          ),
+          revenueSharePct: comparisonMetric(
+            revenueSharePct,
+            previousBusinessRevenue > 0 ? previousRevenueSharePct : null,
+          ),
+          profitMarginPct: comparisonMetric(
+            profitMarginPct,
+            previous.revenue > 0 ? previousProfitMarginPct : null,
+          ),
+        },
+
+        trend: {
+          daily,
+          weekly,
+        },
+
+        bestSellingDay: getBestSellingDay(daily),
+
+        averageDailyUnitsSold: roundMoney(
+          current.units / Math.max(1, calendarDayCount(period)),
+        ),
+
+        performanceHighlight: getPerformanceHighlight(
+          item.rank,
+          unitsMetric,
+          profitMarginPct,
+          unitRanks.get(item.id) ?? rankedItems.length,
+          rankedItems.length,
+        ),
+      };
+    });
+
+  return {
+    schemaVersion: "v1",
+    calculatedAt: new Date().toISOString(),
+    currency,
+    periodDayCount: calendarDayCount(period),
+
+    businessRevenue: currentBusinessMetric,
+    previousBusinessRevenue: roundMoney(previousBusinessRevenue),
+
+    previousPeriod: {
+      start: previousPeriod.startDate,
+      end: previousPeriod.endDate,
+    },
+
+    items,
+  };
+}
+
 /** Select a three-product batch from the complete ranked list. */
 export function getTopItemsBatch(
   rankedItems: RankedTopItem[],
@@ -190,7 +679,8 @@ For EVERY product supplied, generate exactly four distinct,
 practical strategies that could help the business sell more
 of that product while maintaining or improving profitability.
 
-Consider these strategy types:
+Consider these four strategy categories. Generate exactly
+one strategy from each category for every product.
 
 1. promotion:
    Offers, campaigns, limited-time deals, or loyalty incentives.
@@ -203,9 +693,10 @@ Consider these strategy types:
    Pairing the product with a complementary product from
    the supplied menu.
 
-4. upsell:
-   Ways staff can encourage customers to add, upgrade,
-   or purchase the product.
+4. visibility_upsell:
+   Improving product visibility, staff recommendations,
+   add-ons, upgrades, or ways to encourage customers to
+   purchase the product.
 
 You may use visibility instead of a strategy type above
 when it provides a more useful and realistic opportunity.

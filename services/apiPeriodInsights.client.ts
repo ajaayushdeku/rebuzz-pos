@@ -1,5 +1,5 @@
 import { aiErrorMessage, AiInsightsError } from "./apiAiInsights.client";
-
+import type { TopItemsAnalytics } from "@/lib/ai-insights/sections/topItems";
 /**
  * The browser's side of the period routes: reading stored insights, and asking
  * for new ones.
@@ -44,22 +44,16 @@ export interface PeriodList {
 export interface StoredSection<T = unknown> {
   period: { kind: PeriodKind; id: string };
   section: string;
-  /**
-   * The prompt that produced it.
-   *
-   * Compared with the version the app now ships: when they differ there is a
-   * better analysis available, which is offered rather than generated — nobody's
-   * quota should be spent by a deployment.
-   */
   promptVersion: string;
   items: T[];
 
   resultType?: "insight" | "empty_state_guidance";
   extra?: Record<string, unknown> | null;
 
-  /** Why there are no cards, when there are none: "NO_SALES". */
+  /** System-calculated analytics snapshot, currently used by Top Items. */
+  analytics?: TopItemsAnalytics | null;
+
   reason?: string;
-  /** The figures the answer was based on, for "based on 1,240 orders". */
   basis: Record<string, unknown> | null;
   model: string | null;
   provider: string | null;
@@ -171,6 +165,17 @@ export interface ReviewSalesRecommendationRequest {
   promptVersion: string;
   suggestionId: string;
   decision: SalesRecommendationDecision;
+}
+
+export interface CompleteSalesRecommendationActionRequest {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  actionType: "price-updated" | "cost-price-updated";
+  productId: string;
+  previousValue: number;
+  appliedValue: number;
 }
 
 /**
@@ -330,6 +335,40 @@ export const reviewSalesRecommendation = async ({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision }),
+        cache: "no-store",
+      },
+    ),
+  );
+
+/**
+ * Record that a Sales Recommendation action was successfully applied
+ * to a POS product.
+ *
+ * The product update itself is handled by the existing POS product API.
+ * This endpoint only persists the completed action against the recommendation.
+ */
+export const completeSalesRecommendationAction = async ({
+  kind,
+  id,
+  promptVersion,
+  suggestionId,
+  actionType,
+  productId,
+  previousValue,
+  appliedValue,
+}: CompleteSalesRecommendationActionRequest): Promise<StoredSection> =>
+  read(
+    await fetch(
+      `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/sales-recommendations/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/complete`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType,
+          productId,
+          previousValue,
+          appliedValue,
+        }),
         cache: "no-store",
       },
     ),

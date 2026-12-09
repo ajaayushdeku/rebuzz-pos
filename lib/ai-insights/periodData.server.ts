@@ -243,6 +243,8 @@ export interface StoreInput {
   promptVersion: string;
   /** The finished cards. Not the model's raw answer — see `generateSection`. */
   items: unknown[];
+  /** System-calculated analytics, currently used only by Top Items. */
+  analytics?: Record<string, unknown> | null;
   /** Anything else the section returns beside its cards: windows, reasons. */
   extra?: Record<string, unknown> | null;
   /** The figures behind it, kept so the answer stays explicable later. */
@@ -374,6 +376,13 @@ export async function storeSection(input: StoreInput): Promise<StoreResult> {
   );
   if (!url) return { ok: false, response: unavailable() };
 
+  console.log("[Top Items] storeSection:", {
+    exists: Boolean(input.analytics),
+    itemCount: Array.isArray(input.analytics?.items)
+      ? input.analytics.items.length
+      : undefined,
+  });
+
   return post(
     url,
     input.token,
@@ -382,6 +391,7 @@ export async function storeSection(input: StoreInput): Promise<StoreResult> {
       resultType: input.resultType ?? "insight",
       promptVersion: input.promptVersion,
       items: input.items,
+      ...(input.analytics ? { analytics: input.analytics } : {}),
       ...(input.extra ? { extra: input.extra } : {}),
       ...(input.basis ? { basis: input.basis } : {}),
       ...(input.model ? { model: input.model } : {}),
@@ -406,10 +416,12 @@ export async function storeSection(input: StoreInput): Promise<StoreResult> {
  * caller then answers from the same shape a later read will give it, so a freshly
  * generated section and a stored one cannot render differently.
  */
+
 export async function generateSection(
   input: DraftInput & {
     basis?: Record<string, unknown>;
     extra?: Record<string, unknown> | null;
+    analytics?: Record<string, unknown> | null;
     noMore?: boolean;
     resolve: (answer: unknown, draft: Draft) => unknown[];
   },
@@ -419,6 +431,13 @@ export async function generateSection(
 
   const items = input.resolve(drafted.draft.answer, drafted.draft);
 
+  console.log("[Top Items] generateSection:", {
+    exists: Boolean(input.analytics),
+    itemCount: Array.isArray(input.analytics?.items)
+      ? input.analytics.items.length
+      : undefined,
+  });
+
   return storeSection({
     token: input.token,
     kind: input.kind,
@@ -427,6 +446,7 @@ export async function generateSection(
     promptVersion: input.promptVersion,
     mode: input.mode,
     items,
+    analytics: input.analytics,
     extra: input.extra ?? null,
     basis: input.basis,
     model: drafted.draft.model,

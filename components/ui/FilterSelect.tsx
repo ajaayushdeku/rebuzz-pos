@@ -198,7 +198,7 @@ export function FilterSelect({
         <span
           className={`flex min-w-0 flex-1 items-center  ${periodSelectorSpread} gap-1.5`}
         >
-          <span className="truncate text-[11px] sm:text-[13px] lg:text-sm">
+          <span className="truncate text-[9px] sm:text-[12px] lg:text-[13px]">
             {selected?.label ?? placeholder}
           </span>
           {selected?.suffix}

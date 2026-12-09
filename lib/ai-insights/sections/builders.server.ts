@@ -7,6 +7,7 @@ import {
   currencySymbol,
   fetchCustomerHistory,
   fetchCustomers,
+  fetchDailyProductSales,
   fetchEmployees,
   fetchMenu,
   fetchReportBills,
@@ -84,6 +85,7 @@ import {
   TOP_ITEMS_MAX_BATCHES,
   rankTopItems,
   getTopItemsBatch,
+  buildTopItemsAnalytics,
   topItemsBriefing,
   parseTopItems,
 } from "@/lib/ai-insights/sections/topItems";
@@ -141,6 +143,7 @@ export interface BuiltSection {
   basis: Record<string, unknown>;
   /** Anything the UI reads beside the cards — the windows described, mainly. */
   extra?: Record<string, unknown> | null;
+  analytics?: Record<string, unknown> | null;
   /**
    * The join: the model's answer becomes the cards the UI reads.
    *
@@ -708,23 +711,24 @@ const staffing: SectionBuilder = async ({ token, period, windows }) => {
  * - Units sold: 35%
  * - Revenue: 20%
  *
- * The AI does not decide which products are top-performing. It receives only
- * the products selected by the ranking system and generates strategies to
- * help the business maintain or improve their performance.
- *
- * Results are delivered in batches of three, up to fifteen products.
+ * Analytics are calculated separately by the system for the complete ranked
+ * list. The AI only generates strategies for the requested batch.
  */
 const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
-  const [salesRows, menu] = await Promise.all([
-    fetchSalesRows(token, windows.current),
-    fetchMenu(token),
-  ]);
+  const [currentRows, previousRows, dailySales, menu, currency] =
+    await Promise.all([
+      fetchSalesRows(token, windows.current),
+      fetchSalesRows(token, windows.previous),
+      fetchDailyProductSales(token, windows.current),
+      fetchMenu(token),
+      currencySymbol(),
+    ]);
 
   // Rank all products first. Ranking is entirely system-controlled.
-  const rankedItems = rankTopItems(salesRows, menu);
+  const rankedItems = rankTopItems(currentRows, menu);
 
   if (rankedItems.length === 0) {
-    const hasSales = salesRows.some((row) => Number(row.count) > 0);
+    const hasSales = currentRows.some((row) => Number(row.count) > 0);
 
     return {
       empty: true,
@@ -738,11 +742,29 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
     };
   }
 
+  // Calculate analytics for EVERY ranked product, not just this batch.
+  const analytics = buildTopItemsAnalytics({
+    rankedItems,
+    currentRows,
+    previousRows,
+    dailySales,
+    menu,
+    period: windows.current,
+    previousPeriod: windows.previous,
+    currency,
+    idPrefix: `top-items-${period.id}`,
+  });
+
+  console.log("[Top Items] Analytics built:", {
+    isObject: Boolean(analytics),
+    itemCount: analytics?.items?.length,
+    businessRevenue: analytics?.businessRevenue,
+  });
+
   // Select only the products belonging to the requested batch.
   const candidates = getTopItemsBatch(rankedItems, batch);
 
   // No candidates means there are no more products to generate strategies for.
-  // Return an empty result instead of sending an empty prompt to the AI.
   if (candidates.length === 0) {
     return {
       empty: true,
@@ -777,7 +799,7 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
     systemInstruction: TOP_ITEMS_PROMPT,
     responseSchema: TOP_ITEMS_SCHEMA,
 
-    briefing: topItemsBriefing(candidates, await currencySymbol(), menu),
+    briefing: topItemsBriefing(candidates, currency, menu),
 
     basis: {
       totalRanked: rankedItems.length,
@@ -797,8 +819,12 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
       completionReason,
     },
 
+    // This is system-generated data, separate from AI-generated cards.
+    analytics: { ...analytics },
+
+    // Product-based IDs remain stable across batches.
     resolve: (answer) =>
-      parseTopItems(answer, candidates, `top-items-${period.id}-b${batch + 1}`),
+      parseTopItems(answer, candidates, `top-items-${period.id}`),
   };
 };
 
