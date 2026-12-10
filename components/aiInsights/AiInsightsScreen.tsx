@@ -712,6 +712,8 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           isAdmin={isAdmin}
           products={products}
           productsLoading={productsLoading}
+          productLimitLoading={productLimitLoading}
+          limitReached={atLimit}
           completeMutation={completeSalesRecommendationMutation}
           resultType={salesRecommendations.data?.resultType}
           explanation={

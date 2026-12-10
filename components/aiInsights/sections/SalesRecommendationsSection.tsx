@@ -40,6 +40,8 @@ import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 import type { Product } from "@/lib/types/product";
 import { updateProduct } from "@/services/product/apiProduct.client";
 
+import ProductFormModal from "@/components/product/ProductFormModal";
+
 import {
   AiSectionBody,
   SingleCardGrid,
@@ -47,6 +49,7 @@ import {
   SectionMoreButton,
   SectionRefreshButton,
 } from "../parts";
+import { FREE_PRODUCT_LIMIT } from "@/lib/config/plans";
 
 const KIND = {
   warning: {
@@ -132,15 +135,36 @@ function formatMetric(value: number, format: string) {
   return formatted;
 }
 
-function normalizeName(value: string) {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
+/**
+ * Only allow actions for recommendations that have a verified catalog match.
+ * Selling-price actions additionally require a valid suggested price.
+ */
 function getActionType(item: SalesRecommendation): ActionType | null {
-  if (item.subject.type !== "item") return null;
+  if (
+    item.subject.type !== "item" ||
+    item.catalog?.status !== "matched" ||
+    !item.catalog.productId
+  ) {
+    return null;
+  }
 
   if (item.recommendation.type === "pricing") {
-    return "price-updated";
+    const suggestedPrice = item.recommendation.suggestedPrice;
+    const costPrice = item.catalog.costPrice;
+
+    if (
+      typeof suggestedPrice === "number" &&
+      Number.isFinite(suggestedPrice) &&
+      suggestedPrice > 0 &&
+      typeof costPrice === "number" &&
+      Number.isFinite(costPrice) &&
+      suggestedPrice > costPrice &&
+      suggestedPrice !== item.catalog.currentPrice
+    ) {
+      return "price-updated";
+    }
+
+    return null;
   }
 
   if (item.recommendation.type === "cost") {
@@ -150,24 +174,29 @@ function getActionType(item: SalesRecommendation): ActionType | null {
   return null;
 }
 
-function getMatchingProduct(
+/**
+ * The backend-generated catalog product ID is the source of truth.
+ * Verify it against the currently loaded POS products before updating.
+ */
+function getVerifiedCatalogProduct(
   item: SalesRecommendation,
   products: Product[],
 ): Product | null {
-  if (item.subject.type !== "item") return null;
+  if (
+    item.subject.type !== "item" ||
+    item.catalog?.status !== "matched" ||
+    !item.catalog.productId
+  ) {
+    return null;
+  }
 
-  const matchingProducts = products.filter(
-    (product) =>
-      normalizeName(product.name) === normalizeName(item.subject.name),
+  const product = products.find(
+    (product) => product.id === item.catalog!.productId,
   );
 
-  // Never guess when multiple products have the same name.
-  if (matchingProducts.length !== 1) return null;
-
-  const product = matchingProducts[0];
-
-  // Parent-level price updates should not affect variant products.
-  if (product.variants?.length) return null;
+  if (!product || product.variants?.length) {
+    return null;
+  }
 
   return product;
 }
@@ -181,6 +210,8 @@ export default function SalesRecommendationsSection({
   isAdmin,
   products,
   productsLoading,
+  productLimitLoading,
+  limitReached,
   completeMutation,
   explanation,
   recommendations = [],
@@ -194,6 +225,8 @@ export default function SalesRecommendationsSection({
   isAdmin: boolean;
   products: Product[];
   productsLoading: boolean;
+  productLimitLoading: boolean;
+  limitReached: boolean;
   completeMutation: CompleteMutation;
   explanation?: string | null;
   recommendations?: string[];
@@ -213,6 +246,9 @@ export default function SalesRecommendationsSection({
   const [selectedAction, setSelectedAction] = useState<SelectedAction | null>(
     null,
   );
+
+  const [catalogItemToCreate, setCatalogItemToCreate] =
+    useState<SalesRecommendation | null>(null);
 
   const [newValue, setNewValue] = useState("");
   const [isUpdatingProduct, setIsUpdatingProduct] = useState(false);
@@ -241,15 +277,49 @@ export default function SalesRecommendationsSection({
     }
 
     const actionType = getActionType(item);
-    const product = getMatchingProduct(item, products);
+    const product = getVerifiedCatalogProduct(item, products);
 
     if (!actionType || !product) {
       toast.error("A matching, non-variant product could not be identified.");
       return;
     }
 
-    setSelectedAction({ item, product, actionType });
-    setNewValue(String(getCurrentValue({ item, product, actionType })));
+    const action = { item, product, actionType };
+
+    setSelectedAction(action);
+
+    // Use the AI suggestion as a starting value.
+    // The admin must still review and confirm it.
+    setNewValue(
+      actionType === "price-updated"
+        ? String(item.recommendation.suggestedPrice)
+        : String(product.costPrice ?? 0),
+    );
+  };
+
+  const openCatalogCreation = (item: SalesRecommendation) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can create products.");
+      return;
+    }
+
+    if (productLimitLoading) {
+      toast.error("Please wait while your product limit is being checked.");
+      return;
+    }
+
+    if (limitReached) {
+      toast.error(
+        `You've reached the free plan limit of ${FREE_PRODUCT_LIMIT} products. Upgrade your plan to add more.`,
+      );
+      return;
+    }
+
+    if (item.subject.type !== "item" || item.catalog?.status !== "unmatched") {
+      return;
+    }
+
+    setCatalogItemToCreate(item);
   };
 
   const closeActionModal = () => {
@@ -291,6 +361,15 @@ export default function SalesRecommendationsSection({
       return;
     }
 
+    // Prevent a selling price from being set at or below the current cost.
+    if (
+      actionType === "price-updated" &&
+      appliedValue <= (product.costPrice ?? 0)
+    ) {
+      toast.error("Selling price must be greater than the product cost price.");
+      return;
+    }
+
     if (!periodId || !promptVersion) {
       toast.error("Couldn't identify this saved recommendation.");
       return;
@@ -310,10 +389,15 @@ export default function SalesRecommendationsSection({
         });
       }
 
-      // 2. Refresh the product list without blocking completion persistence.
-      void queryClient.invalidateQueries({
-        queryKey: ["products-list"],
-      });
+      // 2. Refresh both product-list query formats.
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["products-list"],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["products"],
+        }),
+      ]);
 
       // 3. Prepare the recommendation completion record.
       const completion: PendingCompletion = {
@@ -506,7 +590,10 @@ export default function SalesRecommendationsSection({
                   const priority = PRIORITY[item.recommendation.priority];
 
                   const actionType = getActionType(item);
-                  const matchingProduct = getMatchingProduct(item, products);
+                  const matchingProduct = getVerifiedCatalogProduct(
+                    item,
+                    products,
+                  );
 
                   const isApplied = item.status === "applied";
                   const pendingCompletion = pendingCompletions[item.id];
@@ -514,6 +601,12 @@ export default function SalesRecommendationsSection({
                   const canTakeAction =
                     Boolean(actionType) &&
                     Boolean(matchingProduct) &&
+                    !isApplied &&
+                    !pendingCompletion;
+
+                  const canCreateCatalogItem =
+                    item.subject.type === "item" &&
+                    item.catalog?.status === "unmatched" &&
                     !isApplied &&
                     !pendingCompletion;
 
@@ -718,6 +811,60 @@ export default function SalesRecommendationsSection({
                                   </p>
                                 )}
                               </>
+                            ) : canCreateCatalogItem ? (
+                              <div className="space-y-2">
+                                <p className="text-[11px] leading-relaxed text-[#8993a3] dark:text-[#9ca9bc]">
+                                  This item couldn&rsquo;t be matched to an
+                                  existing catalog product. You can create a
+                                  product for it and enter its selling price and
+                                  cost price.
+                                </p>
+
+                                {isAdmin ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openCatalogCreation(item)}
+                                      disabled={
+                                        productLimitLoading || limitReached
+                                      }
+                                      className="
+                                      inline-flex items-center justify-center gap-1.5
+                                      rounded-lg bg-cyan-600 px-3 py-2
+                                      text-[11px] font-semibold text-white
+                                      transition hover:bg-cyan-700
+                                      disabled:cursor-not-allowed disabled:opacity-50
+                                    "
+                                    >
+                                      <Pencil size={13} />
+                                      Create catalog item
+                                    </button>
+                                    {limitReached && (
+                                      <p className="text-[10px] text-amber-600 dark:text-amber-300">
+                                        Your free plan allows up to{" "}
+                                        {FREE_PRODUCT_LIMIT} products. Upgrade
+                                        to create more.
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                                    Only the business admin can create products.
+                                  </p>
+                                )}
+                              </div>
+                            ) : item.catalog?.status === "ambiguous" ? (
+                              <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                                Multiple catalog products match this item.
+                                Review the catalog manually before making
+                                changes.
+                              </p>
+                            ) : item.catalog?.status === "variant" ? (
+                              <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                                This item belongs to a product with variants. An
+                                exact variant must be identified before its
+                                price or cost can be changed.
+                              </p>
                             ) : (
                               <div>
                                 <p className="text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
@@ -726,11 +873,21 @@ export default function SalesRecommendationsSection({
                                   action.
                                 </p>
 
-                                {actionType && productsLoading && (
+                                {productsLoading && (
                                   <p className="mt-1 text-[10px] text-[#929baa] dark:text-[#8492a9]">
                                     Checking available products...
                                   </p>
                                 )}
+
+                                {item.catalog?.status === "matched" &&
+                                  !matchingProduct &&
+                                  !productsLoading && (
+                                    <p className="mt-1 text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                                      The matched product could not be verified
+                                      in the current catalog. No update is
+                                      available.
+                                    </p>
+                                  )}
                               </div>
                             )}
                           </div>
@@ -845,7 +1002,7 @@ export default function SalesRecommendationsSection({
         </div>
       </div>
 
-      {/* Update price modal */}
+      {/* Update price / cost modal */}
       {selectedAction && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
@@ -972,6 +1129,22 @@ export default function SalesRecommendationsSection({
                 <p className="mt-1.5 text-[10px] text-[#929baa] dark:text-[#8492a9]">
                   Enter the amount you want to apply to this product.
                 </p>
+
+                {selectedAction.actionType === "cost-price-updated" &&
+                  Number(newValue) > selectedAction.product.price && (
+                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 dark:border-amber-400/20 dark:bg-amber-400/10">
+                      <TriangleAlert
+                        size={14}
+                        className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300"
+                      />
+
+                      <p className="text-[10px] leading-relaxed text-amber-800 dark:text-amber-200">
+                        The cost price will be higher than the current selling
+                        price. This may result in a loss on future sales. Please
+                        verify the amount.
+                      </p>
+                    </div>
+                  )}
               </div>
             </div>
 
@@ -1020,6 +1193,21 @@ export default function SalesRecommendationsSection({
           </div>
         </div>
       )}
+
+      {/* Create catalog product modal */}
+      <ProductFormModal
+        open={Boolean(catalogItemToCreate)}
+        onClose={() => setCatalogItemToCreate(null)}
+        initialName={
+          catalogItemToCreate?.subject.type === "item"
+            ? catalogItemToCreate.subject.name
+            : ""
+        }
+        limitReached={limitReached}
+        onSuccess={() => {
+          setCatalogItemToCreate(null);
+        }}
+      />
     </section>
   );
 }

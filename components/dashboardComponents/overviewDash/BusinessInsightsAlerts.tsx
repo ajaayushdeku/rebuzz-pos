@@ -12,6 +12,7 @@ import {
 import { ChartCard } from "@/components/dashboardComponents/chartCard";
 import { useAiInsightsResult } from "@/components/aiInsights/AiInsightsProvider";
 import AiInsightsErrorState from "@/components/aiInsights/AiInsightsErrorState";
+import AIBusinessStory from "@/components/dashboardComponents/overviewDash/AIBusinessStory";
 
 /**
  * One entry per insight severity. `dot` colours the numbered bullet, `label`
@@ -159,6 +160,8 @@ export default function BusinessInsightsAlerts() {
       // say" sat directly against the header.
       className="flex flex-col gap-5"
     >
+      <AIBusinessStory embedded />
+
       {/* Loading */}
       {status === "loading" && (
         <div className="flex flex-col gap-5" aria-busy>

@@ -56,6 +56,7 @@ import {
   SALES_RECOMMENDATIONS_SCHEMA,
   SALES_RECOMMENDATIONS_VERSION,
   buildSalesFacts,
+  runOpportunityEngine,
   parseSalesRecommendations,
   salesBriefing,
 } from "@/lib/ai-insights/sections/salesRecommendations";
@@ -123,6 +124,11 @@ export interface BuilderContext {
   slices: DateWindow[];
   /** Cards already on screen, when a further batch is being asked for. */
   exclude: string[];
+  /**
+   * Opportunity candidates already covered by stored Sales Recommendations.
+   * Used only by the Sales Recommendations builder.
+   */
+  excludeCandidateIds?: string[];
   /**
    * Which batch is being asked for — 0 for the first answer.
    *
@@ -443,19 +449,24 @@ const menuSuggestions: SectionBuilder = async ({
  * Both windows, for the same reason as Slow Movers: a recommendation rests on
  * what changed. Also offers further batches.
  */
+
 const salesRecommendations: SectionBuilder = async ({
   token,
   period,
   windows,
   exclude,
+  excludeCandidateIds = [],
   batch,
 }) => {
-  const [current, previous] = await Promise.all([
+  const [current, previous, menu, currency] = await Promise.all([
     fetchSalesRows(token, windows.current),
     fetchSalesRows(token, windows.previous),
+    fetchMenu(token),
+    currencySymbol(),
   ]);
 
-  const facts = buildSalesFacts(current, previous, windows);
+  // Step 1: Calculate trusted sales facts.
+  const facts = buildSalesFacts(current, previous, windows, menu);
 
   if (facts.totals.units === 0) {
     return {
@@ -466,25 +477,82 @@ const salesRecommendations: SectionBuilder = async ({
     };
   }
 
+  // Step 2: Detect, score, rank, and select opportunities.
+  const opportunityResult = runOpportunityEngine(facts, {
+    excludeCandidateIds,
+  });
+
+  if (opportunityResult.selected.length === 0) {
+    return {
+      empty: true,
+      reason: "NOTHING_FLAGGED",
+      promptVersion: SALES_RECOMMENDATIONS_VERSION,
+      basis: {
+        units: facts.totals.units,
+        sales: facts.totals.sales,
+        totalCandidates: opportunityResult.totalCandidates,
+        selectedCandidates: 0,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  // Step 3: Prepare the briefing with selected opportunities.
+  const briefing = salesBriefing(facts, currency, opportunityResult.selected);
+
+  const excludedBriefing = alreadyShownBriefing(
+    exclude.length ? { exclude } : null,
+  );
+
+  console.log("[Sales Recommendations] Opportunity engine:", {
+    totalCandidates: opportunityResult.totalCandidates,
+    selectedCandidates: opportunityResult.selected.length,
+    candidatesByDetector: opportunityResult.selected.reduce(
+      (counts, candidate) => {
+        counts[candidate.detector] = (counts[candidate.detector] ?? 0) + 1;
+        return counts;
+      },
+      {} as Record<string, number>,
+    ),
+  });
+
+  console.log("[Sales Recommendations] Request size:", {
+    systemInstruction: SALES_RECOMMENDATIONS_PROMPT.length,
+    briefing: briefing.length,
+    excludedBriefing: excludedBriefing.length,
+    totalCharacters:
+      SALES_RECOMMENDATIONS_PROMPT.length +
+      briefing.length +
+      excludedBriefing.length,
+    excludedCount: exclude.length,
+    schemaCharacters: JSON.stringify(SALES_RECOMMENDATIONS_SCHEMA).length,
+  });
+
   return {
     promptVersion: SALES_RECOMMENDATIONS_VERSION,
     systemInstruction: SALES_RECOMMENDATIONS_PROMPT,
     responseSchema: SALES_RECOMMENDATIONS_SCHEMA,
-    briefing:
-      salesBriefing(facts, await currencySymbol()) +
-      alreadyShownBriefing(exclude.length ? { exclude } : null),
+    briefing: briefing + excludedBriefing,
     basis: {
       units: facts.totals.units,
       sales: facts.totals.sales,
+      totalCandidates: opportunityResult.totalCandidates,
+      selectedCandidates: opportunityResult.selected.length,
       from: period.from,
       to: period.to,
     },
-    extra: { windows },
+    extra: {
+      windows,
+      noMore:
+        opportunityResult.selected.length >= opportunityResult.totalCandidates,
+    },
     resolve: (answer) =>
       parseSalesRecommendations(
         answer,
         batch > 0 ? `sales-${period.id}-b${batch}` : `sales-${period.id}`,
         facts,
+        opportunityResult.selected,
         exclude,
       ),
   };

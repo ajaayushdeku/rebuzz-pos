@@ -27,13 +27,13 @@ import WeeklyRevenueChart from "../dashboardComponents/overviewDash/WeeklyRevenu
 import HourlySalesTrend from "../dashboardComponents/overviewDash/HourlySalesChart";
 import PaymentMethodsChart from "../dashboardComponents/overviewDash/PaymentMethodsChart";
 import SalesCategoryChart from "../dashboardComponents/overviewDash/SalesCategoryChart";
-import AIBusinessStory from "../dashboardComponents/overviewDash/AIBusinessStory";
 import BusinessInsightsAlerts from "../dashboardComponents/overviewDash/BusinessInsightsAlerts";
 import { AiInsightsProvider } from "@/components/aiInsights/AiInsightsProvider";
 import { collectBriefingData } from "@/lib/ai-insights/collectBriefingData.server";
 import { hasSavedAiKey } from "@/lib/ai-insights/hasSavedAiKey.server";
 import LowStockAlerts from "../dashboardComponents/overviewDash/LowStockAlerts";
 import { formatDateRangeLabel } from "@/utils/helper";
+import AIBusinessOverview from "../dashboardComponents/overviewDash/AIBusinessOverview";
 
 /** Format date range as "MMM d – MMM d, yyyy", with the year said once. */
 function formatDateRange(start: string, end: string): string {
@@ -402,10 +402,8 @@ export const AiInsightsSection = async () => {
 
   return (
     <AiInsightsProvider>
-      <div className="w-full flex items-center justify-center">
-        <AIBusinessStory />
-      </div>
-      <BusinessInsightsAlerts />
+      {/* <BusinessInsightsAlerts /> */}
+      <AIBusinessOverview />
     </AiInsightsProvider>
   );
 };

@@ -4,6 +4,7 @@ import { askAiService } from "@/lib/ai-insights/askAiService.server";
 import {
   alreadyShownBriefing,
   currencySymbol,
+  fetchMenu,
   fetchSalesRows,
   moreCacheKey,
   readSectionRequest,
@@ -15,6 +16,7 @@ import {
   SALES_RECOMMENDATIONS_VERSION,
   buildSalesFacts,
   parseSalesRecommendations,
+  runOpportunityEngine,
   salesBriefing,
   type SalesRecommendationsResult,
 } from "@/lib/ai-insights/sections/salesRecommendations";
@@ -46,16 +48,18 @@ export async function POST(req: NextRequest) {
 
   let current: SalesByItemRow[];
   let previous: SalesByItemRow[];
+  let menu;
+
   try {
-    [current, previous] = await Promise.all([
+    [current, previous, menu] = await Promise.all([
       fetchSalesRows(token, windows.current),
       fetchSalesRows(token, windows.previous),
+      fetchMenu(token),
     ]);
   } catch (error) {
     return salesDataUnavailable("sales-recommendations", error);
   }
-
-  const facts = buildSalesFacts(current, previous, windows);
+  const facts = buildSalesFacts(current, previous, windows, menu);
 
   if (facts.totals.units === 0) {
     const result: SalesRecommendationsResult = {
@@ -71,7 +75,13 @@ export async function POST(req: NextRequest) {
     // For "Generate more", the recommendations already on screen, not to be
     // repeated.
     briefing:
-      salesBriefing(facts, await currencySymbol()) + alreadyShownBriefing(more),
+      salesBriefing(
+        facts,
+        await currencySymbol(),
+        runOpportunityEngine(facts, {
+          excludeCandidateIds: [],
+        }).selected,
+      ) + alreadyShownBriefing(more),
     systemInstruction: SALES_RECOMMENDATIONS_PROMPT,
     responseSchema: SALES_RECOMMENDATIONS_SCHEMA,
     // One answer per day. The version retires old answers when the prompt
@@ -112,7 +122,9 @@ export async function POST(req: NextRequest) {
       insights,
       more ? `sales-more${more.batch}-${generatedAt}` : `sales-${generatedAt}`,
       facts,
-      more?.exclude ?? [],
+      runOpportunityEngine(facts, {
+        excludeCandidateIds: more?.exclude ?? [],
+      }).selected,
     ),
     windows,
     model,
