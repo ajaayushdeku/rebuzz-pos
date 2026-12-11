@@ -170,31 +170,45 @@ function BreakdownSection({
       ) : (
         <div className="flex flex-col gap-6">
           {/* Donut */}
-          <div className="relative mx-auto h-48 w-full max-w-[200px]">
+          <div className="relative mx-auto h-[210px] w-full max-w-[200px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={pieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={50}
-                  outerRadius={74}
+                  innerRadius={66}
+                  outerRadius={94}
                   paddingAngle={3}
+                  cornerRadius={5}
                   dataKey="amount"
                   nameKey="name"
+                  stroke="none"
+                  isAnimationActive
+                  animationDuration={800}
                 >
                   {colored.map((t, i) => (
                     <Cell key={i} fill={t.color} stroke="none" />
                   ))}
                 </Pie>
-                <Tooltip content={<PieTooltip />} />
+                <Tooltip
+                  content={<PieTooltip />}
+                  wrapperStyle={{
+                    outline: "none",
+                    zIndex: 20,
+                    pointerEvents: "none",
+                  }}
+                />
               </PieChart>
             </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-[11px] text-[#5f6368] dark:text-[#a9b4c7]">
+            <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-3">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9aa0a6] dark:text-[#9aa6bd]">
                 Total
               </span>
-              <span className="text-sm font-semibold tracking-tight tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+              <span
+                className="mt-1 text-[18px] font-bold tracking-tight tabular-nums"
+                style={{ color: colors[0] }}
+              >
                 {fmt(total)}
               </span>
             </div>

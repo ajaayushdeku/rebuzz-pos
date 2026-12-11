@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
 import {
   ChevronDown,
   ChevronUp,
@@ -14,12 +16,26 @@ import {
   Gift,
   Percent,
   Tags,
+  Pencil,
+  Check,
+  Loader2,
+  TriangleAlert,
 } from "lucide-react";
-import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
+import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 import type { AiSectionState } from "@/hooks/useAiSection";
+import { useCompleteSlowItemAction } from "@/hooks/usePeriodInsights";
+
+import type { Product } from "@/lib/types/product";
+import {
+  fetchProductVariant,
+  updateProduct,
+  updateProductVariant,
+} from "@/services/product/apiProduct.client";
+
 import { SECTION_WINDOW_DAYS } from "@/lib/ai-insights/sections/shared";
 import { useWindowPhrase } from "@/components/aiInsights/periodLabel";
+
 import type {
   SlowItemInsight,
   SlowItemMove,
@@ -39,6 +55,7 @@ import { CreateDiscountDialog } from "@/components/invoice/CreateDiscount";
 import CreateSlowItemOfferDialog from "../CreateSlowItemOfferDialog";
 import ApplySlowItemDiscountDialog from "../ApplySlowItemDiscountDialog";
 import { useDiscounts } from "@/hooks/useDiscounts";
+import toast from "react-hot-toast";
 
 /** Each kind of slow item: its label and the card's accent. */
 const KIND: Record<
@@ -108,6 +125,14 @@ type DiscountItem = {
   suggestionId: string;
 };
 
+type PendingRepriceCompletion = {
+  suggestionId: string;
+  productId: string;
+  previousValue: number;
+  appliedValue: number;
+  isVariant: boolean;
+};
+
 export default function SlowItemsSection({
   items,
   state,
@@ -115,6 +140,10 @@ export default function SlowItemsSection({
   kind,
   periodId,
   promptVersion,
+  products,
+  productsLoading,
+  isAdmin,
+  completeMutation,
   explanation,
   recommendations = [],
   resultType,
@@ -125,6 +154,10 @@ export default function SlowItemsSection({
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
+  products: Product[];
+  productsLoading: boolean;
+  isAdmin: boolean;
+  completeMutation: ReturnType<typeof useCompleteSlowItemAction>;
   explanation?: string | null;
   recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
@@ -159,14 +192,314 @@ export default function SlowItemsSection({
   const [completedFreebieIds, setCompletedFreebieIds] = useState<Set<string>>(
     () => new Set(),
   );
+
   // Track successfully applied discounts immediately in the UI.
   const [completedDiscountIds, setCompletedDiscountIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const queryClient = useQueryClient();
+
+  // Reprice modal.
+  const [repriceItem, setRepriceItem] = useState<SlowItemInsight | null>(null);
+  const [newPrice, setNewPrice] = useState("");
+  const [isUpdatingPrice, setIsUpdatingPrice] = useState(false);
+
+  // Preserve successful price updates when recommendation completion fails.
+  // Retrying only completes the recommendation; it never updates the price again.
+  const [pendingRepriceCompletion, setPendingRepriceCompletion] =
+    useState<PendingRepriceCompletion | null>(null);
+
+  const [completedRepriceIds, setCompletedRepriceIds] = useState<Set<string>>(
     () => new Set(),
   );
 
   const handleFreebieSuggestion = (item: SlowItemInsight) => {
     setFreebieItem(item);
     setIsFreebieDialogOpen(true);
+  };
+
+  const getRepriceProduct = (item: SlowItemInsight) => {
+    return products.find((product) => product.id === item.productId);
+  };
+
+  /** Finds the exact variant referenced by the AI recommendation. */
+  const getRepriceVariant = (item: SlowItemInsight) => {
+    if (!item.variantId) return undefined;
+
+    const product = getRepriceProduct(item);
+
+    return product?.variants?.find((variant) => variant.id === item.variantId);
+  };
+
+  const handleOpenReprice = (item: SlowItemInsight) => {
+    if (!isAdmin) {
+      toast.error("Only administrators can update product prices.");
+      return;
+    }
+
+    if (productsLoading) {
+      toast("Products are still loading. Please try again.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Recommendation information is unavailable.");
+      return;
+    }
+
+    const product = getRepriceProduct(item);
+
+    if (!product) {
+      toast.error("The recommended product could not be found.");
+      return;
+    }
+
+    if (item.variantId) {
+      const variant = getRepriceVariant(item);
+
+      if (!variant) {
+        toast.error(
+          "The recommended variant could not be found. Please refresh your insights.",
+        );
+        return;
+      }
+    } else if (product.variants?.length) {
+      // Never update the parent product price when the product has variants.
+      if (item.move === "reprice") {
+        toast.error(
+          "This recommendation does not identify a specific variant. Please refresh your insights.",
+        );
+      } else {
+        toast.error(
+          "This product has variants. A specific variant is required for repricing.",
+        );
+      }
+
+      return;
+    }
+
+    setRepriceItem(item);
+
+    // Pre-fill the AI-suggested price when it is valid.
+    const suggestedPrice = Number(item.suggestedPrice);
+
+    setNewPrice(
+      Number.isFinite(suggestedPrice) && suggestedPrice > 0
+        ? String(suggestedPrice)
+        : "",
+    );
+
+    setPendingRepriceCompletion(null);
+  };
+
+  const handleApplyReprice = async () => {
+    if (!repriceItem || isUpdatingPrice) return;
+
+    if (!isAdmin) {
+      toast.error("Only administrators can update product prices.");
+      return;
+    }
+
+    const product = getRepriceProduct(repriceItem);
+
+    if (!product) {
+      toast.error("The recommended product could not be found.");
+      return;
+    }
+
+    const isVariant = Boolean(repriceItem.variantId);
+
+    // A product with variants must always have a specific variant ID.
+    if (!isVariant && product.variants?.length) {
+      toast.error(
+        "This product has variants, but the recommendation does not identify which one to update.",
+      );
+      return;
+    }
+
+    if (isVariant && !getRepriceVariant(repriceItem)) {
+      toast.error(
+        "The recommended variant could not be found. Please refresh your insights.",
+      );
+      return;
+    }
+
+    setIsUpdatingPrice(true);
+
+    // A local flag is important here: React state updates are asynchronous.
+    // This ensures errors after a successful price update are handled as
+    // completion failures, even before React has rendered the pending state.
+    let priceWasUpdated = Boolean(pendingRepriceCompletion);
+
+    try {
+      let completion = pendingRepriceCompletion;
+
+      // Only validate and update the price when this is not a completion retry.
+      if (!completion) {
+        const appliedValue = Number(newPrice);
+
+        if (
+          !newPrice.trim() ||
+          !Number.isFinite(appliedValue) ||
+          appliedValue <= 0
+        ) {
+          throw new Error("Enter a valid selling price.");
+        }
+
+        let previousValue: number;
+        let costPrice: number;
+
+        if (isVariant && repriceItem.variantId) {
+          // Fetch the latest variant configuration before updating.
+          const variantConfig = await fetchProductVariant(product.id);
+
+          const targetVariant = variantConfig.variantItems.find(
+            (variant) => variant._id === repriceItem.variantId,
+          );
+
+          if (!targetVariant) {
+            throw new Error(
+              "The recommended variant no longer exists. Please refresh your insights.",
+            );
+          }
+
+          previousValue = Number(targetVariant.price);
+          costPrice = Number(targetVariant.costPrice ?? 0);
+
+          if (!Number.isFinite(previousValue)) {
+            throw new Error("Could not verify the current variant price.");
+          }
+
+          if (!Number.isFinite(costPrice) || costPrice < 0) {
+            throw new Error("Could not verify the variant cost price.");
+          }
+
+          if (appliedValue === previousValue) {
+            throw new Error(
+              "The new price must be different from the current variant price.",
+            );
+          }
+
+          if (appliedValue <= costPrice) {
+            throw new Error(
+              "Selling price must be higher than the variant cost price.",
+            );
+          }
+
+          // Preserve every existing variant property and change only
+          // the selected variant's selling price.
+          const updatedVariantItems = variantConfig.variantItems.map(
+            (variant) =>
+              variant._id === repriceItem.variantId
+                ? {
+                    ...variant,
+                    price: appliedValue,
+                  }
+                : variant,
+          );
+
+          await updateProductVariant(product.id, {
+            options: variantConfig.options,
+            variantItems: updatedVariantItems,
+          });
+        } else {
+          previousValue = Number(product.price);
+          costPrice = Number(product.costPrice ?? 0);
+
+          if (!Number.isFinite(previousValue)) {
+            throw new Error("Could not verify the current product price.");
+          }
+
+          if (!Number.isFinite(costPrice) || costPrice < 0) {
+            throw new Error("Could not verify the product cost price.");
+          }
+
+          if (appliedValue === previousValue) {
+            throw new Error(
+              "The new price must be different from the current product price.",
+            );
+          }
+
+          if (appliedValue <= costPrice) {
+            throw new Error(
+              "Selling price must be higher than the product cost price.",
+            );
+          }
+
+          await updateProduct(product.id, {
+            price: appliedValue,
+          });
+        }
+
+        // The price update has succeeded. Save completion data immediately,
+        // before invalidation or the completion API call can fail.
+        priceWasUpdated = true;
+
+        completion = {
+          suggestionId: repriceItem.id,
+          productId: product.id,
+          previousValue,
+          appliedValue,
+          isVariant,
+        };
+
+        setPendingRepriceCompletion(completion);
+
+        // Refresh product data after preserving the pending completion.
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: ["products-list"],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["products"],
+          }),
+        ]);
+      }
+
+      // Keep the existing backend completion contract unchanged.
+      await completeMutation.mutateAsync({
+        kind,
+        id: periodId,
+        promptVersion,
+        suggestionId: completion.suggestionId,
+        actionType: "price-updated",
+        productId: completion.productId,
+        previousValue: completion.previousValue,
+        appliedValue: completion.appliedValue,
+      });
+
+      setCompletedRepriceIds((previous) => {
+        const next = new Set(previous);
+        next.add(repriceItem.id);
+        return next;
+      });
+
+      setPendingRepriceCompletion(null);
+      setRepriceItem(null);
+      setNewPrice("");
+
+      toast.success(
+        completion.isVariant
+          ? "Variant price updated successfully."
+          : "Product price updated successfully.",
+      );
+    } catch (error) {
+      console.error("Slow-item repricing failed:", error);
+
+      const message =
+        error instanceof Error ? error.message : "Something went wrong.";
+
+      if (priceWasUpdated) {
+        toast.error(
+          "The price was updated, but recommendation completion failed. Please retry.",
+        );
+      } else {
+        toast.error(message);
+      }
+    } finally {
+      setIsUpdatingPrice(false);
+    }
   };
 
   /** Extracts a valid percentage from text such as "Offer 15% off". */
@@ -182,6 +515,14 @@ export default function SlowItemsSection({
 
   const handleDiscountSuggestion = async (item: SlowItemInsight) => {
     if (!periodId || !promptVersion) {
+      return;
+    }
+
+    // Variant discounts are not supported by this product-wide flow.
+    if (item.variantId) {
+      toast.error(
+        "Discount recommendations for individual variants are not supported here.",
+      );
       return;
     }
 
@@ -248,7 +589,7 @@ export default function SlowItemsSection({
           body: `An item is flagged when its sales in ${windowText} fall well behind the rest of your menu. A new item with little history can appear here simply because it has not had time to sell.`,
         }}
         actions={
-          <div className="flex w-full flex-row items-end justify-end md:w-fit gap-2">
+          <div className="flex w-full flex-row items-end justify-end gap-2 md:w-fit">
             {isBodyExpanded && (
               <SectionRefreshButton
                 state={state}
@@ -295,7 +636,7 @@ export default function SlowItemsSection({
       >
         <div className="min-h-0 overflow-hidden">
           {resultType === "empty_state_guidance" && explanation ? (
-            <div className="mt-4 overflow-hidden rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-red-50 px-4 pt-4 pb-3 dark:border-rose-400/20 dark:from-rose-400/[0.08] dark:via-[#182338] dark:to-red-400/[0.06]">
+            <div className="mt-4 overflow-hidden rounded-xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-red-50 px-4 pb-3 pt-4 dark:border-rose-400/20 dark:from-rose-400/[0.08] dark:via-[#182338] dark:to-red-400/[0.06]">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300">
                   <Sparkles size={16} />
@@ -360,17 +701,18 @@ export default function SlowItemsSection({
                   const isApplied =
                     item.status === "applied" ||
                     completedFreebieIds.has(item.id) ||
-                    completedDiscountIds.has(item.id);
+                    completedDiscountIds.has(item.id) ||
+                    completedRepriceIds.has(item.id);
 
                   return (
                     <article
                       key={item.id}
                       className={`
-    flex h-full flex-col overflow-hidden rounded-2xl
-    border border-gray-200/80 dark:border-white/[0.08]
-    bg-white dark:bg-[#1b2432]
-    ${KIND[item.kind].gradient}
-  `}
+                        flex h-full flex-col overflow-hidden rounded-2xl
+                        border border-gray-200/80 dark:border-white/[0.08]
+                        bg-white dark:bg-[#1b2432]
+                        ${KIND[item.kind].gradient}
+                      `}
                     >
                       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
                         {/* Header */}
@@ -406,6 +748,12 @@ export default function SlowItemsSection({
                             <h3 className="text-[16px] font-bold leading-snug tracking-[-0.35px] text-[#202938] dark:text-[#edf2fa]">
                               {item.name}
                             </h3>
+
+                            {item.variantName && (
+                              <p className="mt-1 text-[11px] font-medium text-[#687487] dark:text-[#9ba9bc]">
+                                Variant: {item.variantName}
+                              </p>
+                            )}
                           </div>
 
                           {!isApplied && !isDismissed && (
@@ -415,11 +763,11 @@ export default function SlowItemsSection({
                               aria-label={`Dismiss ${item.name}`}
                               title="Dismiss suggestion"
                               className="
-            flex h-8 w-8 shrink-0 items-center justify-center
-            rounded-lg text-[#9aa3b1] transition-colors
-            hover:bg-red-50 hover:text-red-500
-            dark:hover:bg-red-400/10 dark:hover:text-red-300
-          "
+                                flex h-8 w-8 shrink-0 items-center justify-center
+                                rounded-lg text-[#9aa3b1] transition-colors
+                                hover:bg-red-50 hover:text-red-500
+                                dark:hover:bg-red-400/10 dark:hover:text-red-300
+                              "
                             >
                               <X size={16} />
                             </button>
@@ -565,6 +913,11 @@ export default function SlowItemsSection({
                                 ? "Finish offer setup"
                                 : item.action}
                             </CardAction>
+                          ) : move === "discount" && item.variantId ? (
+                            <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
+                              <TriangleAlert size={14} />
+                              Variant discounts are not supported here
+                            </div>
                           ) : move === "discount" ? (
                             <CardAction
                               icon={Percent}
@@ -572,11 +925,15 @@ export default function SlowItemsSection({
                             >
                               {item.action}
                             </CardAction>
-                          ) : (
+                          ) : move === "reprice" ? (
                             <CardAction
-                              icon={move === "reprice" ? Tags : Lightbulb}
-                              href={MOVE_HREF[move]}
+                              icon={Tags}
+                              onClick={() => handleOpenReprice(item)}
                             >
+                              {item.action}
+                            </CardAction>
+                          ) : (
+                            <CardAction icon={Lightbulb} href={MOVE_HREF[move]}>
                               {item.action}
                             </CardAction>
                           )}
@@ -590,6 +947,254 @@ export default function SlowItemsSection({
           )}
         </div>
       </div>
+
+      {/* Slow-item reprice modal. */}
+      {repriceItem && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[3px]"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isUpdatingPrice) {
+              setRepriceItem(null);
+              setPendingRepriceCompletion(null);
+              setNewPrice("");
+            }
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-2xl dark:border-white/10 dark:bg-[#182338]">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-[#edf0f4] px-5 py-4 dark:border-white/[0.08]">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
+                  <Pencil size={17} />
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-[#202938] dark:text-[#edf2fa]">
+                    Update selling price
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#8993a3] dark:text-[#9ba9bc]">
+                    Change the price of this slow-moving item.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isUpdatingPrice) {
+                    setRepriceItem(null);
+                    setPendingRepriceCompletion(null);
+                    setNewPrice("");
+                  }
+                }}
+                disabled={isUpdatingPrice}
+                aria-label="Close modal"
+                className="rounded-lg p-2 text-[#8993a3] transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="space-y-4 p-5">
+              {/* Product and optional variant details */}
+              {(() => {
+                const product = getRepriceProduct(repriceItem);
+                const variant = getRepriceVariant(repriceItem);
+
+                return (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8993a3]">
+                      Product
+                    </p>
+
+                    <p className="mt-1 text-sm font-semibold text-[#344054] dark:text-[#edf2fa]">
+                      {product?.name ?? repriceItem.name}
+                    </p>
+
+                    {repriceItem.variantId && (
+                      <div className="mt-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#8993a3]">
+                          Variant
+                        </p>
+
+                        <p className="mt-1 text-sm font-semibold text-[#244074] dark:text-blue-300">
+                          {variant?.optionValues.join(" · ") ||
+                            repriceItem.variantName ||
+                            "Selected variant"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Current and cost prices */}
+              {(() => {
+                const product = getRepriceProduct(repriceItem);
+                const variant = getRepriceVariant(repriceItem);
+
+                const currentPrice = repriceItem.variantId
+                  ? variant?.price
+                  : product?.price;
+
+                // Do not fall back to the parent product's cost price
+                // when repricing a specific variant.
+                const costPrice = repriceItem.variantId
+                  ? variant?.costPrice
+                  : product?.costPrice;
+
+                return (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-[#e7eaf0] bg-[#fafbfd] p-3 dark:border-white/[0.08] dark:bg-white/[0.025]">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8993a3]">
+                        Current price
+                      </p>
+
+                      <p className="mt-1 text-base font-bold text-[#344054] dark:text-[#edf2fa]">
+                        {currentPrice ?? "—"}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[#e7eaf0] bg-[#fafbfd] p-3 dark:border-white/[0.08] dark:bg-white/[0.025]">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8993a3]">
+                        Cost price
+                      </p>
+
+                      <p className="mt-1 text-base font-bold text-[#344054] dark:text-[#edf2fa]">
+                        {costPrice ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Suggested price */}
+              {Number(repriceItem.suggestedPrice) > 0 && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07]">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                      AI suggested price
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                      {repriceItem.suggestedPrice}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewPrice(String(repriceItem.suggestedPrice))
+                    }
+                    disabled={isUpdatingPrice || !!pendingRepriceCompletion}
+                    className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-400/20 dark:bg-white/5 dark:text-emerald-300 dark:hover:bg-emerald-400/10"
+                  >
+                    Use suggestion
+                  </button>
+                </div>
+              )}
+
+              {/* New selling price */}
+              <div>
+                <label
+                  htmlFor="slow-item-new-price"
+                  className="mb-2 block text-xs font-semibold text-[#526477] dark:text-[#b2bdce]"
+                >
+                  New selling price
+                </label>
+
+                <input
+                  id="slow-item-new-price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={newPrice}
+                  onChange={(event) => setNewPrice(event.target.value)}
+                  disabled={isUpdatingPrice || !!pendingRepriceCompletion}
+                  placeholder="Enter new selling price"
+                  autoFocus
+                  className="w-full rounded-xl border border-[#dfe4ec] bg-white px-3.5 py-3 text-sm font-semibold text-[#202938] outline-none transition placeholder:font-normal placeholder:text-[#aab2bf] focus:border-[#244074] focus:ring-2 focus:ring-[#244074]/10 disabled:opacity-60 dark:border-white/10 dark:bg-[#111b2c] dark:text-white dark:placeholder:text-[#64748b]"
+                />
+              </div>
+
+              <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-400/15 dark:bg-blue-400/[0.06]">
+                <div className="flex items-start gap-2.5">
+                  <Lightbulb
+                    size={15}
+                    className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-300"
+                  />
+
+                  <p className="text-[11px] leading-relaxed text-blue-800 dark:text-blue-200">
+                    Make sure the new selling price is higher than the{" "}
+                    {repriceItem.variantId ? "variant's" : "product's"} cost
+                    price. The updated price will be reflected in your product
+                    catalog.
+                  </p>
+                </div>
+              </div>
+
+              {/* Completion retry notice */}
+              {pendingRepriceCompletion && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-400/20 dark:bg-amber-400/10">
+                  <TriangleAlert
+                    size={16}
+                    className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300"
+                  />
+
+                  <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                    The{" "}
+                    {pendingRepriceCompletion.isVariant ? "variant" : "product"}{" "}
+                    price has already been updated. Retrying will only save the
+                    recommendation completion.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex justify-end gap-2 border-t border-[#edf0f4] px-5 py-4 dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isUpdatingPrice) {
+                    setRepriceItem(null);
+                    setPendingRepriceCompletion(null);
+                    setNewPrice("");
+                  }
+                }}
+                disabled={isUpdatingPrice}
+                className="rounded-xl border border-[#e1e5ec] px-4 py-2.5 text-xs font-semibold text-[#526477] transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-[#b2bdce] dark:hover:bg-white/5"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleApplyReprice}
+                disabled={isUpdatingPrice}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#244074] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1b315b] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isUpdatingPrice ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    {pendingRepriceCompletion ? "Saving..." : "Updating..."}
+                  </>
+                ) : pendingRepriceCompletion ? (
+                  <>
+                    <Check size={14} />
+                    Retry completion
+                  </>
+                ) : (
+                  <>
+                    <Check size={14} />
+                    Apply new price
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inline free-item offer creation. */}
       {freebieItem && (

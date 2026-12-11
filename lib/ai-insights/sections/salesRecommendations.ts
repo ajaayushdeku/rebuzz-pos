@@ -1577,10 +1577,14 @@ For each recommendation, provide:
 - analysisTitle: Short finding heading.
 - analysisSummary: Concise explanation of the evidence and why it matters.
 - recommendation:
-  - type: "pricing", "inventory", "promotion", "visibility", "cost", or "product".
+  - type: "pricing", "inventory", "discount", "promotion", "visibility", "cost", or "product".
   - title and description: Clear, actionable guidance.
   - priority: Use the candidate's assigned priority ("high", "medium", or "low").
   - suggestedPrice: Include only for eligible pricing recommendations.
+  - suggestedDiscount: Include only for item-specific discount recommendations. Use an object containing:
+    - type: "percentage" or "fixed".
+    - value: The proposed discount percentage or fixed amount.
+  - offer: Include only for whole-order promotion recommendations. Use the appropriate offer configuration supported by the schema.
 - solution:
   - title: Short action-plan heading.
   - steps: 2–5 practical steps.
@@ -1588,12 +1592,39 @@ For each recommendation, provide:
 
 Business guidance:
 
-- Pricing: Suggest reviewing prices when supported by sales and cost evidence. Propose a price only when an exact, unambiguous catalog match has both current selling price and cost price. The proposed price must exceed cost. Consider sales and discount history. Never claim it is a market or optimal price. The owner must approve it.
+- Pricing: Suggest reviewing a product's regular selling price when supported by sales and cost evidence. Propose a price only when an exact, unambiguous catalog match has both current selling price and cost price. The proposed price must exceed cost. Consider sales and discount history. Never claim it is a market or optimal price. The owner must approve it.
 - Inventory: Suggest replenishment only when demand evidence supports it. Stock levels are unavailable.
-- Promotion: Review existing offers; avoid encouraging further discounts when profitability is weak.
+- Discount: Recommend a direct, item-specific discount when reducing the selling price of an identified item is a suitable way to address the detected opportunity. Examples include a percentage discount or a fixed amount off.
+  - Use "discount" only for a discount applied to a specific item, not an entire customer order.
+  - The subject must be an exact, identifiable item. Do not use this type for category-wide or business-wide discounts.
+  - Include suggestedDiscount with the discount type ("percentage" or "fixed") and proposed value.
+  - Clearly state the proposed discount in the recommendation title or description.
+  - The discount is separate from the item's regular selling price. Do not use suggestedPrice for a discount.
+  - Propose a discount value only when supported by the supplied data or when it is a reasonable, explicitly framed business recommendation. Never present a proposed value as an existing or verified discount.
+  - Do not recommend discounts when profitability is weak, costs are unknown, or the available evidence suggests they could worsen losses.
+  - Do not claim a discount has already been created or applied.
+- Promotion: Recommend a whole-order offer when a broader promotional arrangement could address the detected opportunity. Examples include percentage or fixed-amount order discounts, buy-one-get-one offers, free-item offers, and multi-item deals.
+  - Use "promotion" for offers configured through the Offer Creation Modal, rather than a direct discount on one specific item.
+  - Include the offer configuration in the offer field when the recommendation contains a sufficiently supported offer suggestion.
+  - Do not populate suggestedDiscount for promotion recommendations.
+  - Do not assume a particular offer type is already configured or available.
+  - Do not invent offer configuration details that are not supported by the supplied data or schema.
+  - Do not claim an offer has already been created or applied. The owner must review and configure the offer.
 - Visibility: Suggest featuring products with positive performance.
 - Cost: Suggest entering missing cost prices or reviewing costs when profitability is unknown.
 - Product: Suggest creating a catalog item when an appropriate match is missing. Never invent product details. Require exact variant identification before variant-level price or cost updates.
+
+Recommendation field rules:
+
+- Use suggestedPrice only for pricing recommendations.
+- Use suggestedDiscount only for discount recommendations.
+- Use offer only for promotion recommendations.
+- Do not populate suggestedDiscount and offer together.
+- Omit optional fields when they are not applicable or when the required information is insufficient.
+- Keep the recommendation type consistent with the action being proposed:
+  - Changing an item's regular selling price = "pricing".
+  - Reducing the price of a specific item through a discount = "discount".
+  - Creating a broader offer for the customer's order = "promotion".
 
 Strict rules:
 
@@ -1650,6 +1681,7 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
                 enum: [
                   "pricing",
                   "inventory",
+                  "discount",
                   "promotion",
                   "visibility",
                   "cost",
@@ -1668,6 +1700,38 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
               },
               suggestedPrice: {
                 type: "number",
+              },
+              suggestedDiscount: {
+                type: "object",
+                properties: {
+                  type: {
+                    type: "string",
+                    enum: ["percentage", "fixed"],
+                  },
+                  value: {
+                    type: "number",
+                  },
+                },
+                required: ["type", "value"],
+              },
+              offer: {
+                type: "object",
+                properties: {
+                  type: {
+                    type: "string",
+                    enum: ["percentage", "fixed", "bogo", "free_item"],
+                  },
+                  value: {
+                    type: "number",
+                  },
+                  buyQuantity: {
+                    type: "integer",
+                  },
+                  getQuantity: {
+                    type: "integer",
+                  },
+                },
+                required: ["type"],
               },
             },
             required: ["type", "title", "description", "priority"],
@@ -1714,10 +1778,23 @@ export type RecommendationKind = "warning" | "info" | "success";
 export type SalesRecommendationType =
   | "pricing"
   | "inventory"
+  | "discount"
   | "promotion"
   | "visibility"
   | "cost"
   | "product";
+
+export interface SuggestedDiscount {
+  type: "percentage" | "fixed";
+  value: number;
+}
+
+export interface SuggestedOffer {
+  type: "percentage" | "fixed" | "bogo" | "free_item";
+  value?: number;
+  buyQuantity?: number;
+  getQuantity?: number;
+}
 
 export type SalesRecommendationPriority = "high" | "medium" | "low";
 
@@ -1754,8 +1831,9 @@ export interface SalesRecommendation {
     description: string;
     priority: SalesRecommendationPriority;
 
-    /** AI-proposed price accepted only after application validation. */
     suggestedPrice: number | null;
+    suggestedDiscount: SuggestedDiscount | null;
+    offer: SuggestedOffer | null;
   };
 
   /** Verified catalog match attached by the application. */
@@ -1786,6 +1864,7 @@ const SUBJECT_TYPES: readonly SalesRecommendationSubjectType[] = [
 const RECOMMENDATION_TYPES: readonly SalesRecommendationType[] = [
   "pricing",
   "inventory",
+  "discount",
   "promotion",
   "visibility",
   "cost",
@@ -1958,6 +2037,84 @@ export function recommendationKey(
  * `shown` must contain stable recommendation keys generated by
  * recommendationKey(), not display descriptions or arbitrary text.
  */
+
+function parseSuggestedDiscount(value: unknown): SuggestedDiscount | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const data = value as Record<string, unknown>;
+  const type = data.type;
+  const amount = data.value;
+
+  if (
+    (type !== "percentage" && type !== "fixed") ||
+    typeof amount !== "number" ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return null;
+  }
+
+  if (type === "percentage" && amount > 100) {
+    return null;
+  }
+
+  return { type, value: amount };
+}
+
+function parseSuggestedOffer(value: unknown): SuggestedOffer | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const data = value as Record<string, unknown>;
+  const type = data.type;
+
+  if (type === "percentage" || type === "fixed") {
+    const amount = data.value;
+
+    if (
+      typeof amount !== "number" ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      (type === "percentage" && amount > 100)
+    ) {
+      return null;
+    }
+
+    return { type, value: amount };
+  }
+
+  if (type === "bogo") {
+    const buyQuantity = data.buyQuantity;
+    const getQuantity = data.getQuantity;
+
+    if (
+      typeof buyQuantity !== "number" ||
+      !Number.isInteger(buyQuantity) ||
+      buyQuantity <= 0 ||
+      typeof getQuantity !== "number" ||
+      !Number.isInteger(getQuantity) ||
+      getQuantity <= 0
+    ) {
+      return null;
+    }
+
+    return {
+      type,
+      buyQuantity,
+      getQuantity,
+    };
+  }
+
+  if (type === "free_item") {
+    return { type };
+  }
+
+  return null;
+}
+
 export function parseSalesRecommendations(
   value: unknown,
   idPrefix: string,
@@ -1974,18 +2131,13 @@ export function parseSalesRecommendations(
   );
 
   const usedCandidateIds = new Set<string>();
-
   const seen = new Set(shown.map((value) => normalizedKey(value)));
-
   const out: SalesRecommendation[] = [];
 
   for (const rawEntry of list) {
-    if (!rawEntry || typeof rawEntry !== "object") {
-      continue;
-    }
+    if (!rawEntry || typeof rawEntry !== "object") continue;
 
     const entry = rawEntry as Record<string, unknown>;
-
     const candidateId = cleanText(entry.candidateId, 200);
 
     if (!candidateId) continue;
@@ -2002,9 +2154,7 @@ export function parseSalesRecommendations(
     const subjectType = entry.subjectType;
     const subjectName = cleanText(entry.subjectName, 150);
 
-    if (!KINDS.includes(kind as RecommendationKind)) {
-      continue;
-    }
+    if (!KINDS.includes(kind as RecommendationKind)) continue;
 
     if (
       !SUBJECT_TYPES.includes(subjectType as SalesRecommendationSubjectType)
@@ -2026,14 +2176,11 @@ export function parseSalesRecommendations(
     const validatedSubjectName = candidate.subject.name;
 
     const analysisTitle = cleanText(entry.analysisTitle, MAX_TITLE_CHARS);
-
     const analysisSummary = cleanText(entry.analysisSummary, MAX_SUMMARY_CHARS);
 
     const recommendation = entry.recommendation;
 
-    if (!recommendation || typeof recommendation !== "object") {
-      continue;
-    }
+    if (!recommendation || typeof recommendation !== "object") continue;
 
     const recommendationData = recommendation as Record<string, unknown>;
 
@@ -2059,9 +2206,7 @@ export function parseSalesRecommendations(
 
     const solution = entry.solution;
 
-    if (!solution || typeof solution !== "object") {
-      continue;
-    }
+    if (!solution || typeof solution !== "object") continue;
 
     const solutionData = solution as Record<string, unknown>;
 
@@ -2077,9 +2222,7 @@ export function parseSalesRecommendations(
 
     const rawSteps = solutionData.steps;
 
-    if (!Array.isArray(rawSteps)) {
-      continue;
-    }
+    if (!Array.isArray(rawSteps)) continue;
 
     const steps = rawSteps
       .filter((step): step is string => typeof step === "string")
@@ -2121,11 +2264,7 @@ export function parseSalesRecommendations(
       analysisTitle,
     );
 
-    if (seen.has(duplicateKey)) {
-      continue;
-    }
-
-    seen.add(duplicateKey);
+    if (seen.has(duplicateKey)) continue;
 
     // Only item recommendations can carry catalog information.
     const itemFacts =
@@ -2135,8 +2274,7 @@ export function parseSalesRecommendations(
 
     const catalog = itemFacts?.catalog ?? null;
 
-    // The AI may suggest a price, but it cannot supply the product ID,
-    // current price, or cost price. Those values come from the catalog.
+    // The AI may suggest a price, but cannot supply catalog values.
     let suggestedPrice: number | null = null;
 
     if (validRecommendationType === "pricing") {
@@ -2157,6 +2295,46 @@ export function parseSalesRecommendations(
         suggestedPrice = proposed;
       }
     }
+
+    // Validate an item-specific discount suggestion.
+    let suggestedDiscount: SuggestedDiscount | null = null;
+
+    if (validRecommendationType === "discount") {
+      const hasVerifiedProfitability =
+        validSubjectType === "item" &&
+        catalog?.status === "matched" &&
+        catalog.currentPrice !== null &&
+        catalog.costPrice !== null &&
+        catalog.currentPrice > catalog.costPrice &&
+        itemFacts?.unitsBelowCost === 0;
+
+      if (!hasVerifiedProfitability) continue;
+
+      suggestedDiscount = parseSuggestedDiscount(
+        recommendationData.suggestedDiscount,
+      );
+
+      // A discount recommendation without a valid discount cannot
+      // drive the product-discount action.
+      if (!suggestedDiscount) continue;
+
+      // A fixed discount must be smaller than the current product price.
+      if (
+        suggestedDiscount.type === "fixed" &&
+        suggestedDiscount.value >= catalog.currentPrice!
+      ) {
+        continue;
+      }
+    }
+
+    // Preserve a valid whole-order offer suggestion for promotions.
+    // The owner will configure the actual offer in the offer builder.
+    const offer =
+      validRecommendationType === "promotion"
+        ? parseSuggestedOffer(recommendationData.offer)
+        : null;
+
+    seen.add(duplicateKey);
 
     out.push({
       id: `${idPrefix}-${out.length}`,
@@ -2181,12 +2359,14 @@ export function parseSalesRecommendations(
         description: recommendationDescription,
         priority: candidate.priority,
         suggestedPrice,
+        suggestedDiscount,
+        offer,
       },
 
       catalog,
 
-      // The AI response is stored internally, but the backend must redact
-      // this field from client responses until the owner approves the item.
+      // The backend must redact this field from client responses
+      // until the owner approves the item.
       solution: {
         title: solutionTitle,
         steps,
@@ -2196,9 +2376,7 @@ export function parseSalesRecommendations(
 
     usedCandidateIds.add(candidateId);
 
-    if (out.length >= MAX_RECOMMENDATIONS) {
-      break;
-    }
+    if (out.length >= MAX_RECOMMENDATIONS) break;
   }
 
   console.log(

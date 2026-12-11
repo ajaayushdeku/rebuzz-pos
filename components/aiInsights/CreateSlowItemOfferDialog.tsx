@@ -16,7 +16,6 @@ import OfferDeal from "@/components/offers/OfferDeal";
 import OfferConditions from "@/components/offers/OfferConditions";
 import OfferWhenItRuns from "@/components/offers/OfferWhenItRuns";
 import OfferPromoCode from "@/components/offers/OfferPromoCode";
-import OfferPhonePreview from "@/components/offers/OfferPhonePreview";
 
 import { completeSlowItemAction } from "@/services/apiAiInsights.client";
 import { createSuggestedPromoCode } from "@/lib/offers/offerCreationDraft";

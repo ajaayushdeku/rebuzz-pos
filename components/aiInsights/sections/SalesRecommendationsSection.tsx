@@ -50,6 +50,10 @@ import {
   SectionRefreshButton,
 } from "../parts";
 import { FREE_PRODUCT_LIMIT } from "@/lib/config/plans";
+import { fetchDiscounts } from "@/services/apiDiscounts.client";
+import CreateSalesRecommendationOfferDialog from "../CreateSalesRecommendationOfferDialog";
+import ApplySlowItemDiscountDialog from "../ApplySlowItemDiscountDialog";
+import { CreateDiscountDialog } from "@/components/invoice/CreateDiscount";
 
 const KIND = {
   warning: {
@@ -101,6 +105,7 @@ const TYPE_LABELS = {
   visibility: "Visibility",
   cost: "Cost management",
   product: "Product performance",
+  discount: "Discount",
 } as const;
 
 type ActionType = "price-updated" | "cost-price-updated";
@@ -259,6 +264,24 @@ export default function SalesRecommendationsSection({
     Record<string, PendingCompletion>
   >({});
 
+  const [selectedDiscount, setSelectedDiscount] = useState<{
+    item: SalesRecommendation;
+    product: Product;
+  } | null>(null);
+
+  const [selectedDiscountId, setSelectedDiscountId] = useState<string | null>(
+    null,
+  );
+
+  const [isCheckingDiscounts, setIsCheckingDiscounts] = useState(false);
+
+  const [selectedPromotion, setSelectedPromotion] =
+    useState<SalesRecommendation | null>(null);
+
+  const [pendingOfferIds, setPendingOfferIds] = useState<
+    Record<string, string>
+  >({});
+
   const getCurrentValue = (action: SelectedAction) => {
     return action.actionType === "price-updated"
       ? action.product.price
@@ -295,6 +318,123 @@ export default function SalesRecommendationsSection({
         ? String(item.recommendation.suggestedPrice)
         : String(product.costPrice ?? 0),
     );
+  };
+
+  const openDiscountAction = async (item: SalesRecommendation) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can apply discounts.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved recommendation.");
+      return;
+    }
+
+    if (
+      item.subject.type !== "item" ||
+      item.catalog?.status !== "matched" ||
+      !item.catalog.productId
+    ) {
+      toast.error("A matching POS product could not be identified.");
+      return;
+    }
+
+    const product = getVerifiedCatalogProduct(item, products);
+
+    if (!product) {
+      toast.error("The matched product could not be verified.");
+      return;
+    }
+
+    const suggestedDiscount = item.recommendation.suggestedDiscount;
+
+    if (
+      !suggestedDiscount ||
+      !Number.isFinite(suggestedDiscount.value) ||
+      suggestedDiscount.value <= 0
+    ) {
+      toast.error("This recommendation doesn't contain a valid discount.");
+      return;
+    }
+
+    if (
+      suggestedDiscount.type === "percentage" &&
+      suggestedDiscount.value > 100
+    ) {
+      toast.error("The suggested percentage discount is invalid.");
+      return;
+    }
+
+    if (
+      suggestedDiscount.type === "fixed" &&
+      suggestedDiscount.value >= product.price
+    ) {
+      toast.error(
+        "The suggested discount must be less than the product price.",
+      );
+      return;
+    }
+
+    const discountName = `${product.name} - Sales Recommendation`;
+
+    setIsCheckingDiscounts(true);
+
+    try {
+      // Check existing discounts before creating another one.
+      const discounts = await fetchDiscounts();
+
+      const existingDiscount = discounts.find(
+        (discount) =>
+          discount.name.trim().toLowerCase() ===
+          discountName.trim().toLowerCase(),
+      );
+
+      if (existingDiscount) {
+        // Avoid applying a same-name discount with different settings.
+        if (
+          existingDiscount.type !== suggestedDiscount.type ||
+          existingDiscount.rate !== suggestedDiscount.value
+        ) {
+          toast.error(
+            "A discount with this name already exists but has different settings. Please review it in your discount settings.",
+          );
+          return;
+        }
+
+        setSelectedDiscount({ item, product });
+        setSelectedDiscountId(existingDiscount._id);
+        return;
+      }
+
+      // No matching discount exists. Let the admin create it first.
+      setSelectedDiscount({ item, product });
+      setSelectedDiscountId(null);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Couldn't check your existing discounts.",
+      );
+    } finally {
+      setIsCheckingDiscounts(false);
+    }
+  };
+
+  const openPromotionAction = (item: SalesRecommendation) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can create offers.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved recommendation.");
+      return;
+    }
+
+    if (item.recommendation.type !== "promotion") return;
+
+    setSelectedPromotion(item);
   };
 
   const openCatalogCreation = (item: SalesRecommendation) => {
@@ -595,12 +735,35 @@ export default function SalesRecommendationsSection({
                     products,
                   );
 
+                  const isDiscountRecommendation =
+                    item.recommendation.type === "discount";
+
+                  const isPromotionRecommendation =
+                    item.recommendation.type === "promotion";
+
+                  const hasValidDiscount =
+                    Boolean(item.recommendation.suggestedDiscount) &&
+                    Number.isFinite(
+                      item.recommendation.suggestedDiscount?.value,
+                    ) &&
+                    (item.recommendation.suggestedDiscount?.value ?? 0) > 0;
+
+                  const canApplyDiscount =
+                    isDiscountRecommendation &&
+                    item.subject.type === "item" &&
+                    item.catalog?.status === "matched" &&
+                    Boolean(matchingProduct) &&
+                    hasValidDiscount;
+
+                  const canCreatePromotion = isPromotionRecommendation;
+
                   const isApplied = item.status === "applied";
                   const pendingCompletion = pendingCompletions[item.id];
 
                   const canTakeAction =
-                    Boolean(actionType) &&
-                    Boolean(matchingProduct) &&
+                    ((Boolean(actionType) && Boolean(matchingProduct)) ||
+                      canApplyDiscount ||
+                      canCreatePromotion) &&
                     !isApplied &&
                     !pendingCompletion;
 
@@ -778,6 +941,85 @@ export default function SalesRecommendationsSection({
                                   Retry status update
                                 </button>
                               </div>
+                            ) : canApplyDiscount &&
+                              !isApplied &&
+                              !pendingCompletion ? (
+                              <>
+                                <p className="mb-2.5 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                                  Create or reuse the suggested product discount
+                                  and apply it to the matching POS product.
+                                </p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => void openDiscountAction(item)}
+                                  disabled={
+                                    !isAdmin ||
+                                    productsLoading ||
+                                    isCheckingDiscounts ||
+                                    completeMutation.isPending
+                                  }
+                                  className="
+        inline-flex items-center justify-center gap-1.5
+        rounded-lg bg-cyan-600 px-3 py-2
+        text-[11px] font-semibold text-white
+        transition hover:bg-cyan-700
+        disabled:cursor-not-allowed disabled:opacity-50
+      "
+                                >
+                                  {isCheckingDiscounts ? (
+                                    <Loader2
+                                      size={13}
+                                      className="animate-spin"
+                                    />
+                                  ) : (
+                                    <Pencil size={13} />
+                                  )}
+                                  {isCheckingDiscounts
+                                    ? "Checking discounts..."
+                                    : "Apply discount"}
+                                </button>
+
+                                {!isAdmin && (
+                                  <p className="mt-2 text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                                    Only the business admin can apply discounts.
+                                  </p>
+                                )}
+                              </>
+                            ) : canCreatePromotion &&
+                              !isApplied &&
+                              !pendingCompletion ? (
+                              <>
+                                <p className="mb-2.5 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                                  Create a whole-order offer using the offer
+                                  builder. You can review and configure its
+                                  settings before saving.
+                                </p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openPromotionAction(item)}
+                                  disabled={
+                                    !isAdmin || completeMutation.isPending
+                                  }
+                                  className="
+        inline-flex items-center justify-center gap-1.5
+        rounded-lg bg-cyan-600 px-3 py-2
+        text-[11px] font-semibold text-white
+        transition hover:bg-cyan-700
+        disabled:cursor-not-allowed disabled:opacity-50
+      "
+                                >
+                                  <Pencil size={13} />
+                                  Create offer
+                                </button>
+
+                                {!isAdmin && (
+                                  <p className="mt-2 text-[10px] text-[#929baa] dark:text-[#8492a9]">
+                                    Only the business admin can create offers.
+                                  </p>
+                                )}
+                              </>
                             ) : canTakeAction ? (
                               <>
                                 <p className="mb-2.5 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
@@ -1208,6 +1450,89 @@ export default function SalesRecommendationsSection({
           setCatalogItemToCreate(null);
         }}
       />
+
+      {/* Create discount */}
+      <CreateDiscountDialog
+        open={Boolean(selectedDiscount && !selectedDiscountId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedDiscount(null);
+            setSelectedDiscountId(null);
+          }
+        }}
+        initialName={
+          selectedDiscount
+            ? `${selectedDiscount.product.name} - Sales Recommendation`
+            : ""
+        }
+        initialRate={
+          selectedDiscount?.item.recommendation.suggestedDiscount?.value
+        }
+        initialType={
+          selectedDiscount?.item.recommendation.suggestedDiscount?.type
+        }
+        onCreated={(discountId) => {
+          setSelectedDiscountId(discountId);
+        }}
+      />
+
+      {/* Apply discount to the POS product */}
+      {selectedDiscount && selectedDiscountId && (
+        <ApplySlowItemDiscountDialog
+          open
+          productId={selectedDiscount.product.id}
+          productName={selectedDiscount.product.name}
+          discountId={selectedDiscountId}
+          kind={periodKind}
+          periodId={periodId}
+          promptVersion={promptVersion}
+          suggestionId={selectedDiscount.item.id}
+          onClose={() => {
+            setSelectedDiscount(null);
+            setSelectedDiscountId(null);
+          }}
+          onSaveCompletion={async () => {
+            await completeMutation.mutateAsync({
+              kind: periodKind,
+              id: periodId,
+              promptVersion,
+              suggestionId: selectedDiscount.item.id,
+              actionType: "discount-applied",
+              productId: selectedDiscount.product.id,
+              discountId: selectedDiscountId,
+            });
+          }}
+        />
+      )}
+
+      {/* Create whole-order promotion offer */}
+      {selectedPromotion && (
+        <CreateSalesRecommendationOfferDialog
+          open
+          onClose={() => setSelectedPromotion(null)}
+          recommendationTitle={selectedPromotion.recommendation.title}
+          kind={periodKind}
+          periodId={periodId}
+          promptVersion={promptVersion}
+          suggestionId={selectedPromotion.id}
+          pendingOfferId={pendingOfferIds[selectedPromotion.id] ?? null}
+          onOfferCreated={(offerId) => {
+            setPendingOfferIds((previous) => ({
+              ...previous,
+              [selectedPromotion.id]: offerId,
+            }));
+          }}
+          onCompleted={() => {
+            setPendingOfferIds((previous) => {
+              const next = { ...previous };
+              delete next[selectedPromotion.id];
+              return next;
+            });
+
+            setSelectedPromotion(null);
+          }}
+        />
+      )}
     </section>
   );
 }

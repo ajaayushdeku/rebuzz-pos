@@ -96,36 +96,45 @@ export default function RefundBreakdown() {
             <PieChart>
               <Pie
                 data={data}
+                cx="50%"
+                cy="50%"
+                innerRadius={66}
+                outerRadius={94}
+                paddingAngle={3}
+                cornerRadius={5}
                 dataKey="amount"
-                innerRadius={58}
-                outerRadius={84}
-                paddingAngle={2}
+                nameKey="reason"
                 startAngle={90}
                 endAngle={-270}
-                stroke="white"
-                strokeWidth={3}
+                stroke="none"
+                isAnimationActive
+                animationDuration={800}
               >
                 {data.map((item) => (
-                  <Cell key={item.id} fill={item.color} />
+                  <Cell key={item.id} fill={item.color} stroke="none" />
                 ))}
               </Pie>
               <Tooltip
                 content={<CustomTooltip total={total} currency={currency} />}
+                wrapperStyle={{
+                  outline: "none",
+                  zIndex: 20,
+                  pointerEvents: "none",
+                }}
               />
             </PieChart>
           </ResponsiveContainer>
 
           {/* Center label */}
           <div
-            className="pointer-events-none absolute flex flex-col items-center justify-center"
-            style={{ zIndex: 1 }}
+            className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-3"
           >
-            <span className="text-[11px] text-[#5f6368] dark:text-[#a9b4c7]">
+            <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9aa0a6] dark:text-[#9aa6bd]">
               Total Lost
             </span>
 
             <span
-              className="text-lg font-semibold tracking-tight"
+              className="mt-1 text-[21px] font-bold tracking-tight"
               style={{ color: "#e11d48" }}
             >
               {formatCurrencySymbol(total, currency.symbol, currency.locale)}

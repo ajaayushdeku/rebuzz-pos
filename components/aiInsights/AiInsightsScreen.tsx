@@ -34,6 +34,7 @@ import {
   useDismissMenuSuggestion,
   useReviewSalesRecommendation,
   useCompleteSalesRecommendationAction,
+  useCompleteSlowItemAction,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
@@ -118,6 +119,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const dismissSuggestionMutation = useDismissMenuSuggestion();
   const completeSalesRecommendationMutation =
     useCompleteSalesRecommendationAction();
+  const completeSlowItemMutation = useCompleteSlowItemAction();
 
   type PendingSuggestionStatusBase = {
     kind: PeriodKind;
@@ -626,6 +628,10 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           kind={kind}
           periodId={periodId ?? ""}
           promptVersion={stored["slow-items"]?.promptVersion ?? ""}
+          products={products}
+          productsLoading={productsLoading}
+          isAdmin={isAdmin}
+          completeMutation={completeSlowItemMutation}
           resultType={slowItems.data?.resultType}
           explanation={
             typeof slowItems.data?.extra?.explanation === "string"

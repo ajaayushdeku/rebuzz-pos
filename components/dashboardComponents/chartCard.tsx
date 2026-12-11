@@ -516,7 +516,7 @@ export function ChartTooltipBox({
   footer?: ReactNode;
 }) {
   return (
-    <div className="min-w-40 rounded-lg border border-[#dadce0] bg-white px-3 py-2.5 shadow-sm dark:border-white/15 dark:bg-[#1b2436]">
+    <div className="min-w-40 rounded-lg border border-[#dadce0] bg-white px-3 py-2.5  shadow-sm dark:border-white/15 dark:bg-[#1b2436]">
       <p className="mb-1.5 text-xs text-[#5f6368] dark:text-[#a9b4c7]">
         {label}
       </p>

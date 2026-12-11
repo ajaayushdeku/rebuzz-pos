@@ -25,12 +25,17 @@ interface ApplySlowItemDiscountDialogProps {
   productId: string;
   productName: string;
   discountId: string;
+
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
   suggestionId: string;
+
   onClose: () => void;
   onApplied?: () => void;
+
+  // Allows another recommendation type to provide its own completion logic.
+  onSaveCompletion?: () => Promise<void>;
 }
 
 export default function ApplySlowItemDiscountDialog({
@@ -44,6 +49,7 @@ export default function ApplySlowItemDiscountDialog({
   suggestionId,
   onClose,
   onApplied,
+  onSaveCompletion,
 }: ApplySlowItemDiscountDialogProps) {
   const { currency } = useCurrency();
 
@@ -67,8 +73,8 @@ export default function ApplySlowItemDiscountDialog({
 
   const updateProductMutation = useUpdateProduct();
 
-  console.log("All Discount list:", discounts);
-  console.log("Matching Discount Id:", discountId);
+  // console.log("All Discount list:", discounts);
+  // console.log("Matching Discount Id:", discountId);
 
   const product = products.find((item) => item.id === productId);
   const discount = discounts.find((item) => item._id === discountId);
@@ -113,15 +119,19 @@ export default function ApplySlowItemDiscountDialog({
     setIsSavingCompletion(true);
 
     try {
-      await completeSlowItemAction({
-        kind,
-        id: periodId,
-        promptVersion,
-        suggestionId,
-        actionType: "discount-applied",
-        productId,
-        discountId,
-      });
+      if (onSaveCompletion) {
+        await onSaveCompletion();
+      } else {
+        await completeSlowItemAction({
+          kind,
+          id: periodId,
+          promptVersion,
+          suggestionId,
+          actionType: "discount-applied",
+          productId,
+          discountId,
+        });
+      }
 
       onApplied?.();
       onClose();

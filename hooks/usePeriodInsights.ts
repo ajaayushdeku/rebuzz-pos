@@ -14,12 +14,13 @@ import {
   type PeriodInsights,
   type PeriodKind,
   type SavedPeriodInsightsParams,
-  type SavedPeriodInsightsResponse,
   type StoredSection,
   type SalesRecommendationDecision,
   SavedPeriodInsight,
   CompleteSalesRecommendationActionRequest,
   completeSalesRecommendationAction,
+  CompleteSlowItemActionRequest,
+  completeSlowItemActionRepricing,
 } from "@/services/apiPeriodInsights.client";
 import {
   AiInsightsError,
@@ -393,6 +394,29 @@ export function useCompleteSalesRecommendationAction() {
     CompleteSalesRecommendationActionRequest
   >({
     mutationFn: completeSalesRecommendationAction,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist that a Slow Item recommendation has been successfully repriced.
+ */
+export function useCompleteSlowItemAction() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    StoredSection,
+    AiInsightsError,
+    CompleteSlowItemActionRequest
+  >({
+    mutationFn: completeSlowItemActionRepricing,
 
     onSuccess: async (_data, input) => {
       await queryClient.invalidateQueries({

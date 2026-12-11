@@ -167,12 +167,33 @@ export interface ReviewSalesRecommendationRequest {
   decision: SalesRecommendationDecision;
 }
 
+export type SalesRecommendationActionType =
+  | "price-updated"
+  | "cost-price-updated"
+  | "discount-applied"
+  | "promotion-created";
+
 export interface CompleteSalesRecommendationActionRequest {
   kind: PeriodKind;
   id: string;
   promptVersion: string;
   suggestionId: string;
-  actionType: "price-updated" | "cost-price-updated";
+  actionType: SalesRecommendationActionType;
+
+  productId?: string;
+  previousValue?: number;
+  appliedValue?: number;
+
+  discountId?: string;
+  offerId?: string;
+}
+
+export interface CompleteSlowItemActionRequest {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  actionType: "price-updated";
   productId: string;
   previousValue: number;
   appliedValue: number;
@@ -347,6 +368,14 @@ export const reviewSalesRecommendation = async ({
  * The product update itself is handled by the existing POS product API.
  * This endpoint only persists the completed action against the recommendation.
  */
+
+/**
+ * Record that a Sales Recommendation action was successfully applied.
+ *
+ * The actual POS operation (price update, discount application, or offer
+ * creation) is handled separately. This endpoint only persists its completion
+ * against the recommendation.
+ */
 export const completeSalesRecommendationAction = async ({
   kind,
   id,
@@ -356,10 +385,70 @@ export const completeSalesRecommendationAction = async ({
   productId,
   previousValue,
   appliedValue,
-}: CompleteSalesRecommendationActionRequest): Promise<StoredSection> =>
-  read(
+  discountId,
+  offerId,
+}: CompleteSalesRecommendationActionRequest): Promise<StoredSection> => {
+  let actionPayload: Record<string, unknown>;
+
+  switch (actionType) {
+    case "price-updated":
+    case "cost-price-updated":
+      actionPayload = {
+        actionType,
+        productId,
+        previousValue,
+        appliedValue,
+      };
+      break;
+
+    case "discount-applied":
+      actionPayload = {
+        actionType,
+        productId,
+        discountId,
+      };
+      break;
+
+    case "promotion-created":
+      actionPayload = {
+        actionType,
+        offerId,
+      };
+      break;
+  }
+
+  return read(
     await fetch(
       `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/sales-recommendations/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/complete`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(actionPayload),
+        cache: "no-store",
+      },
+    ),
+  );
+};
+
+/**
+ * Record that a Slow Item recommendation has been successfully repriced.
+ *
+ * The actual product price update is handled separately by the POS product API.
+ * This endpoint only persists completion against the Slow Item recommendation.
+ */
+export const completeSlowItemActionRepricing = async ({
+  kind,
+  id,
+  promptVersion,
+  suggestionId,
+  actionType,
+  productId,
+  previousValue,
+  appliedValue,
+}: CompleteSlowItemActionRequest): Promise<StoredSection> =>
+  read(
+    await fetch(
+      `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/slow-items/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/complete`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

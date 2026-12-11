@@ -475,31 +475,42 @@ const TaxableVsNonTaxableItems = ({
           {/* Chart + stats */}
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[220px_1fr]">
             {/* Donut */}
-            <div className="relative h-44">
+            <div className="relative mx-auto h-[210px] w-full max-w-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={pieData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={48}
-                    outerRadius={70}
+                    innerRadius={66}
+                    outerRadius={94}
                     paddingAngle={3}
+                    cornerRadius={5}
                     dataKey="value"
                     nameKey="name"
+                    stroke="none"
+                    isAnimationActive
+                    animationDuration={800}
                   >
                     {pieData.map((d) => (
                       <Cell key={d.name} fill={d.color} stroke="none" />
                     ))}
                   </Pie>
-                  <Tooltip content={<PieTooltip />} />
+                  <Tooltip
+                    content={<PieTooltip />}
+                    wrapperStyle={{
+                      outline: "none",
+                      zIndex: 20,
+                      pointerEvents: "none",
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-[11px] text-[#5f6368] dark:text-[#a9b4c7]">
-                  Taxable
+              <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-3">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9aa0a6] dark:text-[#9aa6bd]">
+                  Taxable share
                 </span>
-                <span className="text-xl font-semibold tracking-tight tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                <span className="mt-1 text-[21px] font-bold tracking-tight tabular-nums text-[#0ba2c0]">
                   {taxablePct.toFixed(0)}%
                 </span>
               </div>
