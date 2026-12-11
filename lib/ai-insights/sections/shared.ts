@@ -7,6 +7,8 @@
  * tests can use the functions.
  */
 
+import { TopItemsAnalytics } from "./topItems";
+
 // ── Windows ───────────────────────────────────────────────────────────────
 
 /** Days in a section's window, and in the window it is compared with. */
@@ -265,6 +267,7 @@ export interface AiSectionResult<T> {
   resultType?: "insight" | "empty_state_guidance";
   extra?: Record<string, unknown> | null;
 
+  analytics?: TopItemsAnalytics | null;
   /**
    * Why there is nothing to show without an error. In both cases no AI call
    * was made: there was nothing to analyse, or nothing worth flagging.

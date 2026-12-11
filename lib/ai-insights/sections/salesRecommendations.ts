@@ -4,8 +4,8 @@
  * This file calculates trusted sales facts and validates structured
  * recommendations returned by the AI.
  *
- * The application owns all calculations and metrics.
- * The AI only provides analysis, recommendations, and proposed solutions.
+ * The application owns all calculations, catalog matching, and metrics.
+ * The AI provides analysis, recommendations, and proposed selling prices.
  *
  * Pure functions only, so all of it can be tested without a session.
  */
@@ -19,6 +19,7 @@ import {
   signed,
   whole,
   type AiSectionResult,
+  type MenuProduct,
   type SalesByItemRow,
   type SalesWindows,
 } from "./shared";
@@ -32,30 +33,55 @@ export const SALES_WINDOW_DAYS = SECTION_WINDOW_DAYS;
 /**
  * Bump when the prompt, schema, or facts change meaningfully.
  */
-export const SALES_RECOMMENDATIONS_VERSION = "v4";
+export const SALES_RECOMMENDATIONS_VERSION = "v6";
 
 // ── Facts ─────────────────────────────────────────────────────────────────
+
+export type CatalogMatchStatus =
+  | "matched"
+  | "unmatched"
+  | "variant"
+  | "ambiguous";
+
+export interface ItemCatalogMatch {
+  status: CatalogMatchStatus;
+  productId: string | null;
+  productName: string | null;
+  currentPrice: number | null;
+  costPrice: number | null;
+}
 
 export interface ItemFacts {
   name: string;
   category: string | null;
   units: number;
+
   /** Before tax. Tax is collected for the government, not earned. */
   sales: number;
+
   /** Null when any of the item's sales had no cost price to judge against. */
   profit: number | null;
   marginPct: number | null;
+
   discount: number;
+
   /** Discount as a share of what the item would have sold for without it. */
   discountPct: number;
+
   /** Units sold for less than their cost price. */
   unitsBelowCost: number;
+
   /** This item's share of all sales in the window. */
   sharePct: number;
+
   previousUnits: number;
   previousSales: number;
+
   /** Null when it did not sell at all in the previous window. */
   salesChangePct: number | null;
+
+  /** Verified match against the current POS catalog. */
+  catalog: ItemCatalogMatch;
 }
 
 export interface CategoryFacts {
@@ -74,24 +100,1030 @@ export interface StoppedSellingFacts {
 
 export interface SalesFacts {
   windows: SalesWindows;
+
   totals: {
     sales: number;
     previousSales: number;
     salesChangePct: number | null;
     units: number;
+
     /** Profit over the items whose cost is known. */
     profit: number;
+
     discount: number;
     itemsSold: number;
     itemsWithoutCost: number;
   };
+
   categories: CategoryFacts[];
-  /** The lines worth the model's attention, most sales first. */
+
+  /** All products sold in the current period, sorted by sales. */
+  allItems: ItemFacts[];
+
+  /** Selected products included in the AI briefing. */
   items: ItemFacts[];
+
   /** Sold in the previous window, not at all in this one. */
   stoppedSelling: StoppedSellingFacts[];
+
   /** Items sold this window that are not in `items`. */
   otherItems: number;
+}
+
+// ── Opportunity candidates ────────────────────────────────────────────────
+
+export type OpportunityCategory =
+  | "pricing"
+  | "growth"
+  | "promotion"
+  | "inventory"
+  | "menu"
+  | "business";
+
+export type OpportunityConfidence = "high" | "medium" | "low";
+
+export type OpportunityPriority = "high" | "medium" | "low";
+
+export interface OpportunityCandidate {
+  /** Stable identity, independent of AI-generated wording or array position. */
+  id: string;
+
+  /** Identifies the underlying opportunity for deduplication. */
+  key: string;
+
+  detector: OpportunityCategory;
+
+  /** Machine-readable reason why the detector identified this opportunity. */
+  trigger: string;
+
+  subject: {
+    type: "item" | "category" | "business";
+    name: string;
+    productId: string | null;
+  };
+
+  /** Evidence calculated by the application, never invented by AI. */
+  evidence: Record<string, number | string | boolean | null>;
+
+  confidence: OpportunityConfidence;
+  priority: OpportunityPriority;
+}
+
+export interface OpportunityDetector {
+  detect(facts: SalesFacts): OpportunityCandidate[];
+}
+
+// ── Growth detector ──────────────────────────────────────────────────────
+
+const GROWTH_MIN_CURRENT_UNITS = 5;
+const GROWTH_MIN_PREVIOUS_UNITS = 3;
+const GROWTH_MIN_UNIT_INCREASE_PCT = 20;
+const GROWTH_MIN_SHARE_INCREASE_PP = 1;
+const GROWTH_MAX_DISCOUNT_PCT = 2;
+
+/**
+ * Identifies products with verified profitability and meaningful
+ * sales performance that may represent growth opportunities.
+ *
+ * All signals are calculated by the application.
+ * Multiple signals for the same product are combined into one candidate.
+ */
+export const growthDetector: OpportunityDetector = {
+  detect(facts) {
+    const items = facts.allItems;
+
+    if (items.length === 0) return [];
+
+    // Only products with verified positive profitability are eligible.
+    const eligible = items.filter(
+      (item) =>
+        item.units >= GROWTH_MIN_CURRENT_UNITS &&
+        item.sales > 0 &&
+        item.profit !== null &&
+        item.profit > 0 &&
+        item.marginPct !== null &&
+        item.marginPct > 0,
+    );
+
+    if (eligible.length === 0) return [];
+
+    // Identify the top 25% of products by current-period sales.
+    const bestsellerCount =
+      items.length >= 4 ? Math.ceil(items.length * 0.25) : 0;
+
+    const bestsellerNames = new Set(
+      items
+        .slice(0, bestsellerCount)
+        .map((item) => normalizeCatalogName(item.name)),
+    );
+
+    const candidates: OpportunityCandidate[] = [];
+
+    for (const item of eligible) {
+      const signals: string[] = [];
+
+      // Signal 1: Meaningful unit growth compared with the previous period.
+      const unitGrowthPct =
+        item.previousUnits > 0
+          ? round1(
+              ((item.units - item.previousUnits) / item.previousUnits) * 100,
+            )
+          : null;
+
+      if (
+        item.previousUnits >= GROWTH_MIN_PREVIOUS_UNITS &&
+        unitGrowthPct !== null &&
+        unitGrowthPct >= GROWTH_MIN_UNIT_INCREASE_PCT
+      ) {
+        signals.push("growing_demand");
+      }
+
+      const isBestseller = bestsellerNames.has(normalizeCatalogName(item.name));
+
+      // Signal 2: Strong sales performance without relying on discounts.
+      // A bestseller contributes only ONE signal to avoid inflated confidence.
+      if (isBestseller) {
+        signals.push(
+          item.discountPct <= GROWTH_MAX_DISCOUNT_PCT
+            ? "strong_without_discounts"
+            : "profitable_bestseller",
+        );
+      }
+
+      // Signal 3: Increasing contribution to overall sales.
+      const previousSharePct =
+        facts.totals.previousSales > 0
+          ? (item.previousSales / facts.totals.previousSales) * 100
+          : null;
+
+      const shareIncreasePp =
+        previousSharePct !== null
+          ? round1(item.sharePct - previousSharePct)
+          : null;
+
+      if (
+        previousSharePct !== null &&
+        item.previousSales > 0 &&
+        shareIncreasePp !== null &&
+        shareIncreasePp >= GROWTH_MIN_SHARE_INCREASE_PP
+      ) {
+        signals.push("increasing_sales_contribution");
+      }
+
+      // Do not create an opportunity without at least one qualifying signal.
+      if (signals.length === 0) continue;
+
+      // Group signals by independent evidence dimensions.
+      // Sales strength and sales momentum should not be counted
+      // as multiple independent signals within the same dimension.
+      const hasSalesStrength = isBestseller;
+
+      const hasMomentum =
+        signals.includes("growing_demand") ||
+        signals.includes("increasing_sales_contribution");
+
+      const confidence: OpportunityConfidence =
+        hasSalesStrength && hasMomentum ? "high" : "medium";
+
+      // Priority will be calculated centrally after all detectors
+      // have produced candidates. Avoid assigning urgency from
+      // the number of signals detected here.
+      const priority: OpportunityPriority = "medium";
+
+      // Prefer the stable POS product ID; fall back to normalized name.
+      const candidateKey = `growth:item:${
+        item.catalog.productId ?? normalizeCatalogName(item.name)
+      }`;
+
+      candidates.push({
+        id: candidateKey,
+        key: candidateKey,
+        detector: "growth",
+        trigger: signals.join(", "),
+        subject: {
+          type: "item",
+          name: item.name,
+          productId: item.catalog.productId,
+        },
+        evidence: {
+          units: item.units,
+          previousUnits: item.previousUnits,
+          unitGrowthPct,
+          sales: item.sales,
+          previousSales: item.previousSales,
+          profit: item.profit,
+          marginPct: item.marginPct,
+          discountPct: item.discountPct,
+          salesSharePct: item.sharePct,
+          previousSalesSharePct:
+            previousSharePct === null ? null : round1(previousSharePct),
+          salesShareIncreasePp: shareIncreasePp,
+          signalCount: signals.length,
+          signals: signals.join(", "),
+        },
+        confidence,
+        priority,
+      });
+    }
+
+    // Highest-priority candidates first; use verified profit as a tie-breaker.
+    const priorityRank = {
+      high: 3,
+      medium: 2,
+      low: 1,
+    };
+
+    return candidates.sort(
+      (a, b) =>
+        priorityRank[b.priority] - priorityRank[a.priority] ||
+        Number(b.evidence.profit ?? 0) - Number(a.evidence.profit ?? 0),
+    );
+  },
+};
+
+const PRICING_MIN_CURRENT_UNITS = 5;
+const PRICING_LOW_MARGIN_PCT = 15;
+const PRICING_HIGH_DISCOUNT_PCT = 30;
+const PRICING_MIN_SALES_SHARE_PCT = 10;
+const PRICING_MIN_MARGIN_GAP_PCT = 5;
+
+export const pricingDetector: OpportunityDetector = {
+  detect(facts) {
+    const items = facts.allItems;
+
+    // Only use products with enough activity and verified cost/profit data.
+    const eligibleItems = items.filter(
+      (item) =>
+        item.units >= PRICING_MIN_CURRENT_UNITS &&
+        item.sales > 0 &&
+        item.profit !== null &&
+        item.marginPct !== null,
+    );
+
+    if (eligibleItems.length === 0) return [];
+
+    // Calculate a weighted margin benchmark from products with verified costs.
+    const benchmarkSales = eligibleItems.reduce(
+      (sum, item) => sum + item.sales,
+      0,
+    );
+
+    const benchmarkProfit = eligibleItems.reduce(
+      (sum, item) => sum + (item.profit ?? 0),
+      0,
+    );
+
+    const portfolioMarginPct =
+      benchmarkSales > 0
+        ? round1((benchmarkProfit / benchmarkSales) * 100)
+        : null;
+
+    const candidates: OpportunityCandidate[] = [];
+
+    for (const item of eligibleItems) {
+      const signals: string[] = [];
+
+      const marginPct = item.marginPct!;
+      const profit = item.profit!;
+
+      // Signal 1: Product generates sales but has a weak or negative margin.
+      const hasLowMargin = marginPct < PRICING_LOW_MARGIN_PCT;
+
+      if (hasLowMargin) {
+        signals.push("low_margin");
+      }
+
+      // Signal 2: Some units are being sold below their recorded cost.
+      const hasBelowCostSales = item.unitsBelowCost > 0;
+
+      if (hasBelowCostSales) {
+        signals.push("selling_below_cost");
+      }
+
+      // Signal 3: A substantial portion of the product's value is discounted.
+      const hasHeavyDiscount =
+        item.discount > 0 && item.discountPct >= PRICING_HIGH_DISCOUNT_PCT;
+
+      if (hasHeavyDiscount) {
+        signals.push("heavy_discounting");
+      }
+
+      // Signal 4: A significant sales contributor earns considerably
+      // less margin than the verified-cost product portfolio.
+      const marginGapPct =
+        portfolioMarginPct === null
+          ? null
+          : round1(portfolioMarginPct - marginPct);
+
+      const hasHighSalesLowMargin =
+        item.sharePct >= PRICING_MIN_SALES_SHARE_PCT &&
+        marginGapPct !== null &&
+        marginGapPct >= PRICING_MIN_MARGIN_GAP_PCT;
+
+      if (hasHighSalesLowMargin) {
+        signals.push("high_sales_low_margin");
+      }
+
+      if (signals.length === 0) continue;
+
+      // Confidence considers independent evidence dimensions rather
+      // than simply counting overlapping signals.
+      const hasProfitabilityRisk =
+        hasLowMargin || hasBelowCostSales || hasHighSalesLowMargin;
+
+      const hasDiscountPressure = hasHeavyDiscount;
+
+      const confidence: OpportunityConfidence =
+        hasProfitabilityRisk && hasDiscountPressure ? "high" : "medium";
+
+      // Final urgency will be calculated centrally after detectors
+      // have been combined.
+      const priority: OpportunityPriority = "medium";
+
+      const candidateKey = `pricing:item:${
+        item.catalog.productId ?? normalizeCatalogName(item.name)
+      }`;
+
+      candidates.push({
+        id: candidateKey,
+        key: candidateKey,
+        detector: "pricing",
+        trigger: signals.join(", "),
+        subject: {
+          type: "item",
+          name: item.name,
+          productId: item.catalog.productId,
+        },
+        evidence: {
+          units: item.units,
+          sales: item.sales,
+          profit,
+          marginPct,
+          discount: item.discount,
+          discountPct: item.discountPct,
+          unitsBelowCost: item.unitsBelowCost,
+          salesSharePct: item.sharePct,
+          portfolioMarginPct,
+          marginGapPct,
+          signalCount: signals.length,
+          signals: signals.join(", "),
+        },
+        confidence,
+        priority,
+      });
+    }
+
+    // Sort by the severity of verified pricing problems.
+    return candidates.sort((a, b) => {
+      const aEvidence = a.evidence;
+      const bEvidence = b.evidence;
+
+      const aBelowCost = Number(aEvidence.unitsBelowCost ?? 0);
+      const bBelowCost = Number(bEvidence.unitsBelowCost ?? 0);
+
+      if (aBelowCost !== bBelowCost) {
+        return bBelowCost - aBelowCost;
+      }
+
+      const aMargin = Number(aEvidence.marginPct ?? 0);
+      const bMargin = Number(bEvidence.marginPct ?? 0);
+
+      if (aMargin !== bMargin) {
+        return aMargin - bMargin;
+      }
+
+      return Number(bEvidence.sales ?? 0) - Number(aEvidence.sales ?? 0);
+    });
+  },
+};
+
+const PROMOTION_MIN_PREVIOUS_UNITS = 5;
+const PROMOTION_MIN_UNIT_DECLINE_PCT = 20;
+const PROMOTION_MIN_MARGIN_PCT = 20;
+const PROMOTION_MAX_EXISTING_DISCOUNT_PCT = 30;
+const PROMOTION_MIN_SALES_DECLINE_PCT = 10;
+
+export const promotionDetector: OpportunityDetector = {
+  detect(facts) {
+    const items = facts.allItems;
+    const candidates: OpportunityCandidate[] = [];
+
+    for (const item of items) {
+      // A promotion should only be considered when there is enough
+      // previous sales history to establish a meaningful baseline.
+      if (
+        item.previousUnits < PROMOTION_MIN_PREVIOUS_UNITS ||
+        item.previousSales <= 0
+      ) {
+        continue;
+      }
+
+      // Do not recommend further promotions for products with
+      // insufficient profitability or existing heavy discounts.
+      if (
+        item.profit === null ||
+        item.marginPct === null ||
+        item.marginPct < PROMOTION_MIN_MARGIN_PCT ||
+        item.unitsBelowCost > 0 ||
+        item.discountPct >= PROMOTION_MAX_EXISTING_DISCOUNT_PCT
+      ) {
+        continue;
+      }
+
+      const unitDeclinePct = round1(
+        ((item.previousUnits - item.units) / item.previousUnits) * 100,
+      );
+
+      // A product must show a meaningful decline in units sold.
+      // This also allows products with zero current sales to qualify.
+      if (unitDeclinePct < PROMOTION_MIN_UNIT_DECLINE_PCT) {
+        continue;
+      }
+
+      const salesDeclinePct =
+        item.salesChangePct === null ? null : round1(-item.salesChangePct);
+
+      const signals: string[] = [];
+
+      if (item.units === 0) {
+        signals.push("stopped_selling");
+      } else {
+        signals.push("declining_unit_demand");
+      }
+
+      if (
+        salesDeclinePct !== null &&
+        salesDeclinePct >= PROMOTION_MIN_SALES_DECLINE_PCT
+      ) {
+        signals.push("declining_sales");
+      }
+
+      // A healthy margin provides some room to consider a promotion,
+      // but does not guarantee that a particular discount is profitable.
+      signals.push("healthy_margin_buffer");
+
+      const confidence: OpportunityConfidence =
+        item.units === 0 ||
+        (signals.includes("declining_sales") &&
+          signals.includes("declining_unit_demand"))
+          ? "high"
+          : "medium";
+
+      // The central opportunity engine will determine final priority.
+      const priority: OpportunityPriority = "medium";
+
+      const candidateKey = `promotion:item:${
+        item.catalog.productId ?? normalizeCatalogName(item.name)
+      }`;
+
+      candidates.push({
+        id: candidateKey,
+        key: candidateKey,
+        detector: "promotion",
+        trigger: signals.join(", "),
+        subject: {
+          type: "item",
+          name: item.name,
+          productId: item.catalog.productId,
+        },
+        evidence: {
+          units: item.units,
+          previousUnits: item.previousUnits,
+          unitDeclinePct,
+          sales: item.sales,
+          previousSales: item.previousSales,
+          salesDeclinePct,
+          profit: item.profit,
+          marginPct: item.marginPct,
+          discount: item.discount,
+          discountPct: item.discountPct,
+          unitsBelowCost: item.unitsBelowCost,
+          salesSharePct: item.sharePct,
+          signalCount: signals.length,
+          signals: signals.join(", "),
+        },
+        confidence,
+        priority,
+      });
+    }
+
+    // Prioritize the largest unit declines, using margin as a
+    // tie-breaker so more financially resilient products come first.
+    return candidates.sort((a, b) => {
+      const aDecline = Number(a.evidence.unitDeclinePct ?? 0);
+      const bDecline = Number(b.evidence.unitDeclinePct ?? 0);
+
+      if (aDecline !== bDecline) {
+        return bDecline - aDecline;
+      }
+
+      return (
+        Number(b.evidence.marginPct ?? 0) - Number(a.evidence.marginPct ?? 0)
+      );
+    });
+  },
+};
+
+const MENU_MIN_PREVIOUS_UNITS = 5;
+const MENU_MAX_WEAK_CURRENT_UNITS = 2;
+const MENU_MIN_TOTAL_UNITS = 5;
+const MENU_LOW_SALES_SHARE_PCT = 1;
+
+export const menuDetector: OpportunityDetector = {
+  detect(facts) {
+    const candidates: OpportunityCandidate[] = [];
+
+    // 1. Detect weak-selling and low-contribution products.
+    for (const item of facts.allItems) {
+      const signals: string[] = [];
+      const totalUnits = item.units + item.previousUnits;
+
+      if (totalUnits < MENU_MIN_TOTAL_UNITS) {
+        continue;
+      }
+
+      const hasWeakSales =
+        item.previousUnits >= MENU_MIN_PREVIOUS_UNITS &&
+        item.units > 0 &&
+        item.units <= MENU_MAX_WEAK_CURRENT_UNITS;
+
+      if (hasWeakSales) {
+        signals.push("weak_current_sales");
+      }
+
+      const hasLowSalesContribution =
+        item.units > 0 && item.sharePct < MENU_LOW_SALES_SHARE_PCT;
+
+      if (hasLowSalesContribution) {
+        signals.push("low_sales_contribution");
+      }
+
+      if (signals.length === 0) {
+        continue;
+      }
+
+      const confidence: OpportunityConfidence =
+        hasWeakSales && hasLowSalesContribution ? "high" : "medium";
+
+      const candidateKey = `menu:item:${
+        item.catalog.productId ?? normalizeCatalogName(item.name)
+      }`;
+
+      candidates.push({
+        id: candidateKey,
+        key: candidateKey,
+        detector: "menu",
+        trigger: signals.join(", "),
+        subject: {
+          type: "item",
+          name: item.name,
+          productId: item.catalog.productId,
+        },
+        evidence: {
+          units: item.units,
+          previousUnits: item.previousUnits,
+          totalUnits,
+          sales: item.sales,
+          previousSales: item.previousSales,
+          salesSharePct: item.sharePct,
+          signalCount: signals.length,
+          signals: signals.join(", "),
+        },
+        confidence,
+        priority: "medium",
+      });
+    }
+
+    // 2. Detect products that stopped selling entirely.
+    for (const item of facts.stoppedSelling) {
+      if (item.previousUnits < MENU_MIN_PREVIOUS_UNITS) {
+        continue;
+      }
+
+      const candidateKey = `menu:item:${normalizeCatalogName(item.name)}`;
+
+      candidates.push({
+        id: candidateKey,
+        key: candidateKey,
+        detector: "menu",
+        trigger: "stopped_selling",
+        subject: {
+          type: "item",
+          name: item.name,
+          productId: null,
+        },
+        evidence: {
+          units: 0,
+          previousUnits: item.previousUnits,
+          totalUnits: item.previousUnits,
+          sales: 0,
+          previousSales: item.previousSales,
+          salesSharePct: 0,
+          signalCount: 1,
+          signals: "stopped_selling",
+        },
+        confidence: "medium",
+        priority: "medium",
+      });
+    }
+
+    // 3. Rank stopped-selling products first.
+    const signalRank = (candidate: OpportunityCandidate) => {
+      const signals = String(candidate.evidence.signals ?? "");
+
+      if (signals.includes("stopped_selling")) return 0;
+      if (signals.includes("weak_current_sales")) return 1;
+      return 2;
+    };
+
+    return candidates.sort((a, b) => {
+      const rankDifference = signalRank(a) - signalRank(b);
+
+      if (rankDifference !== 0) {
+        return rankDifference;
+      }
+
+      return (
+        Number(a.evidence.salesSharePct ?? 0) -
+        Number(b.evidence.salesSharePct ?? 0)
+      );
+    });
+  },
+};
+
+const BUSINESS_MIN_SALES_DECLINE_PCT = 15;
+const BUSINESS_LOW_MARGIN_PCT = 10;
+const BUSINESS_MIN_CURRENT_SALES = 1;
+
+export const businessPerformanceDetector: OpportunityDetector = {
+  detect(facts) {
+    const totals = facts.totals;
+    const signals: string[] = [];
+
+    // There must be actual current-period sales to evaluate
+    // overall business performance.
+    if (totals.sales < BUSINESS_MIN_CURRENT_SALES) {
+      return [];
+    }
+
+    // Signal 1: Overall sales have declined meaningfully
+    // compared with the previous period.
+    const salesDeclinePct =
+      totals.salesChangePct !== null ? round1(-totals.salesChangePct) : null;
+
+    const hasSalesDecline =
+      salesDeclinePct !== null &&
+      salesDeclinePct >= BUSINESS_MIN_SALES_DECLINE_PCT;
+
+    if (hasSalesDecline) {
+      signals.push("business_sales_decline");
+    }
+
+    // Business profitability can only be evaluated reliably
+    // when every sold product has verified cost information.
+    const hasCompleteCostData = totals.itemsWithoutCost === 0;
+
+    const businessMarginPct =
+      hasCompleteCostData && totals.sales > 0
+        ? round1((totals.profit / totals.sales) * 100)
+        : null;
+
+    // Signal 2: Overall profit margin is unusually weak.
+    const hasLowBusinessMargin =
+      businessMarginPct !== null &&
+      businessMarginPct >= 0 &&
+      businessMarginPct < BUSINESS_LOW_MARGIN_PCT;
+
+    if (hasLowBusinessMargin) {
+      signals.push("low_business_margin");
+    }
+
+    // Signal 3: The business is generating sales but has
+    // zero or negative verified profit.
+    const hasNegativeProfit = hasCompleteCostData && totals.profit <= 0;
+
+    if (hasNegativeProfit) {
+      signals.push("non_positive_business_profit");
+    }
+
+    if (signals.length === 0) {
+      return [];
+    }
+
+    // Confidence is based on independent business-level evidence.
+    const hasSalesPressure = hasSalesDecline;
+
+    const hasProfitabilityPressure = hasLowBusinessMargin || hasNegativeProfit;
+
+    const confidence: OpportunityConfidence =
+      hasSalesPressure && hasProfitabilityPressure ? "high" : "medium";
+
+    // Final priority will be determined by the central engine.
+    const priority: OpportunityPriority = "medium";
+
+    const candidateKey = "business:performance:overall";
+
+    return [
+      {
+        id: candidateKey,
+        key: candidateKey,
+        detector: "business",
+        trigger: signals.join(", "),
+        subject: {
+          type: "business",
+          name: "Overall sales",
+          productId: null,
+        },
+        evidence: {
+          sales: totals.sales,
+          previousSales: totals.previousSales,
+          salesChangePct: totals.salesChangePct,
+          salesDeclinePct,
+          units: totals.units,
+          profit: totals.profit,
+          businessMarginPct,
+          discount: totals.discount,
+          itemsSold: totals.itemsSold,
+          itemsWithoutCost: totals.itemsWithoutCost,
+          hasCompleteCostData,
+          signalCount: signals.length,
+          signals: signals.join(", "),
+        },
+        confidence,
+        priority,
+      },
+    ];
+  },
+};
+
+// ── Central opportunity engine ────────────────────────────────────────────
+
+const DEFAULT_OPPORTUNITY_LIMIT = 12;
+const MAX_OPPORTUNITY_LIMIT = 30;
+
+interface ScoredOpportunity {
+  candidate: OpportunityCandidate;
+  score: number;
+}
+
+export interface OpportunityEngineResult {
+  /** All unique candidates, ranked by centrally calculated priority. */
+  candidates: OpportunityCandidate[];
+
+  /** Highest-ranked candidates selected for AI interpretation. */
+  selected: OpportunityCandidate[];
+
+  /** Number of unique candidates before applying the selection limit. */
+  totalCandidates: number;
+}
+
+/**
+ * Read a numeric evidence value safely.
+ */
+function evidenceNumber(
+  candidate: OpportunityCandidate,
+  key: string,
+): number | null {
+  const value = candidate.evidence[key];
+
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Convert detector signals into a set for reliable matching.
+ */
+function getOpportunitySignals(candidate: OpportunityCandidate): Set<string> {
+  const value = candidate.evidence.signals;
+
+  const signals = typeof value === "string" ? value : candidate.trigger;
+
+  return new Set(
+    signals
+      .split(",")
+      .map((signal) => signal.trim())
+      .filter(Boolean),
+  );
+}
+
+/**
+ * Calculate opportunity urgency centrally.
+ *
+ * Detectors identify opportunities and provide evidence.
+ * This function decides how urgently the owner should review them.
+ *
+ * Scores are internal ranking values, not business metrics.
+ */
+function scoreOpportunity(candidate: OpportunityCandidate): number {
+  const signals = getOpportunitySignals(candidate);
+
+  let score = 0;
+
+  if (candidate.detector === "pricing") {
+    const marginPct = evidenceNumber(candidate, "marginPct");
+    const unitsBelowCost = evidenceNumber(candidate, "unitsBelowCost") ?? 0;
+
+    if (signals.has("selling_below_cost") || unitsBelowCost > 0) {
+      score = Math.max(score, 100);
+    }
+
+    if (signals.has("low_margin")) {
+      score = Math.max(score, marginPct !== null && marginPct <= 5 ? 90 : 65);
+    }
+
+    if (signals.has("high_sales_low_margin")) {
+      score = Math.max(score, 75);
+    }
+
+    if (signals.has("heavy_discounting")) {
+      score = Math.max(score, 55);
+    }
+  }
+
+  if (candidate.detector === "growth") {
+    if (signals.has("increasing_sales_contribution")) {
+      score = Math.max(score, 55);
+    }
+
+    if (signals.has("growing_demand")) {
+      score = Math.max(score, 50);
+    }
+
+    if (signals.has("strong_without_discounts")) {
+      score = Math.max(score, 45);
+    }
+
+    if (signals.has("profitable_bestseller")) {
+      score = Math.max(score, 40);
+    }
+  }
+
+  if (candidate.detector === "promotion") {
+    const declinePct = evidenceNumber(candidate, "unitDeclinePct") ?? 0;
+
+    if (signals.has("stopped_selling")) {
+      score = Math.max(score, 75);
+    }
+
+    if (declinePct >= 50) {
+      score = Math.max(score, 80);
+    } else if (declinePct >= 30) {
+      score = Math.max(score, 65);
+    } else if (declinePct >= 20) {
+      score = Math.max(score, 50);
+    }
+  }
+
+  if (candidate.detector === "menu") {
+    if (signals.has("stopped_selling")) {
+      score = Math.max(score, 65);
+    }
+
+    if (signals.has("weak_current_sales")) {
+      score = Math.max(score, 55);
+    }
+
+    if (signals.has("low_sales_contribution")) {
+      score = Math.max(score, 35);
+    }
+  }
+
+  if (candidate.detector === "business") {
+    const salesDeclinePct = evidenceNumber(candidate, "salesDeclinePct") ?? 0;
+
+    if (signals.has("non_positive_business_profit")) {
+      score = Math.max(score, 100);
+    }
+
+    if (signals.has("low_business_margin")) {
+      score = Math.max(score, 75);
+    }
+
+    if (signals.has("business_sales_decline")) {
+      score = Math.max(score, salesDeclinePct >= 30 ? 85 : 65);
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Convert the internal score into a consistent priority.
+ */
+function getOpportunityPriority(score: number): OpportunityPriority {
+  if (score >= 80) return "high";
+  if (score >= 45) return "medium";
+
+  return "low";
+}
+
+/**
+ * Execute all registered opportunity detectors.
+ *
+ * Exact duplicate candidate keys are removed.
+ * Different detector findings for the same product remain separate
+ * because they may represent different business actions.
+ */
+export function runOpportunityEngine(
+  facts: SalesFacts,
+  options: {
+    limit?: number;
+    excludeCandidateIds?: string[];
+  } = {},
+): OpportunityEngineResult {
+  const detectors: OpportunityDetector[] = [
+    growthDetector,
+    pricingDetector,
+    promotionDetector,
+    menuDetector,
+    businessPerformanceDetector,
+  ];
+
+  const uniqueCandidates = new Map<string, OpportunityCandidate>();
+
+  for (const detector of detectors) {
+    const detected = detector.detect(facts);
+
+    for (const candidate of detected) {
+      const existing = uniqueCandidates.get(candidate.key);
+
+      if (!existing) {
+        uniqueCandidates.set(candidate.key, candidate);
+        continue;
+      }
+
+      // In the unlikely event of a duplicate key, retain the
+      // candidate with the stronger evidence-based confidence.
+      const confidenceRank = {
+        high: 3,
+        medium: 2,
+        low: 1,
+      };
+
+      if (
+        confidenceRank[candidate.confidence] >
+        confidenceRank[existing.confidence]
+      ) {
+        uniqueCandidates.set(candidate.key, candidate);
+      }
+    }
+  }
+
+  // Exclude opportunities already covered by previous batches.
+  const excludedIds = new Set(options.excludeCandidateIds ?? []);
+
+  const availableCandidates = [...uniqueCandidates.values()].filter(
+    (candidate) => !excludedIds.has(candidate.id),
+  );
+
+  // Apply centrally calculated scores and priorities.
+  const scored: ScoredOpportunity[] = availableCandidates.map((candidate) => {
+    const score = scoreOpportunity(candidate);
+
+    return {
+      candidate: {
+        ...candidate,
+        priority: getOpportunityPriority(score),
+      },
+      score,
+    };
+  });
+
+  // Highest priority and strongest evidence come first.
+  scored.sort((a, b) => {
+    const priorityRank = {
+      high: 3,
+      medium: 2,
+      low: 1,
+    };
+
+    return (
+      priorityRank[b.candidate.priority] - priorityRank[a.candidate.priority] ||
+      b.score - a.score ||
+      a.candidate.key.localeCompare(b.candidate.key)
+    );
+  });
+
+  const candidates = scored.map((entry) => entry.candidate);
+
+  const requestedLimit = options.limit ?? DEFAULT_OPPORTUNITY_LIMIT;
+
+  const limit = Math.max(
+    0,
+    Math.min(
+      MAX_OPPORTUNITY_LIMIT,
+      Math.floor(
+        Number.isFinite(requestedLimit)
+          ? requestedLimit
+          : DEFAULT_OPPORTUNITY_LIMIT,
+      ),
+    ),
+  );
+
+  return {
+    candidates,
+    selected: candidates.slice(0, limit),
+    totalCandidates: candidates.length,
+  };
 }
 
 interface Merged {
@@ -116,6 +1148,7 @@ function mergeRows(rows: SalesByItemRow[]): Map<string, Merged> {
 
   for (const row of rows) {
     const name = (row.itemName ?? "").trim().replace(/\s+/g, " ");
+
     if (!name) continue;
 
     const key = name.toLowerCase();
@@ -165,10 +1198,100 @@ const MAX_STOPPED_LINES = 5;
 const HEAVY_DISCOUNT_PCT = 20;
 const SHARP_DROP_PCT = -40;
 
+// ── Catalog matching ──────────────────────────────────────────────────────
+
+/**
+ * Normalizes names for exact catalog matching.
+ *
+ * This intentionally does not use prefix or partial matching because
+ * those matches are not safe enough for product price/cost updates.
+ */
+function normalizeCatalogName(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+function emptyCatalogMatch(status: CatalogMatchStatus): ItemCatalogMatch {
+  return {
+    status,
+    productId: null,
+    productName: null,
+    currentPrice: null,
+    costPrice: null,
+  };
+}
+
+/**
+ * Matches a sales item to the current POS catalog.
+ *
+ * Only an exact, unique, non-variant product match is eligible
+ * for automatic price/cost actions.
+ *
+ * Variant products are deliberately excluded because the parent
+ * product's price/cost may only be a fallback from its variants.
+ */
+function matchCatalogItem(
+  itemName: string,
+  menu: MenuProduct[],
+): ItemCatalogMatch {
+  const key = normalizeCatalogName(itemName);
+
+  if (!key) {
+    return emptyCatalogMatch("unmatched");
+  }
+
+  const matches = menu.filter(
+    (product) => normalizeCatalogName(product.name) === key,
+  );
+
+  if (matches.length === 0) {
+    return emptyCatalogMatch("unmatched");
+  }
+
+  // Duplicate product names are not safe for automatic updates.
+  if (matches.length > 1) {
+    return emptyCatalogMatch("ambiguous");
+  }
+
+  const product = matches[0];
+
+  // fetchMenu() may expose a cheapest-variant fallback as the parent
+  // price/cost. Never treat those values as editable parent values.
+  if (product.variants && product.variants.length > 0) {
+    return {
+      status: "variant",
+      productId: product.id,
+      productName: product.name,
+      currentPrice: null,
+      costPrice: null,
+    };
+  }
+
+  return {
+    status: "matched",
+    productId: product.id,
+    productName: product.name,
+    currentPrice:
+      Number.isFinite(product.price) && product.price > 0
+        ? product.price
+        : null,
+    costPrice:
+      Number.isFinite(product.costPrice) && product.costPrice > 0
+        ? product.costPrice
+        : null,
+  };
+}
+
+// ── Build facts ───────────────────────────────────────────────────────────
+
 export function buildSalesFacts(
   current: SalesByItemRow[],
   previous: SalesByItemRow[],
   windows: SalesWindows,
+  menu: MenuProduct[],
 ): SalesFacts {
   const now = mergeRows(current);
   const before = mergeRows(previous);
@@ -189,6 +1312,8 @@ export function buildSalesFacts(
       const prev = before.get(key);
       const listValue = item.sales + item.discount;
 
+      const catalog = matchCatalogItem(item.name, menu);
+
       return {
         name: item.name,
         category: item.category,
@@ -207,6 +1332,7 @@ export function buildSalesFacts(
         previousUnits: prev?.units ?? 0,
         previousSales: prev?.sales ?? 0,
         salesChangePct: changePct(item.sales, prev?.sales ?? 0),
+        catalog,
       };
     })
     .sort((a, b) => b.sales - a.sales);
@@ -221,7 +1347,10 @@ export function buildSalesFacts(
 
   for (const item of all) {
     if (chosen.size >= MAX_ITEM_LINES) break;
-    if (flagged(item)) chosen.add(item);
+
+    if (flagged(item)) {
+      chosen.add(item);
+    }
   }
 
   const items = all.filter((item) => chosen.has(item));
@@ -263,6 +1392,7 @@ export function buildSalesFacts(
 
   return {
     windows,
+
     totals: {
       sales: totalSales,
       previousSales: totalPrevious,
@@ -273,7 +1403,9 @@ export function buildSalesFacts(
       itemsSold: all.length,
       itemsWithoutCost: all.filter((item) => item.profit === null).length,
     },
+
     categories,
+    allItems: all,
     items,
     stoppedSelling,
     otherItems: all.length - items.length,
@@ -281,10 +1413,13 @@ export function buildSalesFacts(
 }
 
 // ── Briefing ──────────────────────────────────────────────────────────────
+
 const MAX_CATEGORY_LINES = 15;
+
 export function salesBriefing(
   facts: SalesFacts,
   currencySymbol: string,
+  opportunities: OpportunityCandidate[],
 ): string {
   const money = (value: number) => formatMoney(currencySymbol, value);
 
@@ -308,11 +1443,16 @@ export function salesBriefing(
     )}) · ${whole(totals.units)} units · ${
       totals.itemsSold
     } different items · discounts given ${money(totals.discount)}.`,
+
     totals.itemsWithoutCost > 0
-      ? `Profit ${money(totals.profit)} on items with a cost price. ${totals.itemsWithoutCost} item(s) have no cost price set, so their profit is unknown.`
+      ? `Profit ${money(totals.profit)} on items with a cost price. ${
+          totals.itemsWithoutCost
+        } item(s) have no cost price set, so their profit is unknown.`
       : `Profit ${money(totals.profit)}.`,
+
     "",
     "Categories (sales · share · change):",
+
     ...facts.categories
       .slice(0, MAX_CATEGORY_LINES)
       .map(
@@ -321,8 +1461,10 @@ export function salesBriefing(
             category.sharePct
           }% · ${change(category.salesChangePct, category.previousSales)}`,
       ),
+
     "",
-    "Items (sales · units · margin · discount · change):",
+    "Items (sales · units · margin · discount · change · catalog):",
+
     ...facts.items.map((item) => {
       const parts = [
         money(item.sales),
@@ -338,6 +1480,33 @@ export function salesBriefing(
 
       if (item.unitsBelowCost > 0) {
         parts.push(`${whole(item.unitsBelowCost)} units sold below cost price`);
+      }
+
+      const catalog = item.catalog;
+
+      if (catalog.status === "matched") {
+        parts.push(
+          `catalog match: ${catalog.productName}`,
+          `product ID: ${catalog.productId}`,
+          `current selling price: ${
+            catalog.currentPrice === null
+              ? "not set"
+              : money(catalog.currentPrice)
+          }`,
+          `current cost price: ${
+            catalog.costPrice === null ? "missing" : money(catalog.costPrice)
+          }`,
+        );
+      } else if (catalog.status === "unmatched") {
+        parts.push("catalog status: no matching POS product");
+      } else if (catalog.status === "variant") {
+        parts.push(
+          `catalog status: variant product (${catalog.productName}); exact variant identification required`,
+        );
+      } else {
+        parts.push(
+          "catalog status: ambiguous product match; do not update automatically",
+        );
       }
 
       return `- ${item.name}${
@@ -363,126 +1532,118 @@ export function salesBriefing(
     );
   }
 
+  lines.push("", "Detected business opportunities:");
+
+  if (opportunities.length === 0) {
+    lines.push("- No actionable opportunities were detected.");
+  } else {
+    lines.push(
+      ...opportunities.map((candidate) => {
+        const evidence = Object.entries(candidate.evidence)
+          .filter(([key]) => key !== "signals")
+          .map(([key, value]) => `${key}: ${value ?? "unknown"}`)
+          .join(" · ");
+
+        return [
+          `- Candidate ID: ${candidate.id}`,
+          `  Category: ${candidate.detector}`,
+          `  Subject: ${candidate.subject.type} — ${candidate.subject.name}`,
+          `  Trigger: ${candidate.trigger}`,
+          `  Confidence: ${candidate.confidence}`,
+          `  Priority: ${candidate.priority}`,
+          `  Evidence: ${evidence}`,
+        ].join("\n");
+      }),
+    );
+  }
+
   return lines.join("\n");
 }
 
-// ── Instructions and answer format ────────────────────────────────────────
-
-// export const SALES_RECOMMENDATIONS_PROMPT = `You are a practical business advisor for the owner of a small shop, café or restaurant in Nepal using Rebuzz POS.
-
-// You receive sales facts already calculated by the application for a current reporting period and its previous comparison period. The actual date ranges are provided in the briefing. They may represent a month, quarter, year, or another reporting window.
-
-// Your task is to identify meaningful business problems and opportunities, then provide actionable recommendations.
-
-// Generate 3 to 5 recommendations when the facts support them. Return fewer if there are not enough meaningful findings. Never pad the response with generic advice.
-
-// For EVERY recommendation, provide:
-
-// 1. kind:
-//    - "warning": A financial problem, declining sales, excessive discount, below-cost sales, or another supported risk.
-//    - "info": An opportunity to improve sales, pricing, inventory, visibility, or operations.
-//    - "success": A positive result worth maintaining or building upon. Use at most one.
-
-// 2. subjectType:
-//    - "item": A specific product.
-//    - "category": A product category.
-//    - "business": Overall business performance.
-
-// 3. subjectName:
-//    - For an item or category, use its exact name from the supplied facts.
-//    - For business-level recommendations, use exactly "Overall sales".
-
-// 4. analysisTitle:
-//    A short heading describing the actual finding.
-
-// 5. analysisSummary:
-//    Explain what is happening and why it matters.
-//    Use only the supplied facts.
-//    Do not invent figures, causes, forecasts, or customer behavior.
-//    Do not repeat every metric in the summary; the application displays verified metrics separately.
-
-// 6. recommendation:
-//    - type: "pricing", "inventory", "promotion", "visibility", "cost", or "product".
-//    - title: A short, action-focused heading.
-//    - description: Explain exactly what the owner should review or do, and why.
-//    - priority: "high", "medium", or "low".
-
-// 7. solution:
-//    - title: A short heading for the proposed action plan.
-//    - steps: 2 to 5 practical, specific steps.
-//    - expectedOutcome: Explain the realistic improvement these steps are intended to achieve. Do not promise a guaranteed result.
-
-// Business guidance:
-
-// - Pricing: Recommend reviewing selling prices, reducing excessive discounts, or protecting margins when the supplied facts support it.
-// - Inventory: Recommend reviewing replenishment or stock availability when sales performance supports stronger demand. Do not invent stock levels or quantities.
-// - Promotion: Recommend reviewing existing offers or discount practices. Do not automatically suggest more discounts when profitability is weak.
-// - Visibility: Suggest featuring or improving the placement of products with positive performance.
-// - Cost: Recommend entering missing cost prices or reviewing costs when profitability cannot be determined.
-// - Product: Suggest investigating, improving, repositioning, or reviewing a product when its performance supports that action.
-
-// Important rules:
-
-// - Never invent product names, categories, prices, costs, sales figures, percentages, stock levels, or forecasts.
-// - Never calculate or reproduce numerical metrics. The application attaches verified metrics separately.
-// - Do not claim that a product is out of stock or has low stock. Stock levels are not included in these facts.
-// - Do not suggest a specific new selling price because the supplied facts do not include a target margin or pricing constraints.
-// - When cost price is missing, do not judge profitability or recommend a specific price adjustment.
-// - Do not recommend stocking up solely because sales increased once. Explain the evidence and avoid inventing future demand.
-// - Do not recommend an action that depends on information that is not supplied. Phrase it as something to investigate or verify when necessary.
-// - Make recommendations specific to the supplied business data, not generic business advice.
-// - Keep the analysis concise and the recommendation practical.
-// - Use plain language for a busy business owner. No markdown or emojis.
-// - Prioritize the most financially important problems first.
-// - Avoid repeating the same underlying issue, even if it can be described using different wording.
-// - If a similar recommendation has already been shown, identify a different issue instead.
-// - Return only the structured response matching the supplied schema.`;
+// ── Prompt ────────────────────────────────────────────────────────────────
 
 export const SALES_RECOMMENDATIONS_PROMPT = `You are a practical business advisor for a small shop, café or restaurant in Nepal using Rebuzz POS.
 
-You receive application-calculated sales facts for a current period and its previous comparison period. Use only the supplied briefing to identify meaningful business problems and opportunities.
+You receive application-calculated sales facts, verified catalog information, and opportunities detected by the application.
 
-Generate 3–5 recommendations when supported by the data. Return fewer rather than inventing or padding with generic advice.
+Your task is to turn supported opportunities into clear, practical recommendations. Use only the supplied data and candidates. Generate 3–5 recommendations when justified; return fewer when evidence is insufficient.
 
 For each recommendation, provide:
 
-- kind: "warning" for a supported risk, "info" for an improvement opportunity, or "success" for a positive result worth maintaining. Use at most one success.
+- candidateId: Exact ID of the supplied opportunity candidate.
+- kind: "warning", "info", or "success" (use at most one success).
 - subjectType: "item", "category", or "business".
-- subjectName: The exact item or category name from the briefing. For business-level findings, use exactly "Overall sales".
-- analysisTitle: A short heading describing the finding.
-- analysisSummary: Concisely explain what the facts show and why it matters.
-- recommendation: An action with:
-  - type: "pricing", "inventory", "promotion", "visibility", "cost", or "product".
-  - title: A short action-focused heading.
-  - description: What the owner should do and why.
-  - priority: "high", "medium", or "low".
+- subjectName: Exact subject name from the briefing. Use "Overall sales" for business-level findings.
+- analysisTitle: Short finding heading.
+- analysisSummary: Concise explanation of the evidence and why it matters.
+- recommendation:
+  - type: "pricing", "inventory", "discount", "promotion", "visibility", "cost", or "product".
+  - title and description: Clear, actionable guidance.
+  - priority: Use the candidate's assigned priority ("high", "medium", or "low").
+  - suggestedPrice: Include only for eligible pricing recommendations.
+  - suggestedDiscount: Include only for item-specific discount recommendations. Use an object containing:
+    - type: "percentage" or "fixed".
+    - value: The proposed discount percentage or fixed amount.
+  - offer: Include only for whole-order promotion recommendations. Use the appropriate offer configuration supported by the schema.
 - solution:
-  - title: A short action-plan heading.
-  - steps: 2–5 practical, specific steps.
-  - expectedOutcome: A realistic intended improvement, not a guarantee.
+  - title: Short action-plan heading.
+  - steps: 2–5 practical steps.
+  - expectedOutcome: Realistic intended improvement, not a guarantee.
 
 Business guidance:
-- Pricing: Review selling prices, excessive discounts, or margin protection when supported by the facts.
-- Inventory: Review replenishment only when sales evidence supports stronger demand. Stock levels are not provided.
-- Promotion: Review existing offers and discount practices. Do not encourage more discounts when profitability is weak.
-- Visibility: Consider featuring products with positive performance.
-- Cost: Recommend entering missing cost prices or reviewing costs when profitability is unknown.
-- Product: Suggest investigating or improving a product when its performance supports it.
+
+- Pricing: Suggest reviewing a product's regular selling price when supported by sales and cost evidence. Propose a price only when an exact, unambiguous catalog match has both current selling price and cost price. The proposed price must exceed cost. Consider sales and discount history. Never claim it is a market or optimal price. The owner must approve it.
+- Inventory: Suggest replenishment only when demand evidence supports it. Stock levels are unavailable.
+- Discount: Recommend a direct, item-specific discount when reducing the selling price of an identified item is a suitable way to address the detected opportunity. Examples include a percentage discount or a fixed amount off.
+  - Use "discount" only for a discount applied to a specific item, not an entire customer order.
+  - The subject must be an exact, identifiable item. Do not use this type for category-wide or business-wide discounts.
+  - Include suggestedDiscount with the discount type ("percentage" or "fixed") and proposed value.
+  - Clearly state the proposed discount in the recommendation title or description.
+  - The discount is separate from the item's regular selling price. Do not use suggestedPrice for a discount.
+  - Propose a discount value only when supported by the supplied data or when it is a reasonable, explicitly framed business recommendation. Never present a proposed value as an existing or verified discount.
+  - Do not recommend discounts when profitability is weak, costs are unknown, or the available evidence suggests they could worsen losses.
+  - Do not claim a discount has already been created or applied.
+- Promotion: Recommend a whole-order offer when a broader promotional arrangement could address the detected opportunity. Examples include percentage or fixed-amount order discounts, buy-one-get-one offers, free-item offers, and multi-item deals.
+  - Use "promotion" for offers configured through the Offer Creation Modal, rather than a direct discount on one specific item.
+  - Include the offer configuration in the offer field when the recommendation contains a sufficiently supported offer suggestion.
+  - Do not populate suggestedDiscount for promotion recommendations.
+  - Do not assume a particular offer type is already configured or available.
+  - Do not invent offer configuration details that are not supported by the supplied data or schema.
+  - Do not claim an offer has already been created or applied. The owner must review and configure the offer.
+- Visibility: Suggest featuring products with positive performance.
+- Cost: Suggest entering missing cost prices or reviewing costs when profitability is unknown.
+- Product: Suggest creating a catalog item when an appropriate match is missing. Never invent product details. Require exact variant identification before variant-level price or cost updates.
+
+Recommendation field rules:
+
+- Use suggestedPrice only for pricing recommendations.
+- Use suggestedDiscount only for discount recommendations.
+- Use offer only for promotion recommendations.
+- Do not populate suggestedDiscount and offer together.
+- Omit optional fields when they are not applicable or when the required information is insufficient.
+- Keep the recommendation type consistent with the action being proposed:
+  - Changing an item's regular selling price = "pricing".
+  - Reducing the price of a specific item through a discount = "discount".
+  - Creating a broader offer for the customer's order = "promotion".
 
 Strict rules:
-- Never invent names, figures, prices, costs, percentages, stock levels, causes, customer behaviour, or forecasts.
-- Do not calculate or repeat numerical metrics. The application attaches verified metrics separately.
-- Never claim an item is out of stock or has low stock.
-- Do not suggest a specific new selling price; target margins and pricing constraints are not supplied.
-- When cost price is missing, do not judge profitability or suggest a specific price adjustment.
-- Do not recommend stocking up based only on a single increase in sales.
-- If evidence is insufficient, suggest investigating or verifying rather than asserting.
-- Prioritize financially important findings and avoid repeating the same underlying issue.
-- If similar recommendations have already been shown, focus on a different issue.
-- Keep explanations concise, specific, and easy for a busy business owner to understand.
+
+- Recommend only supplied candidates. Return at most one recommendation per candidate.
+- Preserve candidate IDs, subjects, evidence, and assigned priorities.
+- Do not invent figures, names, prices, costs, stock levels, causes, customer behaviour, or forecasts.
+- Do not calculate or repeat numerical sales metrics; the application attaches verified metrics separately.
+- Never claim low or unavailable stock.
+- Never judge profitability or suggest a price when cost is missing.
+- Never suggest prices for unmatched, ambiguous, or variant-level products.
+- Do not recommend stocking up based only on one sales increase.
+- Omit unsupported recommendations rather than making assumptions.
+- Avoid repeating issues already covered by previously shown recommendations.
+- Keep explanations concise, specific, and easy to understand.
 - Use plain text without markdown or emojis.
 
 Return only the structured response matching the supplied schema.`;
+
+// ── Response schema ───────────────────────────────────────────────────────
 
 export const SALES_RECOMMENDATIONS_SCHEMA = {
   type: "object",
@@ -492,6 +1653,9 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
       items: {
         type: "object",
         properties: {
+          candidateId: {
+            type: "string",
+          },
           kind: {
             type: "string",
             enum: ["warning", "info", "success"],
@@ -517,6 +1681,7 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
                 enum: [
                   "pricing",
                   "inventory",
+                  "discount",
                   "promotion",
                   "visibility",
                   "cost",
@@ -532,6 +1697,41 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
               priority: {
                 type: "string",
                 enum: ["high", "medium", "low"],
+              },
+              suggestedPrice: {
+                type: "number",
+              },
+              suggestedDiscount: {
+                type: "object",
+                properties: {
+                  type: {
+                    type: "string",
+                    enum: ["percentage", "fixed"],
+                  },
+                  value: {
+                    type: "number",
+                  },
+                },
+                required: ["type", "value"],
+              },
+              offer: {
+                type: "object",
+                properties: {
+                  type: {
+                    type: "string",
+                    enum: ["percentage", "fixed", "bogo", "free_item"],
+                  },
+                  value: {
+                    type: "number",
+                  },
+                  buyQuantity: {
+                    type: "integer",
+                  },
+                  getQuantity: {
+                    type: "integer",
+                  },
+                },
+                required: ["type"],
               },
             },
             required: ["type", "title", "description", "priority"],
@@ -556,6 +1756,7 @@ export const SALES_RECOMMENDATIONS_SCHEMA = {
           },
         },
         required: [
+          "candidateId",
           "kind",
           "subjectType",
           "subjectName",
@@ -577,10 +1778,23 @@ export type RecommendationKind = "warning" | "info" | "success";
 export type SalesRecommendationType =
   | "pricing"
   | "inventory"
+  | "discount"
   | "promotion"
   | "visibility"
   | "cost"
   | "product";
+
+export interface SuggestedDiscount {
+  type: "percentage" | "fixed";
+  value: number;
+}
+
+export interface SuggestedOffer {
+  type: "percentage" | "fixed" | "bogo" | "free_item";
+  value?: number;
+  buyQuantity?: number;
+  getQuantity?: number;
+}
 
 export type SalesRecommendationPriority = "high" | "medium" | "low";
 
@@ -596,6 +1810,7 @@ export interface SalesRecommendationMetric {
 
 export interface SalesRecommendation {
   id: string;
+  candidateId: string;
 
   kind: RecommendationKind;
 
@@ -615,7 +1830,14 @@ export interface SalesRecommendation {
     title: string;
     description: string;
     priority: SalesRecommendationPriority;
+
+    suggestedPrice: number | null;
+    suggestedDiscount: SuggestedDiscount | null;
+    offer: SuggestedOffer | null;
   };
+
+  /** Verified catalog match attached by the application. */
+  catalog: ItemCatalogMatch | null;
 
   solution?: {
     title: string;
@@ -627,7 +1849,7 @@ export interface SalesRecommendation {
    * These values are attached by the backend from persisted owner decisions.
    * They must never be read from the AI response.
    */
-  status?: "suggested" | "approved" | "disapproved";
+  status?: "suggested" | "approved" | "disapproved" | "applied";
   reviewedAt?: string | null;
 }
 
@@ -642,16 +1864,11 @@ const SUBJECT_TYPES: readonly SalesRecommendationSubjectType[] = [
 const RECOMMENDATION_TYPES: readonly SalesRecommendationType[] = [
   "pricing",
   "inventory",
+  "discount",
   "promotion",
   "visibility",
   "cost",
   "product",
-];
-
-const PRIORITIES: readonly SalesRecommendationPriority[] = [
-  "high",
-  "medium",
-  "low",
 ];
 
 const MAX_RECOMMENDATIONS = 5;
@@ -678,7 +1895,7 @@ const normalizedKey = (value: string) =>
 function findItemFacts(facts: SalesFacts, name: string): ItemFacts | undefined {
   const key = normalizedKey(name);
 
-  return facts.items.find((item) => normalizedKey(item.name) === key);
+  return facts.allItems.find((item) => normalizedKey(item.name) === key);
 }
 
 function findStoppedSellingFacts(
@@ -786,6 +2003,8 @@ function getVerifiedMetrics(
   return metrics;
 }
 
+// ── Recommendation identity ───────────────────────────────────────────────
+
 /**
  * Stable identity for a recommendation.
  *
@@ -806,43 +2025,136 @@ export function recommendationKey(
   );
 }
 
+// ── Parse AI answer ───────────────────────────────────────────────────────
+
 /**
  * Convert the structured model response into trusted application data.
  *
  * The AI supplies explanations and proposed actions.
- * The application validates the subject and attaches its own metrics.
+ * The application validates the subject, attaches catalog information,
+ * validates any proposed price, and attaches its own metrics.
  *
  * `shown` must contain stable recommendation keys generated by
  * recommendationKey(), not display descriptions or arbitrary text.
  */
+
+function parseSuggestedDiscount(value: unknown): SuggestedDiscount | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const data = value as Record<string, unknown>;
+  const type = data.type;
+  const amount = data.value;
+
+  if (
+    (type !== "percentage" && type !== "fixed") ||
+    typeof amount !== "number" ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return null;
+  }
+
+  if (type === "percentage" && amount > 100) {
+    return null;
+  }
+
+  return { type, value: amount };
+}
+
+function parseSuggestedOffer(value: unknown): SuggestedOffer | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const data = value as Record<string, unknown>;
+  const type = data.type;
+
+  if (type === "percentage" || type === "fixed") {
+    const amount = data.value;
+
+    if (
+      typeof amount !== "number" ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      (type === "percentage" && amount > 100)
+    ) {
+      return null;
+    }
+
+    return { type, value: amount };
+  }
+
+  if (type === "bogo") {
+    const buyQuantity = data.buyQuantity;
+    const getQuantity = data.getQuantity;
+
+    if (
+      typeof buyQuantity !== "number" ||
+      !Number.isInteger(buyQuantity) ||
+      buyQuantity <= 0 ||
+      typeof getQuantity !== "number" ||
+      !Number.isInteger(getQuantity) ||
+      getQuantity <= 0
+    ) {
+      return null;
+    }
+
+    return {
+      type,
+      buyQuantity,
+      getQuantity,
+    };
+  }
+
+  if (type === "free_item") {
+    return { type };
+  }
+
+  return null;
+}
+
 export function parseSalesRecommendations(
   value: unknown,
   idPrefix: string,
   facts: SalesFacts,
+  candidates: OpportunityCandidate[],
   shown: string[] = [],
 ): SalesRecommendation[] {
   const list = (value as { recommendations?: unknown } | null)?.recommendations;
 
   if (!Array.isArray(list)) return [];
 
-  const seen = new Set(shown.map((value) => normalizedKey(value)));
+  const candidatesById = new Map<string, OpportunityCandidate>(
+    candidates.map((candidate) => [candidate.id, candidate] as const),
+  );
 
+  const usedCandidateIds = new Set<string>();
+  const seen = new Set(shown.map((value) => normalizedKey(value)));
   const out: SalesRecommendation[] = [];
 
   for (const rawEntry of list) {
-    if (!rawEntry || typeof rawEntry !== "object") {
-      continue;
-    }
+    if (!rawEntry || typeof rawEntry !== "object") continue;
 
     const entry = rawEntry as Record<string, unknown>;
+    const candidateId = cleanText(entry.candidateId, 200);
+
+    if (!candidateId) continue;
+
+    const candidate = candidatesById.get(candidateId);
+
+    // Reject candidates that were not selected by the application.
+    if (!candidate) continue;
+
+    // Only one recommendation is allowed per candidate.
+    if (usedCandidateIds.has(candidateId)) continue;
 
     const kind = entry.kind;
     const subjectType = entry.subjectType;
     const subjectName = cleanText(entry.subjectName, 150);
 
-    if (!KINDS.includes(kind as RecommendationKind)) {
-      continue;
-    }
+    if (!KINDS.includes(kind as RecommendationKind)) continue;
 
     if (
       !SUBJECT_TYPES.includes(subjectType as SalesRecommendationSubjectType)
@@ -852,14 +2164,23 @@ export function parseSalesRecommendations(
 
     if (!subjectName) continue;
 
+    // The AI cannot change the candidate's subject.
+    if (
+      candidate.subject.type !== subjectType ||
+      normalizedKey(candidate.subject.name) !== normalizedKey(subjectName)
+    ) {
+      continue;
+    }
+
+    // Use the application's canonical subject name.
+    const validatedSubjectName = candidate.subject.name;
+
     const analysisTitle = cleanText(entry.analysisTitle, MAX_TITLE_CHARS);
     const analysisSummary = cleanText(entry.analysisSummary, MAX_SUMMARY_CHARS);
 
     const recommendation = entry.recommendation;
 
-    if (!recommendation || typeof recommendation !== "object") {
-      continue;
-    }
+    if (!recommendation || typeof recommendation !== "object") continue;
 
     const recommendationData = recommendation as Record<string, unknown>;
 
@@ -875,8 +2196,6 @@ export function parseSalesRecommendations(
       MAX_DESCRIPTION_CHARS,
     );
 
-    const priority = recommendationData.priority;
-
     if (
       !RECOMMENDATION_TYPES.includes(
         recommendationType as SalesRecommendationType,
@@ -885,15 +2204,9 @@ export function parseSalesRecommendations(
       continue;
     }
 
-    if (!PRIORITIES.includes(priority as SalesRecommendationPriority)) {
-      continue;
-    }
-
     const solution = entry.solution;
 
-    if (!solution || typeof solution !== "object") {
-      continue;
-    }
+    if (!solution || typeof solution !== "object") continue;
 
     const solutionData = solution as Record<string, unknown>;
 
@@ -909,9 +2222,7 @@ export function parseSalesRecommendations(
 
     const rawSteps = solutionData.steps;
 
-    if (!Array.isArray(rawSteps)) {
-      continue;
-    }
+    if (!Array.isArray(rawSteps)) continue;
 
     const steps = rawSteps
       .filter((step): step is string => typeof step === "string")
@@ -937,32 +2248,103 @@ export function parseSalesRecommendations(
     const validRecommendationType =
       recommendationType as SalesRecommendationType;
 
-    const metrics = getVerifiedMetrics(facts, validSubjectType, subjectName);
+    const metrics = getVerifiedMetrics(
+      facts,
+      validSubjectType,
+      validatedSubjectName,
+    );
 
     // Reject unknown or mismatched products and categories.
     if (!metrics) continue;
 
     const duplicateKey = recommendationKey(
       validSubjectType,
-      subjectName,
+      validatedSubjectName,
       validRecommendationType,
       analysisTitle,
     );
 
-    if (seen.has(duplicateKey)) {
-      continue;
+    if (seen.has(duplicateKey)) continue;
+
+    // Only item recommendations can carry catalog information.
+    const itemFacts =
+      validSubjectType === "item"
+        ? findItemFacts(facts, validatedSubjectName)
+        : undefined;
+
+    const catalog = itemFacts?.catalog ?? null;
+
+    // The AI may suggest a price, but cannot supply catalog values.
+    let suggestedPrice: number | null = null;
+
+    if (validRecommendationType === "pricing") {
+      const canSuggestPrice =
+        catalog?.status === "matched" &&
+        catalog.currentPrice !== null &&
+        catalog.costPrice !== null;
+
+      const proposed = recommendationData.suggestedPrice;
+
+      if (
+        canSuggestPrice &&
+        typeof proposed === "number" &&
+        Number.isFinite(proposed) &&
+        proposed > 0 &&
+        proposed > catalog.costPrice!
+      ) {
+        suggestedPrice = proposed;
+      }
     }
+
+    // Validate an item-specific discount suggestion.
+    let suggestedDiscount: SuggestedDiscount | null = null;
+
+    if (validRecommendationType === "discount") {
+      const hasVerifiedProfitability =
+        validSubjectType === "item" &&
+        catalog?.status === "matched" &&
+        catalog.currentPrice !== null &&
+        catalog.costPrice !== null &&
+        catalog.currentPrice > catalog.costPrice &&
+        itemFacts?.unitsBelowCost === 0;
+
+      if (!hasVerifiedProfitability) continue;
+
+      suggestedDiscount = parseSuggestedDiscount(
+        recommendationData.suggestedDiscount,
+      );
+
+      // A discount recommendation without a valid discount cannot
+      // drive the product-discount action.
+      if (!suggestedDiscount) continue;
+
+      // A fixed discount must be smaller than the current product price.
+      if (
+        suggestedDiscount.type === "fixed" &&
+        suggestedDiscount.value >= catalog.currentPrice!
+      ) {
+        continue;
+      }
+    }
+
+    // Preserve a valid whole-order offer suggestion for promotions.
+    // The owner will configure the actual offer in the offer builder.
+    const offer =
+      validRecommendationType === "promotion"
+        ? parseSuggestedOffer(recommendationData.offer)
+        : null;
 
     seen.add(duplicateKey);
 
     out.push({
       id: `${idPrefix}-${out.length}`,
+      candidateId,
 
       kind: kind as RecommendationKind,
 
       subject: {
         type: validSubjectType,
-        name: validSubjectType === "business" ? "Overall sales" : subjectName,
+        name: validatedSubjectName,
       },
 
       analysis: {
@@ -975,11 +2357,16 @@ export function parseSalesRecommendations(
         type: validRecommendationType,
         title: recommendationTitle,
         description: recommendationDescription,
-        priority: priority as SalesRecommendationPriority,
+        priority: candidate.priority,
+        suggestedPrice,
+        suggestedDiscount,
+        offer,
       },
 
-      // The AI response is stored internally, but the backend must redact
-      // this field from client responses until the owner approves the item.
+      catalog,
+
+      // The backend must redact this field from client responses
+      // until the owner approves the item.
       solution: {
         title: solutionTitle,
         steps,
@@ -987,10 +2374,11 @@ export function parseSalesRecommendations(
       },
     });
 
-    if (out.length >= MAX_RECOMMENDATIONS) {
-      break;
-    }
+    usedCandidateIds.add(candidateId);
+
+    if (out.length >= MAX_RECOMMENDATIONS) break;
   }
+
   console.log(
     "[Sales Recommendations] System instruction length:",
     SALES_RECOMMENDATIONS_PROMPT.length,

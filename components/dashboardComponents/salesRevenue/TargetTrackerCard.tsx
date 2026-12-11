@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Target, Pencil, Loader2, Check, X } from "lucide-react";
+import { Target, Pencil, Loader2, Check, X, Save } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
@@ -212,77 +212,16 @@ export default function TargetTrackerCard() {
             {hasTarget ? `${pct}% achieved` : "No goal set"}
           </span>
 
-          {editing ? (
-            /* Edit mode — inline input + icon-only Save/Cancel (no save-on-blur) */
-            <span className="flex items-center gap-1.5">
-              Goal:
-              <div className="relative">
-                <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 dark:text-[#7b869b]">
-                  {currency.symbol}
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft}
-                  autoFocus
-                  disabled={saving}
-                  onChange={(e) => setDraft(e.target.value)}
-                  // onKeyDown={(e) => {
-                  //   if (e.key === "Enter") commitEdit();
-                  //   if (e.key === "Escape") cancelEdit();
-                  // }}
-
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                      e.preventDefault();
-                    }
-
-                    if (e.key === "Enter") commitEdit();
-                    if (e.key === "Escape") cancelEdit();
-                  }}
-                  onWheelCapture={(e) => {
-                    e.currentTarget.blur();
-                  }}
-                  placeholder="0"
-                  className="w-24 rounded-md border py-1 pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50 border-[#dadce0] dark:border-white/15
-                  appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={commitEdit}
-                disabled={saving}
-                title="Save target"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white transition-opacity hover:opacity-90 disabled:opacity-50 bg-[#1a73e8] dark:bg-[#7ba2e3]"
-              >
-                {saving ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Check size={13} />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={cancelEdit}
-                disabled={saving}
-                title="Cancel"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors hover:bg-[#f1f3f4] disabled:opacity-50 border-[#dadce0] dark:border-white/15 text-[#5f6368] dark:text-[#a9b4c7]"
-              >
-                <X size={13} />
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={startEdit}
-              disabled={isLoading || isError}
-              title="Click to edit target"
-              className="inline-flex items-center gap-1 tracking-wide transition-colors hover:text-[#3c4043] disabled:opacity-50 dark:hover:text-[#e8ecf4]"
-            >
-              {hasTarget ? `Goal: ${fmt(target)}` : "Set a goal"}
-              <Pencil size={11} className="opacity-50" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={startEdit}
+            disabled={isLoading || isError}
+            title="Click to edit target"
+            className="inline-flex items-center gap-1 tracking-wide transition-colors hover:text-[#3c4043] disabled:opacity-50 dark:hover:text-[#e8ecf4]"
+          >
+            {hasTarget ? `Goal: ${fmt(target)}` : "Set a goal"}
+            <Pencil size={11} className="opacity-50" />
+          </button>
         </div>
 
         {/* % bar — always shown when a goal exists, including in edit mode */}
@@ -322,6 +261,115 @@ export default function TargetTrackerCard() {
           </span>
         )}
       </div>
+
+      {editing && (
+        <section className="mt-5 rounded-2xl bg-white py-3 dark:bg-[#161d2e] sm:py-4">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#244074]/[0.07] dark:bg-blue-400/10">
+                <span
+                  aria-hidden
+                  className="absolute inset-1.5 rounded-full border border-dashed border-[#244074]/30 dark:border-blue-300/30"
+                />
+                <Target
+                  size={19}
+                  strokeWidth={1.9}
+                  className="relative text-[#244074] dark:text-blue-300"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold tracking-tight text-[#263246] dark:text-[#edf2fc] sm:text-[15px]">
+                  Set your {activePeriod} sales goal
+                </h4>
+                <p className="mt-1 text-xs leading-relaxed text-[#7b8798] dark:text-[#a9b4c7]">
+                  Define a target and keep track of your sales progress.
+                </p>
+              </div>
+            </div>
+
+            <span className="shrink-0 rounded-full bg-[#244074]/[0.06] px-2.5 py-1 text-[10px] font-semibold capitalize tracking-wide text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
+              {activePeriod} goal
+            </span>
+          </div>
+
+          {/* Form */}
+          <form
+            className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitEdit();
+            }}
+          >
+            <label className="group block min-w-0 flex-1">
+              <span className="mb-1 block text-xs font-medium text-[#68758a] dark:text-[#a9b4c7]">
+                Target amount
+              </span>
+
+              <span className="relative flex items-baseline gap-2 pb-2.5">
+                <span className="text-xl font-medium text-[#a0a9b8] transition-colors group-focus-within:text-[#244074] dark:text-[#738096] dark:group-focus-within:text-blue-300">
+                  {currency.symbol}
+                </span>
+
+                <input
+                  type="number"
+                  min={0}
+                  value={draft}
+                  autoFocus
+                  disabled={saving}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                    }
+                    if (e.key === "Escape") cancelEdit();
+                  }}
+                  onWheelCapture={(e) => e.currentTarget.blur()}
+                  placeholder="0"
+                  aria-label={`${activePeriod} sales goal amount`}
+                  className="w-full min-w-0 appearance-none bg-transparent text-2xl font-semibold tabular-nums text-[#263246] outline-none placeholder:text-[#d3d9e4] disabled:opacity-50 dark:text-[#edf2fc] dark:placeholder:text-[#4a566b] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]"
+                />
+
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 bottom-0 h-px bg-[#e3e7ee] dark:bg-white/15"
+                />
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 rounded-full bg-gradient-to-r from-[#244074] to-blue-500 transition-transform duration-300 ease-out group-focus-within:scale-x-100 motion-reduce:transition-none"
+                />
+              </span>
+            </label>
+
+            {/* Actions */}
+            <div className="flex items-center gap-2 sm:shrink-0">
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={saving}
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-medium text-[#68758a] transition-colors hover:bg-[#f1f3f4] hover:text-[#263246] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/30 disabled:opacity-50 dark:text-[#a9b4c7] dark:hover:bg-white/10 dark:hover:text-white sm:flex-none"
+              >
+                <X size={14} />
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#244074] px-4 text-xs font-semibold text-white shadow-sm shadow-[#244074]/20 transition hover:bg-[#1c345f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/40 focus-visible:ring-offset-2 active:scale-[0.97] disabled:cursor-wait disabled:opacity-60 disabled:active:scale-100 motion-reduce:transition-none dark:focus-visible:ring-offset-[#161d2e] sm:flex-none"
+              >
+                {saving ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Save size={14} />
+                )}
+                {saving ? "Saving…" : "Save goal"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
     </ChartCard>
   );
 }

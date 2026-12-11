@@ -254,51 +254,44 @@ function FixedVariableDonut({
   variableAmount: number;
 }) {
   const { currency } = useCurrency();
-  const radius = 42;
+  const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  const fixedDash = (fixedPct / 100) * circumference;
+  const fixedDash = (Math.min(100, Math.max(0, fixedPct)) / 100) * circumference;
 
   const fmtRs = (v: number) => {
     return `${formatCurrencySymbol(v, currency.symbol, currency.locale)}`;
   };
 
   return (
-    // The donut is only 90px, so it stays beside the legend even on a
+    // The compact donut stays beside the legend even on a
     // phone; what has to give is the legend itself, below.
     <div className="flex items-center gap-4 sm:gap-6">
       {/* Donut */}
-      <div className="relative w-[90px] h-[90px] shrink-0">
+      <div className="relative h-[100px] w-[100px] shrink-0">
         <svg
-          width="90"
-          height="90"
-          viewBox="0 0 110 110"
-          className="-rotate-90"
+          viewBox="0 0 120 120"
+          className="h-full w-full -rotate-90"
         >
           <circle
-            cx="55"
-            cy="55"
+            cx="60"
+            cy="60"
             r={radius}
             fill="none"
-            stroke="#4a9afc"
-            strokeWidth="14"
+            stroke="#60a5fa"
+            strokeWidth="12"
           />
           <circle
-            cx="55"
-            cy="55"
+            cx="60"
+            cy="60"
             r={radius}
             fill="none"
             stroke="#1f2937"
-            strokeWidth="14"
-            // strokeLinecap="round"
+            strokeWidth="12"
+            strokeLinecap="round"
             strokeDasharray={`${fixedDash} ${circumference}`}
+            className="transition-[stroke-dasharray] duration-700 ease-out"
           />
         </svg>
-        {/* <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl font-bold text-gray-900 dark:text-[#e8ecf4]">
-            {Math.round(fixedPct)}%
-          </span>
-          <span className="text-[9px] text-gray-400 dark:text-[#7b869b]">fixed</span>
-        </div> */}
       </div>
 
       {/* Legend */}

@@ -483,3 +483,22 @@
     transition: none !important;
   }
 }
+
+@keyframes carouselHint {
+  0%,
+  100% {
+    box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+  }
+
+  50% {
+    box-shadow:
+      0 4px 16px rgb(36 64 116 / 18%),
+      0 0 0 4px rgb(36 64 116 / 7%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-safe\:animate-\[carouselHint_2\.5s_ease-in-out_infinite\] {
+    animation: none;
+  }
+}

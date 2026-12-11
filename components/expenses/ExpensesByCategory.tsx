@@ -180,61 +180,53 @@ export default function ExpensesByCategory() {
         <div className="flex flex-col items-start gap-10 sm:flex-row sm:gap-16">
           {/* ── Donut on the left ── */}
           <div className="flex w-full shrink-0 justify-center sm:w-48">
-            <ResponsiveContainer width={200} height={200}>
-              <PieChart>
-                <Pie
-                  data={expenseByPurpose}
-                  dataKey="amount"
-                  nameKey="purpose"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={68}
-                  outerRadius={100}
-                  paddingAngle={2}
-                  startAngle={90}
-                  endAngle={-270}
-                  strokeWidth={0}
-                >
-                  {expenseByPurpose.map((entry, idx) => (
-                    <Cell key={entry.purpose} fill={entry.color} stroke="none">
-                      <animate
-                        attributeName="opacity"
-                        values="0;1"
-                        dur="0.6s"
-                        begin={`${idx * 0.08}s`}
-                        fill="freeze"
-                      />
-                    </Cell>
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip currency={currency} />} />
-                {/* Center text */}
-                <text
-                  x="50%"
-                  y="47%"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  className="fill-[#3c4043] text-lg font-semibold dark:fill-[#e8ecf4]"
-                >
-                  {totalExpense > 0
-                    ? formatCurrencySymbol(
-                        totalExpense,
-                        currency.symbol,
-                        currency.locale,
-                      )
-                    : "0"}
-                </text>
-                <text
-                  x="50%"
-                  y="58%"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  className="fill-[#5f6368] text-xs dark:fill-[#a9b4c7]"
-                >
-                  Total
-                </text>
-              </PieChart>
-            </ResponsiveContainer>
+            <div className="relative h-[210px] w-[210px] max-w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={expenseByPurpose}
+                    dataKey="amount"
+                    nameKey="purpose"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={66}
+                    outerRadius={94}
+                    paddingAngle={3}
+                    cornerRadius={5}
+                    startAngle={90}
+                    endAngle={-270}
+                    stroke="none"
+                    isAnimationActive
+                    animationDuration={800}
+                  >
+                    {expenseByPurpose.map((entry) => (
+                      <Cell key={entry.purpose} fill={entry.color} stroke="none" />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    content={<CustomTooltip currency={currency} />}
+                    wrapperStyle={{
+                      outline: "none",
+                      zIndex: 20,
+                      pointerEvents: "none",
+                    }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+
+              <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-3">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9aa0a6] dark:text-[#9aa6bd]">
+                  Total expenses
+                </span>
+                <span className="mt-1 text-center text-[18px] font-bold tracking-tight tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                  {formatCurrencySymbol(
+                    totalExpense,
+                    currency.symbol,
+                    currency.locale,
+                  )}
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* ── Legend with progress bars on the right ── */}

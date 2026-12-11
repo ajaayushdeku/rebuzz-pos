@@ -7,6 +7,7 @@ import {
   currencySymbol,
   fetchCustomerHistory,
   fetchCustomers,
+  fetchDailyProductSales,
   fetchEmployees,
   fetchMenu,
   fetchReportBills,
@@ -55,6 +56,7 @@ import {
   SALES_RECOMMENDATIONS_SCHEMA,
   SALES_RECOMMENDATIONS_VERSION,
   buildSalesFacts,
+  runOpportunityEngine,
   parseSalesRecommendations,
   salesBriefing,
 } from "@/lib/ai-insights/sections/salesRecommendations";
@@ -84,6 +86,7 @@ import {
   TOP_ITEMS_MAX_BATCHES,
   rankTopItems,
   getTopItemsBatch,
+  buildTopItemsAnalytics,
   topItemsBriefing,
   parseTopItems,
 } from "@/lib/ai-insights/sections/topItems";
@@ -122,6 +125,11 @@ export interface BuilderContext {
   /** Cards already on screen, when a further batch is being asked for. */
   exclude: string[];
   /**
+   * Opportunity candidates already covered by stored Sales Recommendations.
+   * Used only by the Sales Recommendations builder.
+   */
+  excludeCandidateIds?: string[];
+  /**
    * Which batch is being asked for — 0 for the first answer.
    *
    * Only the sections that append batches use it, and they use it in their card
@@ -141,6 +149,7 @@ export interface BuiltSection {
   basis: Record<string, unknown>;
   /** Anything the UI reads beside the cards — the windows described, mainly. */
   extra?: Record<string, unknown> | null;
+  analytics?: Record<string, unknown> | null;
   /**
    * The join: the model's answer becomes the cards the UI reads.
    *
@@ -440,19 +449,24 @@ const menuSuggestions: SectionBuilder = async ({
  * Both windows, for the same reason as Slow Movers: a recommendation rests on
  * what changed. Also offers further batches.
  */
+
 const salesRecommendations: SectionBuilder = async ({
   token,
   period,
   windows,
   exclude,
+  excludeCandidateIds = [],
   batch,
 }) => {
-  const [current, previous] = await Promise.all([
+  const [current, previous, menu, currency] = await Promise.all([
     fetchSalesRows(token, windows.current),
     fetchSalesRows(token, windows.previous),
+    fetchMenu(token),
+    currencySymbol(),
   ]);
 
-  const facts = buildSalesFacts(current, previous, windows);
+  // Step 1: Calculate trusted sales facts.
+  const facts = buildSalesFacts(current, previous, windows, menu);
 
   if (facts.totals.units === 0) {
     return {
@@ -463,25 +477,82 @@ const salesRecommendations: SectionBuilder = async ({
     };
   }
 
+  // Step 2: Detect, score, rank, and select opportunities.
+  const opportunityResult = runOpportunityEngine(facts, {
+    excludeCandidateIds,
+  });
+
+  if (opportunityResult.selected.length === 0) {
+    return {
+      empty: true,
+      reason: "NOTHING_FLAGGED",
+      promptVersion: SALES_RECOMMENDATIONS_VERSION,
+      basis: {
+        units: facts.totals.units,
+        sales: facts.totals.sales,
+        totalCandidates: opportunityResult.totalCandidates,
+        selectedCandidates: 0,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  // Step 3: Prepare the briefing with selected opportunities.
+  const briefing = salesBriefing(facts, currency, opportunityResult.selected);
+
+  const excludedBriefing = alreadyShownBriefing(
+    exclude.length ? { exclude } : null,
+  );
+
+  console.log("[Sales Recommendations] Opportunity engine:", {
+    totalCandidates: opportunityResult.totalCandidates,
+    selectedCandidates: opportunityResult.selected.length,
+    candidatesByDetector: opportunityResult.selected.reduce(
+      (counts, candidate) => {
+        counts[candidate.detector] = (counts[candidate.detector] ?? 0) + 1;
+        return counts;
+      },
+      {} as Record<string, number>,
+    ),
+  });
+
+  console.log("[Sales Recommendations] Request size:", {
+    systemInstruction: SALES_RECOMMENDATIONS_PROMPT.length,
+    briefing: briefing.length,
+    excludedBriefing: excludedBriefing.length,
+    totalCharacters:
+      SALES_RECOMMENDATIONS_PROMPT.length +
+      briefing.length +
+      excludedBriefing.length,
+    excludedCount: exclude.length,
+    schemaCharacters: JSON.stringify(SALES_RECOMMENDATIONS_SCHEMA).length,
+  });
+
   return {
     promptVersion: SALES_RECOMMENDATIONS_VERSION,
     systemInstruction: SALES_RECOMMENDATIONS_PROMPT,
     responseSchema: SALES_RECOMMENDATIONS_SCHEMA,
-    briefing:
-      salesBriefing(facts, await currencySymbol()) +
-      alreadyShownBriefing(exclude.length ? { exclude } : null),
+    briefing: briefing + excludedBriefing,
     basis: {
       units: facts.totals.units,
       sales: facts.totals.sales,
+      totalCandidates: opportunityResult.totalCandidates,
+      selectedCandidates: opportunityResult.selected.length,
       from: period.from,
       to: period.to,
     },
-    extra: { windows },
+    extra: {
+      windows,
+      noMore:
+        opportunityResult.selected.length >= opportunityResult.totalCandidates,
+    },
     resolve: (answer) =>
       parseSalesRecommendations(
         answer,
         batch > 0 ? `sales-${period.id}-b${batch}` : `sales-${period.id}`,
         facts,
+        opportunityResult.selected,
         exclude,
       ),
   };
@@ -708,23 +779,24 @@ const staffing: SectionBuilder = async ({ token, period, windows }) => {
  * - Units sold: 35%
  * - Revenue: 20%
  *
- * The AI does not decide which products are top-performing. It receives only
- * the products selected by the ranking system and generates strategies to
- * help the business maintain or improve their performance.
- *
- * Results are delivered in batches of three, up to fifteen products.
+ * Analytics are calculated separately by the system for the complete ranked
+ * list. The AI only generates strategies for the requested batch.
  */
 const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
-  const [salesRows, menu] = await Promise.all([
-    fetchSalesRows(token, windows.current),
-    fetchMenu(token),
-  ]);
+  const [currentRows, previousRows, dailySales, menu, currency] =
+    await Promise.all([
+      fetchSalesRows(token, windows.current),
+      fetchSalesRows(token, windows.previous),
+      fetchDailyProductSales(token, windows.current),
+      fetchMenu(token),
+      currencySymbol(),
+    ]);
 
   // Rank all products first. Ranking is entirely system-controlled.
-  const rankedItems = rankTopItems(salesRows, menu);
+  const rankedItems = rankTopItems(currentRows, menu);
 
   if (rankedItems.length === 0) {
-    const hasSales = salesRows.some((row) => Number(row.count) > 0);
+    const hasSales = currentRows.some((row) => Number(row.count) > 0);
 
     return {
       empty: true,
@@ -738,11 +810,29 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
     };
   }
 
+  // Calculate analytics for EVERY ranked product, not just this batch.
+  const analytics = buildTopItemsAnalytics({
+    rankedItems,
+    currentRows,
+    previousRows,
+    dailySales,
+    menu,
+    period: windows.current,
+    previousPeriod: windows.previous,
+    currency,
+    idPrefix: `top-items-${period.id}`,
+  });
+
+  console.log("[Top Items] Analytics built:", {
+    isObject: Boolean(analytics),
+    itemCount: analytics?.items?.length,
+    businessRevenue: analytics?.businessRevenue,
+  });
+
   // Select only the products belonging to the requested batch.
   const candidates = getTopItemsBatch(rankedItems, batch);
 
   // No candidates means there are no more products to generate strategies for.
-  // Return an empty result instead of sending an empty prompt to the AI.
   if (candidates.length === 0) {
     return {
       empty: true,
@@ -777,7 +867,7 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
     systemInstruction: TOP_ITEMS_PROMPT,
     responseSchema: TOP_ITEMS_SCHEMA,
 
-    briefing: topItemsBriefing(candidates, await currencySymbol(), menu),
+    briefing: topItemsBriefing(candidates, currency, menu),
 
     basis: {
       totalRanked: rankedItems.length,
@@ -797,8 +887,12 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
       completionReason,
     },
 
+    // This is system-generated data, separate from AI-generated cards.
+    analytics: { ...analytics },
+
+    // Product-based IDs remain stable across batches.
     resolve: (answer) =>
-      parseTopItems(answer, candidates, `top-items-${period.id}-b${batch + 1}`),
+      parseTopItems(answer, candidates, `top-items-${period.id}`),
   };
 };
 

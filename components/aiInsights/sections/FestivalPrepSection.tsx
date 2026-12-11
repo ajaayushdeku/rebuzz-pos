@@ -1,38 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
 import {
   CalendarClock,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Lightbulb,
   Pencil,
+  X,
 } from "lucide-react";
 
 import type { AiSectionState } from "@/hooks/useAiSection";
+
 import {
   FESTIVAL_LOOKAHEAD_DAYS,
   type FestivalPrep,
   type FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
+
 import { daysFromNepalToday } from "@/lib/nepalDate";
+
 import {
   AiSectionBody,
-  BodyLabel,
   CardAction,
   CardGrid,
-  GenerateMoreButton,
-  InsightCard,
-  LabelNote,
-  LeadTile,
-  Recommendation,
   SectionHeader,
   TagList,
-  TipList,
 } from "../parts";
 
 import type { Product } from "@/lib/types/product";
+
 import FestivalStockUpDialog from "../FestivalStockUpDialog";
 import CreateFestivalOfferDialog from "../CreateFestivalOfferDialog";
 
@@ -41,7 +41,10 @@ import {
   type FestivalPrepAction,
 } from "@/services/apiAiInsights.client";
 
-const INITIAL_CARDS = 3;
+// const INITIAL_VISIBLE_ITEMS = 3;
+// const LOAD_MORE_COUNT = 3;
+
+type ActionLookupStatus = "loading" | "loaded" | "error";
 
 function countdown(startDate: string, endDate: string): string | null {
   const days = daysFromNepalToday(startDate);
@@ -114,11 +117,6 @@ function getPreferredOfferIdea(ideas: string[]): string {
   return freeItemIdea ?? ideas[0];
 }
 
-type ActionLookupStatus = "loading" | "loaded" | "error";
-
-const INITIAL_VISIBLE_ITEMS = 3;
-const LOAD_MORE_COUNT = 3;
-
 export default function FestivalPrepSection({
   items,
   state,
@@ -136,10 +134,9 @@ export default function FestivalPrepSection({
   date: string;
   promptVersion: string;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
 
-  // Stock-up dialog selection. Keep this independent from offer creation.
+  // Stock-up dialog selection.
   const [selectedFestival, setSelectedFestival] = useState<FestivalPrep | null>(
     null,
   );
@@ -228,9 +225,6 @@ export default function FestivalPrepSection({
       cancelled = true;
     };
   }, [date, promptVersion, recommendationIdsKey]);
-
-  const shown = showAll ? items : items.slice(0, INITIAL_CARDS);
-  const hidden = items.length - INITIAL_CARDS;
 
   /**
    * Open the offer dialog.
@@ -340,20 +334,21 @@ export default function FestivalPrepSection({
     }
   };
 
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
+  // Load-more pagination.
+  // const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
 
-  const visibleItems = items.slice(0, visibleCount);
-  const hasMoreVisibleItems = visibleCount < items.length;
+  // const visibleItems = items.slice(0, visibleCount);
+  // const hasMoreVisibleItems = visibleCount < items.length;
 
-  const handleLoadMore = () => {
-    setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
-  };
+  // const handleLoadMore = () => {
+  //   setVisibleCount((prev) => Math.min(prev + LOAD_MORE_COUNT, items.length));
+  // };
 
-  const handleShowLess = () => {
-    setVisibleCount((prev) =>
-      Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
-    );
-  };
+  // const handleShowLess = () => {
+  //   setVisibleCount((prev) =>
+  //     Math.max(INITIAL_VISIBLE_ITEMS, prev - LOAD_MORE_COUNT),
+  //   );
+  // };
 
   return (
     <section>
@@ -368,15 +363,6 @@ export default function FestivalPrepSection({
         }}
         actions={
           <div className="flex w-full flex-row items-end justify-end gap-2 md:w-fit">
-            {/* {hidden > 0 && isBodyExpanded && (
-              <GenerateMoreButton
-                label={showAll ? "Show fewer" : `Show all ${items.length}`}
-                icon={CalendarDays}
-                textClassName="text-amber-700 border-amber-300 hover:border-amber-400 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-400/40 dark:hover:border-amber-400/60 dark:hover:bg-amber-400/10"
-                onClick={() => setShowAll((v) => !v)}
-              />
-            )} */}
-
             <button
               type="button"
               onClick={() => setIsBodyExpanded((prev) => !prev)}
@@ -407,6 +393,7 @@ export default function FestivalPrepSection({
         }
       />
 
+      {/* Expandable section body */}
       <div
         className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
           isBodyExpanded
@@ -423,8 +410,9 @@ export default function FestivalPrepSection({
             nothingFlaggedMessage={`No festivals or public holidays in the next ${FESTIVAL_LOOKAHEAD_DAYS} days.`}
             emptyMessage="No festivals coming up."
           >
+            {/* Festival cards */}
             <CardGrid>
-              {visibleItems.map((item) => {
+              {items.map((item) => {
                 const when = countdown(item.startDate, item.endDate);
                 const range = dateRange(item.startDate, item.endDate);
                 const days = dayCount(item.startDate, item.endDate);
@@ -439,137 +427,236 @@ export default function FestivalPrepSection({
                     : "";
 
                 return (
-                  <InsightCard
+                  <article
                     key={item.id}
-                    accent="amber"
-                    lead={<LeadTile accent="amber">{item.icon}</LeadTile>}
-                    label={
-                      <>
-                        <CalendarClock size={11} aria-hidden />
-                        {when ?? observedBy(item)}
-                        {when && <LabelNote>{observedBy(item)}</LabelNote>}
-                      </>
-                    }
-                    title={item.label}
-                    onDismiss={() => onDismiss(item.id)}
-                    dismissLabel={item.label}
-                    metrics={[
-                      {
-                        label: "Dates",
-                        value: range,
-                        note: `${days} day${days === 1 ? "" : "s"}`,
-                      },
-                      {
-                        label: "Nepali date",
-                        value: item.bsLabel,
-                        valueClassName:
-                          "text-emerald-700 dark:text-emerald-300",
-                      },
-                    ]}
-                    footer={
-                      isCompleted ? (
-                        <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-                          <CheckCircle2 size={14} />
-                          Offer created
+                    className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white dark:border-white/[0.08] dark:bg-[#1b2432]"
+                  >
+                    {/* Festival accent gradient */}
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-amber-500/[0.12] via-amber-500/[0.035] to-transparent dark:from-amber-400/[0.13] dark:via-amber-400/[0.045]" />
+
+                    <div className="relative flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                      {/* Header */}
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-200/80 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">
+                          <span className="text-[25px] leading-none">
+                            {item.icon}
+                          </span>
                         </div>
-                      ) : hasPendingOffer ? (
-                        <CardAction
-                          onClick={() => createFestivalOffer(item, offerIdea)}
-                        >
-                          Finish saving offer
-                        </CardAction>
-                      ) : lookupStatus === "loading" || !lookupStatus ? (
-                        <div className="text-[11px] text-[#89909c] dark:text-[#9ca9bc]">
-                          Checking offer status...
+
+                        <div className="min-w-0 flex-1 pt-0.5">
+                          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                            {when && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">
+                                <CalendarClock size={11} aria-hidden />
+                                {when}
+                              </span>
+                            )}
+
+                            <span className="inline-flex items-center rounded-full border border-[#e7eaf0] bg-white/60 px-2 py-1 text-[10px] font-semibold text-[#788497] dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-[#aab6c8]">
+                              {observedBy(item)}
+                            </span>
+                          </div>
+
+                          <h3 className="text-[14px] font-bold leading-snug text-[#263247] dark:text-[#e5ebf4]">
+                            {item.label}
+                          </h3>
                         </div>
-                      ) : lookupStatus === "error" ? (
+
+                        {/* Dismiss */}
                         <button
                           type="button"
-                          onClick={() => retryActionLookup(item.id)}
-                          className="text-[12px] font-semibold text-amber-700 hover:text-amber-800 dark:text-amber-300"
+                          onClick={() => onDismiss(item.id)}
+                          aria-label={`Dismiss ${item.label}`}
+                          title="Dismiss insight"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9aa3b1] transition-colors hover:bg-red-50 hover:text-red-500 dark:text-[#8997aa] dark:hover:bg-red-400/10 dark:hover:text-red-300"
                         >
-                          Couldn&lsquo;t verify offer status · Retry
+                          <X size={15} />
                         </button>
-                      ) : item.offerIdeas.length > 0 ? (
-                        <CardAction
-                          onClick={() => createFestivalOffer(item, offerIdea)}
-                        >
-                          Create a {item.label} offer
-                        </CardAction>
-                      ) : undefined
-                    }
-                  >
-                    <p className="text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-                      {item.description}
-                    </p>
+                      </div>
 
-                    {item.stockUp.length > 0 && (
-                      <div>
-                        <div className="mb-2 flex items-center justify-between gap-3">
-                          <BodyLabel>Stock up on</BodyLabel>
+                      {/* Festival metrics */}
+                      <div className="grid grid-cols-3 divide-x divide-[#e9edf2] rounded-xl border border-[#e9edf2] bg-white/35 py-3 dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-white/[0.025]">
+                        <div className="min-w-0 px-2 text-center">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-[#929baa] dark:text-[#8997ac]">
+                            Dates
+                          </p>
 
-                          <button
-                            type="button"
-                            onClick={() => setSelectedFestival(item)}
-                            disabled={productsLoading}
-                            aria-label={`Edit stock-up for ${item.label}`}
-                            className="
-                              group inline-flex shrink-0 items-center gap-1.5
-                              rounded-full border border-teal-200
-                              bg-teal-50/80 px-3 py-0.5
-                              text-[11px] font-semibold text-teal-700
-                              transition-all duration-200
-                              hover:border-teal-300 hover:bg-teal-100
-                              hover:shadow-sm hover:shadow-teal-900/5
-                              active:scale-[0.97]
-                              focus-visible:outline-none
-                              focus-visible:ring-2 focus-visible:ring-teal-400
-                              focus-visible:ring-offset-2
-                              disabled:cursor-not-allowed disabled:opacity-50
-                              dark:border-teal-400/20
-                              dark:bg-teal-400/[0.08] dark:text-teal-300
-                              dark:hover:border-teal-400/40
-                              dark:hover:bg-teal-400/[0.14]
-                              dark:focus-visible:ring-offset-[#182338]
-                            "
-                          >
-                            <Pencil
-                              size={11}
-                              strokeWidth={2.2}
-                              className="transition-transform duration-200 group-hover:-rotate-12"
-                            />
-                            Edit stock
-                          </button>
+                          <p className="mt-1 text-[12px] font-bold leading-snug text-[#344156] dark:text-[#e0e7f1]">
+                            {range}
+                          </p>
+
+                          <p className="mt-0.5 text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                            Festival period
+                          </p>
                         </div>
 
-                        <TagList
-                          tags={item.stockUp.map((name) => ({
-                            key: name,
-                            content: name,
-                          }))}
-                        />
-                      </div>
-                    )}
+                        <div className="min-w-0 px-2 text-center">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-[#929baa] dark:text-[#8997ac]">
+                            Duration
+                          </p>
 
-                    {item.offerIdeas.length > 0 && (
-                      <div className="mt-auto">
-                        <Recommendation
-                          title={
-                            item.offerIdeas.length > 1
-                              ? "Offer ideas"
-                              : "Offer idea"
-                          }
-                        >
-                          <TipList tips={item.offerIdeas} />
-                        </Recommendation>
+                          <p className="mt-1 text-[15px] font-extrabold tabular-nums text-[#344156] dark:text-[#e0e7f1]">
+                            {days}
+                          </p>
+
+                          <p className="mt-0.5 text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                            {days === 1 ? "day" : "days"}
+                          </p>
+                        </div>
+
+                        <div className="min-w-0 px-2 text-center">
+                          <p className="text-[9px] font-semibold uppercase tracking-wide text-[#929baa] dark:text-[#8997ac]">
+                            Nepali date
+                          </p>
+
+                          <p className="mt-1 truncate text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
+                            {item.bsLabel}
+                          </p>
+
+                          <p className="mt-0.5 text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                            Bikram Sambat
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Festival insight */}
+                      <div className="rounded-xl border border-[#e9edf2] bg-white/35 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.025]">
+                        <div className="mb-2 flex items-center gap-2">
+                          <CalendarDays
+                            size={13}
+                            className="shrink-0 text-[#8994a3] dark:text-[#9ba9bc]"
+                          />
+
+                          <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#9ba9bc]">
+                            Festival insight
+                          </span>
+                        </div>
+
+                        <p className="text-[12px] leading-[1.7] text-[#687487] dark:text-[#b0bdcf]">
+                          {item.description}
+                        </p>
+                      </div>
+
+                      {/* Stock-up recommendations */}
+                      {item.stockUp.length > 0 && (
+                        <div className="rounded-xl border border-teal-200/70 bg-teal-50/40 p-3.5 dark:border-teal-400/[0.12] dark:bg-teal-400/[0.035]">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700 dark:bg-teal-400/10 dark:text-teal-300">
+                                <CheckCircle2 size={14} />
+                              </span>
+
+                              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-teal-800 dark:text-teal-300">
+                                Stock up on
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setSelectedFestival(item)}
+                              disabled={productsLoading}
+                              aria-label={`Edit stock-up for ${item.label}`}
+                              className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-teal-200 bg-white/70 px-2.5 py-1.5 text-[10px] font-semibold text-teal-700 transition-all duration-200 hover:border-teal-300 hover:bg-teal-50 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-400/20 dark:bg-white/[0.035] dark:text-teal-300 dark:hover:border-teal-400/40 dark:hover:bg-teal-400/10"
+                            >
+                              <Pencil
+                                size={11}
+                                className="transition-transform duration-200 group-hover:-rotate-12"
+                              />
+                              Edit stock
+                            </button>
+                          </div>
+
+                          <TagList
+                            tags={item.stockUp.map((name) => ({
+                              key: name,
+                              content: name,
+                            }))}
+                          />
+                        </div>
+                      )}
+
+                      {/* Offer ideas */}
+                      {item.offerIdeas.length > 0 && (
+                        <div className="mt-auto rounded-xl border border-[#edf0f4] bg-[#fafbfd]/70 px-3.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.025]">
+                          <div className="mb-3 flex items-center gap-2">
+                            <Lightbulb
+                              size={13}
+                              className="shrink-0 text-amber-600 dark:text-amber-300"
+                            />
+
+                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#9ba9bc]">
+                              Offer ideas
+                            </span>
+
+                            <div className="h-px flex-1 bg-[#e9edf2] dark:bg-white/[0.08]" />
+                          </div>
+
+                          <div className="space-y-2">
+                            {item.offerIdeas.map((idea, index) => (
+                              <div
+                                key={`${index}-${idea}`}
+                                className="flex items-start gap-2.5"
+                              >
+                                <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#a0a9b7] dark:bg-[#718096]" />
+
+                                <p className="text-[11px] leading-[1.6] text-[#687487] dark:text-[#b0bdcf]">
+                                  {idea}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Footer action */}
+                    {(isCompleted ||
+                      hasPendingOffer ||
+                      lookupStatus === "loading" ||
+                      !lookupStatus ||
+                      lookupStatus === "error" ||
+                      item.offerIdeas.length > 0) && (
+                      <div className="relative border-t border-[#e9edf2] p-4 dark:border-white/[0.07] sm:px-5 sm:py-4">
+                        {isCompleted ? (
+                          <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                            <CheckCircle2 size={15} />
+                            Offer created
+                          </div>
+                        ) : hasPendingOffer ? (
+                          <CardAction
+                            onClick={() => createFestivalOffer(item, offerIdea)}
+                          >
+                            Finish saving offer
+                          </CardAction>
+                        ) : lookupStatus === "loading" || !lookupStatus ? (
+                          <div className="flex items-center justify-center gap-2 rounded-xl border border-[#e9edf2] bg-white/40 px-3 py-3 text-[11px] text-[#89909c] dark:border-white/[0.07] dark:bg-white/[0.025] dark:text-[#9ca9bc]">
+                            <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#a0a9b7] border-t-transparent" />
+                            Checking offer status...
+                          </div>
+                        ) : lookupStatus === "error" ? (
+                          <button
+                            type="button"
+                            onClick={() => retryActionLookup(item.id)}
+                            className="w-full rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-3 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-400/20 dark:bg-amber-400/[0.06] dark:text-amber-300 dark:hover:bg-amber-400/10"
+                          >
+                            Couldn&rsquo;t verify offer status · Retry
+                          </button>
+                        ) : item.offerIdeas.length > 0 ? (
+                          <CardAction
+                            onClick={() => createFestivalOffer(item, offerIdea)}
+                          >
+                            Create a {item.label} offer
+                          </CardAction>
+                        ) : null}
                       </div>
                     )}
-                  </InsightCard>
+                  </article>
                 );
               })}
             </CardGrid>
 
-            {items.length > INITIAL_VISIBLE_ITEMS && (
+            {/* Load more / Show less */}
+            {/* {items.length > INITIAL_VISIBLE_ITEMS && (
               <div className="mt-4 flex items-center justify-center gap-2">
                 {visibleCount > INITIAL_VISIBLE_ITEMS && (
                   <button
@@ -577,18 +664,18 @@ export default function FestivalPrepSection({
                     onClick={handleShowLess}
                     disabled={visibleCount <= INITIAL_VISIBLE_ITEMS}
                     className="
-                                  inline-flex items-center gap-1.5 rounded-lg
-                                  border border-[#e2e6ed] bg-white
-                                  px-4 py-2 text-xs font-semibold text-[#737b89]
-                                  transition-all duration-200
-                                  hover:border-indigo-300 hover:bg-indigo-50
-                                  hover:text-indigo-600
-                                  disabled:pointer-events-none disabled:opacity-40
-                                  dark:border-[#293750] dark:bg-[#182338]
-                                  dark:text-[#aab4c4]
-                                  dark:hover:border-indigo-400/40
-                                  dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
-                                "
+                      inline-flex items-center gap-1.5 rounded-lg
+                      border border-[#e2e6ed] bg-white
+                      px-4 py-2 text-xs font-semibold text-[#737b89]
+                      transition-all duration-200
+                      hover:border-indigo-300 hover:bg-indigo-50
+                      hover:text-indigo-600
+                      disabled:pointer-events-none disabled:opacity-40
+                      dark:border-[#293750] dark:bg-[#182338]
+                      dark:text-[#aab4c4]
+                      dark:hover:border-indigo-400/40
+                      dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300
+                    "
                   >
                     <ChevronUp size={14} />
                     Show less
@@ -607,11 +694,12 @@ export default function FestivalPrepSection({
                   </button>
                 )}
               </div>
-            )}
+            )} */}
           </AiSectionBody>
         </div>
       </div>
 
+      {/* Stock-up dialog */}
       {selectedFestival && (
         <FestivalStockUpDialog
           festival={selectedFestival}
@@ -624,6 +712,7 @@ export default function FestivalPrepSection({
         />
       )}
 
+      {/* Offer creation dialog */}
       {selectedOffer && (
         <CreateFestivalOfferDialog
           key={selectedOffer.item.id}

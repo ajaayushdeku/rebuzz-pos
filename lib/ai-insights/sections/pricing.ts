@@ -47,7 +47,7 @@ import {
 /** In step with the prompt: more than three is a list, not advice. */
 const MAX_ADVICE = 3;
 
-export const PRICING_VERSION = "v4";
+export const PRICING_VERSION = "v5";
 
 /** Thirteen weeks: about three months of weekly timeline. */
 export const PRICING_WEEKS = 13;
@@ -727,16 +727,22 @@ export const PRICING_PROMPT = `You advise the owner of a small shop, café or re
 For each item, write:
 - ref: the item's ref exactly as given.
 - icon: one emoji for the item.
-- verdict: what the facts show, in one sentence under 150 characters, quoting only figures from the facts.
-- advice: two or three ways to fix it, best first. Each one short sentence under 150 characters, and each a different route — moving the price, cutting the cost, pairing it with something that sells, or dropping it are different routes; three ways of saying "raise the price" are one. The first line should match the price or discount you suggest below.
+- verdict: explain the problem or what the facts reveal, in one sentence under 150 characters. Quote only figures from the facts.
+- solution: one clear, specific primary recommendation that addresses the problem. Keep it under 150 characters.
+- tips: exactly 2 or 3 short, practical supporting tips that help implement the primary recommendation. Each under 120 characters.
 - suggestedPrice: a whole-number menu price to try, or 0 to keep the price as it is.
 - suggestedDiscount: a whole-number discount per unit to use instead of the current one, 0 to stop discounting, or -1 when the item has no discount to review.
 
 Rules:
-- A price change: judge it by profit a week first, units second. If profit rose, say keep it. If profit fell, suggest going back or a price in between.
-- Too new to judge: say when it will be clear (after about two weeks of sales), and suggest price 0.
+- The verdict explains what happened; the solution explains what to do next.
+- Give exactly one main solution, not a list of alternative strategies.
+- Every tip must support the main solution. Do not introduce another major strategy, competing recommendation, or unrelated action.
+- Keep tips practical and specific to the item and its situation.
+- A price change: judge it by profit a week first, units second. If profit rose, recommend keeping the price. If profit fell, suggest going back or trying a price in between.
+- Too new to judge: explain that it needs about two weeks of sales before a decision can be made. Keep the suggested price at 0.
 - A discount: if discounted weeks do not sell clearly more, suggest a smaller discount or none. Never suggest a discount that sells below cost.
 - Below cost or a thin margin: suggest a price that covers cost with a sensible margin, rounded to a price people are used to paying.
+- Make the solution consistent with suggestedPrice and suggestedDiscount.
 - Never invent sales forecasts, percentages or figures that are not in the facts.
 - Plain words for a busy owner. No markdown. The only emoji goes in icon.`;
 
@@ -751,10 +757,11 @@ export const PRICING_SCHEMA = {
           ref: { type: "string" },
           icon: { type: "string" },
           verdict: { type: "string" },
-          advice: {
+          solution: { type: "string" },
+          tips: {
             type: "array",
             items: { type: "string" },
-            minItems: 1,
+            minItems: 2,
             maxItems: 3,
           },
           suggestedPrice: { type: "number" },
@@ -764,7 +771,8 @@ export const PRICING_SCHEMA = {
           "ref",
           "icon",
           "verdict",
-          "advice",
+          "solution",
+          "tips",
           "suggestedPrice",
           "suggestedDiscount",
         ],
@@ -780,7 +788,8 @@ export interface PricingInsight {
   id: string;
   icon: string;
   verdict: string;
-  advice: string[];
+  solution: string;
+  tips: string[];
   suggestedPrice: number | null;
   suggestedDiscount: number | null;
   breakEvenUnitsPct: number | null;
@@ -839,14 +848,14 @@ export function parsePricing(
     const e = notes.get(c.ref);
     if (!e) return [];
     const verdict = textOr(e.verdict, 220);
-    // A string as well as a list: an answer in the old shape, or one cached
-    // from before the version bump, still gives a usable card.
-    const advice = (Array.isArray(e.advice) ? e.advice : [e.advice])
-      .map((line) => textOr(line, 320))
-      .filter((line): line is string => Boolean(line))
-      .slice(0, MAX_ADVICE);
-    if (!verdict || advice.length === 0) return [];
+    const solution = textOr(e.solution, 220);
 
+    const tips = (Array.isArray(e.tips) ? e.tips : [])
+      .map((tip) => textOr(tip, 180))
+      .filter((tip): tip is string => Boolean(tip))
+      .slice(0, MAX_ADVICE);
+
+    if (!verdict || !solution || tips.length < 2) return [];
     const rawPrice = num(e.suggestedPrice);
     const price = Math.round(rawPrice);
     const suggestedPrice =
@@ -870,7 +879,8 @@ export function parsePricing(
         id: `${idPrefix}-${c.ref}`,
         icon: emojiOr(e.icon, "🏷️"),
         verdict,
-        advice,
+        solution,
+        tips,
         suggestedPrice,
         suggestedDiscount,
         breakEvenUnitsPct:

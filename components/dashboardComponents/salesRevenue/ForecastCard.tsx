@@ -505,19 +505,27 @@ export default function ForecastCard() {
             </>
           )}
         </p>
-        {data.aiError !== "NOT_CONFIGURED" &&
-          data.aiError !== "AI_DISABLED" && (
-            <button
-              type="button"
-              onClick={startRefresh}
-              disabled={busy}
-              title="Ask the AI for a new forecast. Uses one request on your AI key."
-              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-gray-500 transition hover:bg-white hover:text-gray-800 disabled:cursor-default disabled:opacity-60 dark:text-[#9aa6bd]"
-            >
-              <RotateCw size={11} className={busy ? "animate-spin" : ""} />
-              {busy ? "Refreshing…" : "Refresh"}
-            </button>
-          )}
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/dashboard/ai-insights"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-violet-700 underline underline-offset-2 transition hover:text-violet-900 dark:text-violet-300 dark:hover:text-violet-200"
+          >
+            AI insights
+          </Link>
+          {data.aiError !== "NOT_CONFIGURED" &&
+            data.aiError !== "AI_DISABLED" && (
+              <button
+                type="button"
+                onClick={startRefresh}
+                disabled={busy}
+                title="Ask the AI for a new forecast. Uses one request on your AI key."
+                className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-gray-500 transition hover:bg-white hover:text-gray-800 disabled:cursor-default disabled:opacity-60 dark:text-[#9aa6bd]"
+              >
+                <RotateCw size={11} className={busy ? "animate-spin" : ""} />
+                {busy ? "Refreshing…" : "Refresh"}
+              </button>
+            )}
+        </div>
       </div>
     </Shell>
   );

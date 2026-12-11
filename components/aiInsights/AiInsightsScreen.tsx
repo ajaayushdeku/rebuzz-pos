@@ -29,10 +29,12 @@ import {
   usePeriodList,
   useGeneratePeriod,
   // useGenerateSection,
-  useDeletePeriodSection,
+  // useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
   useReviewSalesRecommendation,
+  useCompleteSalesRecommendationAction,
+  useCompleteSlowItemAction,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
@@ -61,7 +63,10 @@ import type {
   FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
 import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
-import { TopItemRecommendation } from "@/lib/ai-insights/sections/topItems";
+import type {
+  TopItemRecommendation,
+  TopItemsAnalytics,
+} from "@/lib/ai-insights/sections/topItems";
 import TopItemsSection from "./sections/TopItemsSection";
 
 const emptyAddonForm: AddonFormValues = {
@@ -96,7 +101,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
 
-  const deleteSectionMutation = useDeletePeriodSection();
+  // const deleteSectionMutation = useDeletePeriodSection();
 
   // Product limit — reuse the same logic as the Products page.
   const { data: products = [], isLoading: productsLoading } = useProductsList();
@@ -112,7 +117,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
   const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
-  const reviewSalesRecommendationMutation = useReviewSalesRecommendation();
+  const completeSalesRecommendationMutation =
+    useCompleteSalesRecommendationAction();
+  const completeSlowItemMutation = useCompleteSlowItemAction();
 
   type PendingSuggestionStatusBase = {
     kind: PeriodKind;
@@ -187,7 +194,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       setAddonForm({
         ...emptyAddonForm,
         name: item.title,
-        description: item.description,
+        description: item.solution,
         price:
           item.suggestedPrice != null &&
           Number.isFinite(item.suggestedPrice) &&
@@ -208,7 +215,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       selectedMenuSuggestion
         ? {
             name: selectedMenuSuggestion.item.title,
-            description: selectedMenuSuggestion.item.description,
+            description: selectedMenuSuggestion.item.solution,
             ...(selectedMenuSuggestion.item.suggestedPrice != null &&
             Number.isFinite(selectedMenuSuggestion.item.suggestedPrice) &&
             selectedMenuSuggestion.item.suggestedPrice >= 0
@@ -275,7 +282,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
 
-    if (!Number.isFinite(addonForm.price) || (addonForm.price ?? 0) < 0) {
+    const price = addonForm.price;
+
+    if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
       toast.error("Please enter a valid add-on price.");
       return;
     }
@@ -619,6 +628,10 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           kind={kind}
           periodId={periodId ?? ""}
           promptVersion={stored["slow-items"]?.promptVersion ?? ""}
+          products={products}
+          productsLoading={productsLoading}
+          isAdmin={isAdmin}
+          completeMutation={completeSlowItemMutation}
           resultType={slowItems.data?.resultType}
           explanation={
             typeof slowItems.data?.extra?.explanation === "string"
@@ -703,7 +716,11 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           periodId={periodId ?? ""}
           promptVersion={stored["sales-recommendations"]?.promptVersion ?? ""}
           isAdmin={isAdmin}
-          reviewMutation={reviewSalesRecommendationMutation}
+          products={products}
+          productsLoading={productsLoading}
+          productLimitLoading={productLimitLoading}
+          limitReached={atLimit}
+          completeMutation={completeSalesRecommendationMutation}
           resultType={salesRecommendations.data?.resultType}
           explanation={
             typeof salesRecommendations.data?.extra?.explanation === "string"
@@ -728,6 +745,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       view: (
         <TopItemsSection
           items={topItems}
+          analytics={topItemsSection.data?.analytics ?? null}
           state={topItemsSection}
           onDismiss={dismiss}
           resultType={topItemsSection.data?.resultType}
@@ -857,30 +875,30 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   // const [controlsOpen, setControlsOpen] = useState(false);
   const [showControls, setShowControls] = useState(true);
 
-  const handleDeleteSection = async (section: string) => {
-    if (!isAdmin) {
-      toast.error("Only the business admin can delete saved insights.");
-      return;
-    }
+  // const handleDeleteSection = async (section: string) => {
+  //   if (!isAdmin) {
+  //     toast.error("Only the business admin can delete saved insights.");
+  //     return;
+  //   }
 
-    if (!periodId || deleteSectionMutation.isPending) return;
+  //   if (!periodId || deleteSectionMutation.isPending) return;
 
-    try {
-      await deleteSectionMutation.mutateAsync({
-        kind,
-        id: periodId,
-        section,
-      });
+  //   try {
+  //     await deleteSectionMutation.mutateAsync({
+  //       kind,
+  //       id: periodId,
+  //       section,
+  //     });
 
-      toast.success("Saved insight deleted successfully.");
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Couldn't delete this saved insight.",
-      );
-    }
-  };
+  //     toast.success("Saved insight deleted successfully.");
+  //   } catch (error) {
+  //     toast.error(
+  //       error instanceof Error
+  //         ? error.message
+  //         : "Couldn't delete this saved insight.",
+  //     );
+  //   }
+  // };
 
   if (needsKey) {
     // One notice instead of the whole page: with no key nothing here can be

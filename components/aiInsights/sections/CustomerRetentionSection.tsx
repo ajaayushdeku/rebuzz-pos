@@ -14,6 +14,7 @@ import {
   History,
   Pencil,
   Sparkles,
+  X,
 } from "lucide-react";
 
 import {
@@ -33,10 +34,10 @@ import {
   BodyLabel,
   CardAction,
   CardGrid,
-  InsightCard,
-  LabelNote,
-  LeadTile,
-  Recommendation,
+  // InsightCard,
+  // LabelNote,
+  // LeadTile,
+  // Recommendation,
   SectionHeader,
   SectionRefreshButton,
   useMoney,
@@ -59,6 +60,18 @@ function copyMessage(message: string) {
 
 const everyText = (days: number) =>
   days <= 1 ? "every day" : `every ${days} days`;
+
+const RETENTION_GRADIENT: Record<string, string> = {
+  "At risk": [
+    "bg-gradient-to-b from-red-500/[0.10] via-red-500/[0.035] to-transparent",
+    "dark:from-red-400/[0.13] dark:via-red-400/[0.045] dark:to-transparent",
+  ].join(" "),
+
+  "Cooling off": [
+    "bg-gradient-to-b from-amber-500/[0.10] via-amber-500/[0.035] to-transparent",
+    "dark:from-amber-400/[0.13] dark:via-amber-400/[0.045] to-transparent",
+  ].join(" "),
+};
 
 export default function CustomerRetentionSection({
   items,
@@ -238,93 +251,189 @@ export default function CustomerRetentionSection({
             >
               <CardGrid>
                 {items.map((item) => {
-                  const tone = STATUS[item.status] ?? STATUS["Cooling off"];
+                  // const tone = STATUS[item.status] ?? STATUS["Cooling off"];
 
                   return (
-                    <InsightCard
+                    <article
                       key={item.id}
-                      accent={tone.accent}
-                      lead={
-                        <LeadTile accent={tone.accent}>
-                          <span className="text-sm font-bold">
-                            {item.name.charAt(0).toUpperCase()}
-                          </span>
-                        </LeadTile>
-                      }
-                      label={
-                        <>
-                          {item.status}
-                          <LabelNote>{item.profile}</LabelNote>
-                        </>
-                      }
-                      title={item.name}
-                      onDismiss={() => onDismiss(item.id)}
-                      dismissLabel={item.name}
-                      metrics={[
-                        {
-                          label: "Last visit",
-                          value: `${item.daysSinceVisit} days ago`,
-                          valueClassName:
-                            item.status === "At risk"
-                              ? "text-red-600 dark:text-red-300"
-                              : "text-amber-700 dark:text-amber-300",
-                          note: `usually ${everyText(item.usualGapDays)}`,
-                        },
-                        {
-                          label: "Per visit",
-                          value: money(item.spendPerVisit),
-                        },
-                        {
-                          label: "A month",
-                          value: money(item.monthlyValue),
-                          note: "at their usual pace",
-                        },
-                      ]}
-                      footer={
-                        item.phone && item.styles[0]?.messages[0] ? (
-                          <CardAction
-                            href={`https://wa.me/${item.phone}?text=${encodeURIComponent(item.styles[0].messages[0].text)}`}
-                            external
-                          >
-                            <MessageCircle size={14} aria-hidden />
-                            Send on WhatsApp
-                          </CardAction>
-                        ) : undefined
-                      }
+                      className={`flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1b2432] ${RETENTION_GRADIENT[item.status] ?? RETENTION_GRADIENT["Cooling off"]} `}
                     >
-                      {(item.usualOrder.length > 0 ||
-                        item.loyaltyPoints > 0) && (
-                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-3">
-                          {item.usualOrder.length > 0 && (
-                            <div>
-                              <BodyLabel>Usually orders</BodyLabel>
-                              <p className="text-[13px] font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
-                                {item.usualOrder.join(" + ")}
-                              </p>
-                            </div>
-                          )}
+                      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                        {/* Header */}
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border text-lg font-bold ${
+                              item.status === "At risk"
+                                ? "border-red-200 bg-red-200/80 text-red-700 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-300"
+                                : "border-amber-200 bg-amber-100/90 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300"
+                            }`}
+                          >
+                            {item.name.charAt(0).toUpperCase()}
+                          </div>
 
-                          {item.loyaltyPoints > 0 && (
-                            <div>
-                              <BodyLabel>Loyalty points</BodyLabel>
-                              <p className="flex flex-row items-center gap-1 text-[13px] font-semibold tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
-                                <Star className="h-3.5 w-3.5" />
-                                {item.loyaltyPoints.toLocaleString("en-US")}
+                          <div className="min-w-0 flex-1 pt-0.5">
+                            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide ${item.status === "At risk" ? "border-red-200 bg-red-50 text-red-700 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-300" : "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300"}`}
+                              >
+                                {item.status}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-row items-center justify-start gap-2">
+                              {" "}
+                              <h3 className="text-[16px] font-bold leading-snug tracking-[-0.35px] text-[#202938] dark:text-[#edf2fa]">
+                                {item.name}
+                              </h3>
+                              <p className="mt-1 text-[11px] text-[#8993a3] dark:text-[#9ca9bc]">
+                                {item.profile}
                               </p>
                             </div>
-                          )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onDismiss(item.id)}
+                            aria-label={`Dismiss ${item.name}`}
+                            title="Dismiss recommendation"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9aa3b1] transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-400/10 dark:hover:text-red-300"
+                          >
+                            <X size={16} />
+                          </button>
                         </div>
-                      )}
 
-                      <MessageSelector
-                        styles={item.styles}
-                        tip={item.tip}
-                        itemId={item.id}
-                        kind={kind}
-                        periodId={periodId}
-                        isAdmin={isAdmin}
-                      />
-                    </InsightCard>
+                        {/* Customer performance */}
+                        <div className="grid grid-cols-3 divide-x divide-[#e9edf2] rounded-xl border border-[#e9edf2] bg-[#ffffff]/35 px-3 py-3.5 dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-white/[0.025]">
+                          <div className="min-w-0 px-2">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#929baa] dark:text-[#8997ac]">
+                              Last visit
+                            </p>
+
+                            <p
+                              className={`mt-1.5 truncate text-[15px] font-extrabold tracking-[-0.4px] tabular-nums ${
+                                item.status === "At risk"
+                                  ? "text-red-600 dark:text-red-300"
+                                  : "text-amber-700 dark:text-amber-300"
+                              }`}
+                            >
+                              {item.daysSinceVisit} days
+                            </p>
+
+                            <p className="mt-1 truncate text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                              Usually {everyText(item.usualGapDays)}
+                            </p>
+                          </div>
+
+                          <div className="min-w-0 px-3">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#929baa] dark:text-[#8997ac]">
+                              Per visit
+                            </p>
+
+                            <p className="mt-1.5 truncate text-[15px] font-extrabold tracking-[-0.4px] text-[#303a49] dark:text-[#e8edf6]">
+                              {money(item.spendPerVisit)}
+                            </p>
+
+                            <p className="mt-1 truncate text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                              Average spend
+                            </p>
+                          </div>
+
+                          <div className="min-w-0 px-3">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#929baa] dark:text-[#8997ac]">
+                              Monthly value
+                            </p>
+
+                            <p className="mt-1.5 truncate text-[15px] font-extrabold tracking-[-0.4px] text-[#303a49] dark:text-[#e8edf6]">
+                              {money(item.monthlyValue)}
+                            </p>
+
+                            <p className="mt-1 truncate text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                              At usual pace
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Customer context */}
+                        {(item.usualOrder.length > 0 ||
+                          item.loyaltyPoints > 0) && (
+                          <div className="rounded-xl border border-[#e9edf2] bg-white/35 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.025]">
+                            <div className="mb-1 flex items-center gap-2">
+                              <HeartHandshake
+                                size={14}
+                                className="text-[#8994a3] dark:text-[#9ba9bc]"
+                              />
+                              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#7d899b] dark:text-[#9ba9bc]">
+                                Customer preferences
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              {item.usualOrder.length > 0 && (
+                                <div className="min-w-0 flex-1">
+                                  <p className="mb-1.5 text-[10px] font-medium text-[#929baa] dark:text-[#8997ac]">
+                                    Frequently orders
+                                  </p>
+
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {item.usualOrder.map((order) => (
+                                      <span
+                                        key={order}
+                                        className="inline-flex max-w-full items-center rounded-lg border border-[#e5e9ef] bg-white/70 px-2.5 py-1.5 text-[11px] font-semibold text-[#485466] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-[#d0d9e6]"
+                                      >
+                                        <span className="truncate">
+                                          {order}
+                                        </span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {item.loyaltyPoints > 0 && (
+                                <div className="flex shrink-0 flex-col justify-center px-3 py-2">
+                                  <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-700/75 dark:text-amber-300/70">
+                                    Loyalty points
+                                  </span>
+
+                                  <span className="mt-1 flex items-center gap-1.5 text-[14px] font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
+                                    <Star
+                                      size={14}
+                                      className="fill-amber-500 text-amber-500"
+                                    />
+                                    {item.loyaltyPoints.toLocaleString("en-US")}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Personalized message */}
+                        <div className="min-h-0 flex-1 border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+                          <MessageSelector
+                            styles={item.styles}
+                            tip={item.tip}
+                            itemId={item.id}
+                            kind={kind}
+                            periodId={periodId}
+                            isAdmin={isAdmin}
+                          />
+                        </div>
+
+                        {/* WhatsApp action */}
+                        {item.phone && item.styles[0]?.messages[0] && (
+                          <div className="border-t border-[#edf0f4]  pt-3 dark:border-white/[0.07] ">
+                            <CardAction
+                              href={`https://wa.me/${item.phone}?text=${encodeURIComponent(item.styles[0].messages[0].text)}`}
+                              external
+                              icon={MessageCircle}
+                            >
+                              Send on WhatsApp
+                            </CardAction>
+                          </div>
+                        )}
+                      </div>
+                    </article>
                   );
                 })}
               </CardGrid>
@@ -492,18 +601,34 @@ function MessageSelector({
   }
 
   return (
-    <div className="mt-2">
-      {/* Style selector */}
-      <div>
-        <div className="flex items-center justify-between">
-          <BodyLabel>Choose a message style</BodyLabel>
+    <div className="space-y-3.5">
+      {/* Section heading */}
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-[12px] font-bold text-[#343d4c] dark:text-[#e8ecf4]">
+            Personalized message
+          </p>
+          <p className="mt-0.5 text-[10px] text-[#929baa] dark:text-[#8997ac]">
+            Choose a style and review the suggestion
+          </p>
+        </div>
 
-          <span className="text-[10px] font-medium text-[#9299a5] dark:text-[#8491a6]">
-            {styles.length} available
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#e8ebf0] bg-white/40 px-2 py-1 text-[9px] font-semibold text-[#7b8798] dark:border-white/[0.08] dark:bg-white/[0.025] dark:text-[#aab6c8]">
+          <Sparkles size={10} />
+          AI generated
+        </span>
+      </div>
+
+      {/* Message style selector */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <BodyLabel>Message style</BodyLabel>
+          <span className="text-[9px] tabular-nums text-[#929baa] dark:text-[#8997ac]">
+            {selectedStyle + 1}/{styles.length}
           </span>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide [scrollbar-width:thin]">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
           {styles.map((style, index) => {
             const active = selectedStyle === index;
 
@@ -516,412 +641,379 @@ function MessageSelector({
                   setSelectedOption(0);
                   resetMessageActions();
                 }}
-                className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-left transition-all duration-200 ${
+                aria-pressed={active}
+                className={`
+                shrink-0 rounded-lg border px-3 py-1.5
+                text-[10px] font-semibold transition-colors
+                ${
                   active
-                    ? "border-pink-300 bg-pink-50 dark:border-pink-400/40 dark:bg-pink-400/10"
-                    : "border-[#e8eaed] bg-white hover:border-pink-200 hover:bg-pink-50/60 dark:border-[#293750] dark:bg-[#182338] dark:hover:border-pink-400/30 dark:hover:bg-pink-400/[0.06]"
-                }`}
+                    ? "border-[#244074]/30 bg-[#244074]/[0.07] text-[#244074] dark:border-blue-400/25 dark:bg-blue-400/[0.09] dark:text-blue-300"
+                    : "border-[#e8ebf0] bg-white/30 text-[#737d8d] hover:border-[#244074]/25 hover:text-[#244074] dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-[#aab4c4] dark:hover:text-white"
+                }
+              `}
               >
-                <span
-                  className={`text-[11px] font-semibold ${
-                    active
-                      ? "text-pink-700 dark:text-pink-300"
-                      : "text-[#737b89] dark:text-[#aab4c4] hover:text-pink-500"
-                  }`}
-                >
-                  {style.title}
-                </span>
+                {style.title}
               </button>
             );
           })}
         </div>
+
+        <p className="text-[10px] leading-relaxed text-[#929baa] dark:text-[#8997ac]">
+          {activeStyle.description}
+        </p>
       </div>
 
       {/* Message preview */}
-      <div className="overflow-hidden rounded-xl">
-        <div className="py-3.5">
-          <Recommendation
-            details={
-              <div className="space-y-1.5">
-                <div className="flex flex-col items-start justify-between gap-3 border-b border-[#edf0f3] pb-3 dark:border-white/10">
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-bold text-[#343a46] dark:text-[#e8ecf4]">
-                      {activeStyle.title}
-                    </p>
+      <div className="overflow-hidden rounded-xl border border-[#e9edf2] bg-white/25 dark:border-white/[0.08] dark:bg-white/[0.02]">
+        {/* Preview header */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#e9edf2] px-3 py-2.5 dark:border-white/[0.07]">
+          <div className="flex items-center gap-2">
+            <MessageCircle
+              size={13}
+              className="text-[#8994a3] dark:text-[#9ca9bc]"
+            />
+            <span className="text-[10px] font-bold text-[#566174] dark:text-[#c4cede]">
+              Message preview
+            </span>
+          </div>
 
-                    <p className="mt-0.5 text-[11px] text-[#89909c] dark:text-[#9ca9bc]">
-                      {activeStyle.description}
-                    </p>
-                  </div>
+          <div className="flex items-center gap-1 rounded-lg border border-[#e8ebf0] bg-white/50 p-0.5 dark:border-white/[0.07] dark:bg-white/[0.025]">
+            {activeStyle.messages.map((_, index) => {
+              const active = selectedOption === index;
 
-                  {/* Option switch */}
-                  <div className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#f1f3f6] p-1 dark:bg-[#151D2E]">
-                    {activeStyle.messages.map((_, index) => {
-                      const active = selectedOption === index;
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => {
+                    setSelectedOption(index);
+                    resetMessageActions();
+                  }}
+                  aria-pressed={active}
+                  className={`
+                  rounded-md px-2.5 py-1 text-[9px] font-semibold
+                  transition-colors
+                  ${
+                    active
+                      ? "bg-[#244074] text-white shadow-sm"
+                      : "text-[#8993a3] hover:text-[#4b5565] dark:text-[#8997ac] dark:hover:text-white"
+                  }
+                `}
+                >
+                  {index + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                      return (
-                        <button
-                          key={index}
-                          type="button"
-                          onClick={() => {
-                            setSelectedOption(index);
-                            resetMessageActions();
-                          }}
-                          aria-pressed={active}
-                          className={`rounded-md px-3 py-1.5 text-[10px] font-semibold transition-all duration-200 ${
-                            active
-                              ? "bg-white text-[#343a46] shadow-sm dark:bg-[#303b4e] dark:text-white"
-                              : "text-[#9299a5] hover:text-[#424955] dark:text-[#8995a8] dark:hover:text-[#e8ecf4]"
-                          }`}
-                        >
-                          Option {index + 1}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+        <div className="space-y-3 p-3">
+          {/* Message toolbar */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-[#929baa] dark:text-[#8997ac]">
+              {isEditingMessage ? "Editing message" : "Suggested message"}
+            </span>
 
-                {/* Preview heading and actions */}
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9299a5] dark:text-[#8491a6]">
-                    {isEditingMessage ? "Edit message" : "Message preview"}
-                  </span>
+            <div className="flex items-center gap-1">
+              {!isEditingMessage && isAdmin && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={startEditing}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold text-[#526b94] transition-colors hover:bg-[#244074]/[0.06] disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-400/10"
+                >
+                  <Pencil size={11} />
+                  Edit
+                </button>
+              )}
 
-                  <div className="flex items-center gap-1">
-                    {!isEditingMessage && isAdmin && (
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        onClick={startEditing}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
-                      >
-                        <Pencil size={11} strokeWidth={2} />
-                        Edit
-                      </button>
-                    )}
+              <span
+                aria-hidden
+                className=" h-3.5 w-px shrink-0 bg-gray-200 dark:bg-white/35"
+              />
 
-                    <span
-                      aria-hidden
-                      className=" h-3.5 w-px shrink-0 bg-gray-200 dark:bg-white/35"
-                    />
+              {!isEditingMessage && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyMessage(
+                      hasEditedMessage ? editedMessage : originalMessage,
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold text-[#526b94] transition-colors hover:bg-[#244074]/[0.06] dark:text-blue-300 dark:hover:bg-blue-400/10"
+                >
+                  <Copy size={11} />
+                  Copy
+                </button>
+              )}
+            </div>
+          </div>
 
-                    {!isEditingMessage && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyMessage(
-                            hasEditedMessage ? editedMessage : originalMessage,
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-400/15"
-                      >
-                        <Copy size={11} aria-hidden />
-                        Copy
-                      </button>
-                    )}
-                  </div>
-                </div>
+          {/* Editing mode */}
+          {isEditingMessage ? (
+            <div className="space-y-2">
+              <textarea
+                value={editingDraft}
+                onChange={(event) => setEditingDraft(event.target.value)}
+                maxLength={2000}
+                rows={5}
+                disabled={isSaving}
+                placeholder="Edit the suggested message..."
+                className="
+                w-full resize-y rounded-lg border
+                border-[#dce3ed] bg-white/70 px-3 py-2.5
+                text-[12px] leading-relaxed text-[#4b5565]
+                outline-none transition-all
+                focus:border-[#244074]/50 focus:ring-2 focus:ring-[#244074]/10
+                disabled:cursor-not-allowed disabled:opacity-50
+                dark:border-white/10 dark:bg-[#1b2432]
+                dark:text-[#e8ecf4]
+              "
+              />
 
-                {/* Editing area */}
-                {isEditingMessage ? (
-                  <div className="mt-1 space-y-2">
-                    <textarea
-                      value={editingDraft}
-                      onChange={(event) => setEditingDraft(event.target.value)}
-                      maxLength={2000}
-                      rows={5}
-                      disabled={isSaving}
-                      placeholder="Edit the suggested message..."
-                      className="
-                        w-full resize-y rounded-lg
-                        border border-blue-200 bg-white
-                        px-3 py-2.5 text-[12px] leading-relaxed
-                        text-[#5f6368] outline-none
-                        transition-all
-                        focus:border-blue-400 focus:ring-2 focus:ring-blue-100
-                        disabled:cursor-not-allowed disabled:opacity-50
-                        dark:border-blue-400/20 dark:bg-[#182338]
-                        dark:text-[#e8ecf4]
-                        dark:focus:border-blue-400/50
-                        dark:focus:ring-blue-400/10
-                      "
-                    />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                  {editingDraft.length}/2000 characters
+                </span>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] text-[#9299a5] dark:text-[#8491a6]">
-                        {editingDraft.length}/2000 characters
-                      </span>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isSaving}
-                          onClick={cancelEditing}
-                          className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#737b89] transition-colors hover:bg-[#f1f3f6] disabled:opacity-50 dark:text-[#aab4c4] dark:hover:bg-white/5"
-                        >
-                          Cancel
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isSaving || !editingDraft.trim()}
-                          onClick={saveEditedMessage}
-                          className="
-                            inline-flex items-center gap-1.5
-                            rounded-lg bg-blue-600 px-3 py-1.5
-                            text-[11px] font-semibold text-white
-                            transition-colors hover:bg-blue-700
-                            disabled:cursor-not-allowed disabled:opacity-50
-                          "
-                        >
-                          <Check size={12} />
-                          Save edit
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {/* Original AI suggestion */}
-                    <div className="space-y-1.5">
-                      <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#8993a3] dark:text-[#899fb5]">
-                        Original suggestion
-                      </p>
-
-                      <p className="mt-1 whitespace-pre-wrap rounded-md border border-[#e8eaed] bg-white px-3 py-2 text-[12px] italic leading-relaxed text-[#5f6368] dark:border-white/10 dark:bg-white/5 dark:text-[#a9b4c7]">
-                        “{originalMessage}”
-                      </p>
-                    </div>
-
-                    {/* Locally edited message */}
-                    {hasEditedMessage && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#244074] dark:text-blue-300">
-                            Edited message
-                          </p>
-
-                          <span
-                            className={`text-[10px] font-medium ${
-                              savedFeedback?.decision === "approved"
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-[#89909c] dark:text-[#8491a6]"
-                            }`}
-                          >
-                            {savedFeedback?.decision === "approved"
-                              ? "Approved"
-                              : "Not yet approved"}
-                          </span>
-                        </div>
-
-                        <p className="mt-1 whitespace-pre-wrap rounded-md border border-[#e8eaed] bg-white px-3 py-2 text-[12px] italic leading-relaxed text-[#5f6368] dark:border-white/10 dark:bg-white/5 dark:text-[#a9b4c7]">
-                          “{editedMessage}”
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Feedback controls */}
-                {isAdmin && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0f3] pt-3 dark:border-white/10">
-                    <span className="text-[10px] font-medium text-[#9299a5] dark:text-[#8491a6]">
-                      Is this message suitable?
-                    </span>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isSaving || isEditingMessage}
-                        onClick={() => handleFeedback("approved")}
-                        aria-pressed={savedFeedback?.decision === "approved"}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                          savedFeedback?.decision === "approved"
-                            ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
-                            : "border-[#e8eaed] bg-white text-[#737b89] hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-[#293750] dark:bg-[#182338] dark:text-[#aab4c4] dark:hover:border-emerald-400/30 dark:hover:text-emerald-300"
-                        }`}
-                      >
-                        <Check size={13} />
-                        {savedFeedback?.decision === "approved"
-                          ? "Approved"
-                          : "Approve"}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isSaving || isEditingMessage}
-                        onClick={() => {
-                          if (showRejectionForm) {
-                            setShowRejectionForm(false);
-                            return;
-                          }
-
-                          setRejectionReason(
-                            savedFeedback?.decision === "disapproved"
-                              ? (savedFeedback.rejectionReason ?? "")
-                              : "",
-                          );
-
-                          setShowRejectionForm(true);
-                        }}
-                        aria-pressed={savedFeedback?.decision === "disapproved"}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                          savedFeedback?.decision === "disapproved"
-                            ? "border-red-300 bg-red-50 text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-300"
-                            : "border-[#e8eaed] bg-white text-[#737b89] hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-[#293750] dark:bg-[#182338] dark:text-[#aab4c4] dark:hover:border-red-400/30 dark:hover:text-red-300"
-                        }`}
-                      >
-                        <ThumbsDown size={13} />
-                        {savedFeedback?.decision === "disapproved"
-                          ? "Disapproved"
-                          : "Disapprove"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Rejection form */}
-                {showRejectionForm && (
-                  <div
-                    className="
-                      mt-3 space-y-3 rounded-xl
-                      border border-rose-200/80
-                      bg-gradient-to-br from-rose-50 via-white to-[#fff7f7]
-                      p-3.5 shadow-sm shadow-rose-100/60
-                      dark:border-rose-400/20
-                      dark:bg-gradient-to-br dark:from-[#2b202b]
-                      dark:via-[#241e2a] dark:to-[#211e2a]
-                      dark:shadow-black/10
-                    "
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={cancelEditing}
+                    className="rounded-lg px-3 py-1.5 text-[10px] font-semibold text-[#737d8d] hover:bg-black/5 disabled:opacity-50 dark:text-[#aab4c4] dark:hover:bg-white/5"
                   >
-                    <div>
-                      <p className="text-[12px] font-semibold text-rose-800 dark:text-rose-200">
-                        Why is this message not suitable?
-                      </p>
+                    Cancel
+                  </button>
 
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-rose-700/70 dark:text-[#b9aab9]">
-                        Optionally explain what should be improved.
-                      </p>
-                    </div>
-
-                    <textarea
-                      value={rejectionReason}
-                      onChange={(event) =>
-                        setRejectionReason(event.target.value)
-                      }
-                      placeholder="e.g. The message doesn't reflect this customer's usual preferences..."
-                      maxLength={500}
-                      rows={3}
-                      disabled={isSaving || isEditingMessage}
-                      className="
-                        w-full resize-none rounded-lg
-                        border border-rose-200/90
-                        bg-white/90 px-3 py-2.5
-                        text-[12px] leading-relaxed text-[#37313a]
-                        outline-none transition-all duration-200
-                        placeholder:text-[#aaa0a7]
-                        focus:border-rose-400 focus:ring-2 focus:ring-rose-100
-                        disabled:cursor-not-allowed disabled:opacity-50
-                        dark:border-[#51404e]
-                        dark:bg-[#191923]/80
-                        dark:text-[#eee7ef]
-                        dark:placeholder:text-[#887c8b]
-                        dark:focus:border-rose-400/60
-                        dark:focus:ring-rose-400/10
-                      "
-                    />
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[#93838c] dark:text-[#a99aa9]">
-                        {rejectionReason.length}/500 characters · Optional
-                      </span>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isSaving || isEditingMessage}
-                          onClick={() => {
-                            setShowRejectionForm(false);
-                            setRejectionReason("");
-                          }}
-                          className="
-                            rounded-lg px-3 py-1.5
-                            text-[11px] font-semibold
-                            text-[#756773] transition-colors
-                            hover:bg-rose-100/70
-                            disabled:cursor-not-allowed disabled:opacity-50
-                            dark:text-[#c0b2c1]
-                            dark:hover:bg-white/[0.06]
-                          "
-                        >
-                          Cancel
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isSaving || isEditingMessage}
-                          onClick={() =>
-                            handleFeedback(
-                              "disapproved",
-                              rejectionReason.trim() || null,
-                            )
-                          }
-                          className="
-                            inline-flex items-center gap-1.5
-                            rounded-lg border border-rose-700/10
-                            bg-rose-600 px-3 py-1.5
-                            text-[11px] font-semibold text-white
-                            shadow-sm shadow-rose-900/10
-                            transition-all duration-200
-                            hover:bg-rose-700 hover:shadow-md
-                            active:scale-[0.98]
-                            disabled:cursor-not-allowed disabled:opacity-50
-                            dark:border-rose-300/10
-                            dark:bg-rose-500/90
-                            dark:hover:bg-rose-500
-                          "
-                        >
-                          <ThumbsDown size={12} />
-                          Confirm rejection
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Saved feedback status */}
-                {savedFeedback && (
-                  <div className="mt-2 space-y-1">
-                    <p className="text-[10px] text-[#9299a5] dark:text-[#8491a6]">
-                      {savedFeedback.decision === "approved"
-                        ? savedFeedback.editedMessage
-                          ? "This message has been approved with your edits."
-                          : "This message has been approved."
-                        : "This message has been marked as not suitable."}
-                    </p>
-
-                    {savedFeedback.decision === "disapproved" &&
-                      savedFeedback.rejectionReason && (
-                        <p className="rounded-lg border border-red-200 bg-red-50/60 px-3 py-2 text-[11px] leading-relaxed text-red-700 dark:border-red-400/20 dark:bg-red-400/[0.05] dark:text-red-300">
-                          <span className="font-semibold">Reason: </span>
-                          {savedFeedback.rejectionReason}
-                        </p>
-                      )}
-                  </div>
-                )}
-              </div>
-            }
-          >
-            <div className="flex items-start gap-2.5">
-              <div className="min-w-0">
-                <p className="mt-1 text-[12px] leading-relaxed text-[#626b79] dark:text-[#b3bdcc]">
-                  {tip}
-                </p>
+                  <button
+                    type="button"
+                    disabled={isSaving || !editingDraft.trim()}
+                    onClick={saveEditedMessage}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#244074] px-3 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#1b3158] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Check size={11} />
+                    Save edit
+                  </button>
+                </div>
               </div>
             </div>
-          </Recommendation>
+          ) : (
+            <div className="space-y-2.5">
+              {/* Original message */}
+              <div className="rounded-lg border border-[#e9edf2] bg-white/40 px-3.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.025]">
+                <p className="whitespace-pre-wrap text-[12px] italic leading-[1.75] text-[#566174] dark:text-[#c4cede]">
+                  “{originalMessage}”
+                </p>
+              </div>
+
+              {/* Edited message */}
+              {hasEditedMessage && (
+                <div className="rounded-lg border border-[#244074]/15 bg-[#244074]/[0.035] px-3.5 py-3 dark:border-blue-400/15 dark:bg-blue-400/[0.035]">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-[#526b94] dark:text-blue-300">
+                      Your edited version
+                    </span>
+
+                    <span
+                      className={`text-[9px] font-semibold ${
+                        savedFeedback?.decision === "approved"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-[#526b94] dark:text-blue-300"
+                      }`}
+                    >
+                      {savedFeedback?.decision === "approved"
+                        ? "Approved"
+                        : "Pending approval"}
+                    </span>
+                  </div>
+
+                  <p className="whitespace-pre-wrap text-[12px] italic leading-[1.75] text-[#405477] dark:text-[#c3d2eb]">
+                    “{editedMessage}”
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Feedback controls */}
+          {isAdmin && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9edf2] pt-3 dark:border-white/[0.07]">
+              <span className="text-[10px] font-medium text-[#929baa] dark:text-[#8997ac]">
+                Message feedback
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isSaving || isEditingMessage}
+                  onClick={() => handleFeedback("approved")}
+                  aria-pressed={savedFeedback?.decision === "approved"}
+                  className={`
+                  inline-flex items-center gap-1.5 rounded-lg border
+                  px-2.5 py-1.5 text-[10px] font-semibold
+                  transition-colors disabled:cursor-not-allowed disabled:opacity-50
+                  ${
+                    savedFeedback?.decision === "approved"
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+                      : "border-[#e5e9ef] bg-white/40 text-[#667085] hover:border-emerald-300 hover:text-emerald-700 dark:border-white/10 dark:bg-white/[0.025] dark:text-[#aab4c4] dark:hover:border-emerald-400/30"
+                  }
+                `}
+                >
+                  <Check size={12} />
+                  {savedFeedback?.decision === "approved"
+                    ? "Approved"
+                    : "Approve"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSaving || isEditingMessage}
+                  onClick={() => {
+                    if (showRejectionForm) {
+                      setShowRejectionForm(false);
+                      return;
+                    }
+
+                    setRejectionReason(
+                      savedFeedback?.decision === "disapproved"
+                        ? (savedFeedback.rejectionReason ?? "")
+                        : "",
+                    );
+
+                    setShowRejectionForm(true);
+                  }}
+                  aria-pressed={savedFeedback?.decision === "disapproved"}
+                  className={`
+                  inline-flex items-center gap-1.5 rounded-lg border
+                  px-2.5 py-1.5 text-[10px] font-semibold
+                  transition-colors disabled:cursor-not-allowed disabled:opacity-50
+                  ${
+                    savedFeedback?.decision === "disapproved"
+                      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-300"
+                      : "border-[#e5e9ef] bg-white/40 text-[#667085] hover:border-red-300 hover:text-red-700 dark:border-white/10 dark:bg-white/[0.025] dark:text-[#aab4c4] dark:hover:border-red-400/30"
+                  }
+                `}
+                >
+                  <ThumbsDown size={12} />
+                  {savedFeedback?.decision === "disapproved"
+                    ? "Disapproved"
+                    : "Disapprove"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Rejection reason */}
+          {showRejectionForm && (
+            <div className="space-y-2.5 rounded-lg border border-red-200/70 bg-red-50/40 p-3 dark:border-red-400/15 dark:bg-red-400/[0.035]">
+              <div>
+                <p className="text-[11px] font-bold text-red-800 dark:text-red-200">
+                  Why isn&rsquo;t this suitable?
+                </p>
+                <p className="mt-0.5 text-[10px] text-red-700/70 dark:text-red-300/70">
+                  Help improve future suggestions.
+                </p>
+              </div>
+
+              <textarea
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                placeholder="What should be improved?"
+                maxLength={500}
+                rows={3}
+                disabled={isSaving}
+                className="
+                w-full resize-none rounded-lg border
+                border-red-200 bg-white/70 px-3 py-2
+                text-[11px] leading-relaxed text-[#424955]
+                outline-none transition-all
+                placeholder:text-[#aaa0a7]
+                focus:border-red-400 focus:ring-2 focus:ring-red-100
+                disabled:opacity-50
+                dark:border-red-400/20 dark:bg-[#1b2432]
+                dark:text-[#e8ecf4] dark:placeholder:text-[#887c8b]
+              "
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-[#93838c] dark:text-[#a99aa9]">
+                  {rejectionReason.length}/500 · Optional
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setShowRejectionForm(false);
+                      setRejectionReason("");
+                    }}
+                    className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#756773] hover:bg-red-100/70 disabled:opacity-50 dark:text-[#c0b2c1] dark:hover:bg-white/[0.06]"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() =>
+                      handleFeedback(
+                        "disapproved",
+                        rejectionReason.trim() || null,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ThumbsDown size={11} />
+                    Confirm
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Saved feedback */}
+          {savedFeedback && (
+            <div className="space-y-1">
+              <p className="text-[9px] text-[#929baa] dark:text-[#8997ac]">
+                {savedFeedback.decision === "approved"
+                  ? savedFeedback.editedMessage
+                    ? "Approved with your edits."
+                    : "This message has been approved."
+                  : "This message has been marked as not suitable."}
+              </p>
+
+              {savedFeedback.decision === "disapproved" &&
+                savedFeedback.rejectionReason && (
+                  <p className="rounded-lg border border-red-200/60 bg-red-50/30 px-2.5 py-2 text-[10px] leading-relaxed text-red-700 dark:border-red-400/15 dark:bg-red-400/[0.025] dark:text-red-300">
+                    <span className="font-bold">Feedback: </span>
+                    {savedFeedback.rejectionReason}
+                  </p>
+                )}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Personalization tip */}
+      {tip && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#e9edf2] bg-white/25 px-3 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.02]">
+          <Sparkles
+            size={13}
+            className="mt-0.5 shrink-0 text-[#8795aa] dark:text-blue-300"
+          />
+
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold uppercase tracking-wide text-[#7d899b] dark:text-blue-300">
+              Personalization tip
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#526477] dark:text-[#b2bdce]">
+              {tip}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

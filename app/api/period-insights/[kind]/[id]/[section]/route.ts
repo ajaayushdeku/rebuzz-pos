@@ -178,9 +178,27 @@ export async function POST(
   // 0 = initial batch, 1 = second batch, and so on.
   // The stored batches count is one-based, so it is also the next index.
   const batch =
-    section === "top-items" && mode === "more"
+    ["top-items", "sales-recommendations"].includes(section) && mode === "more"
       ? Number((stored as { batches?: number } | undefined)?.batches ?? 1)
       : 0;
+
+  const excludeCandidateIds =
+    section === "sales-recommendations" && mode === "more"
+      ? ((stored as { items?: unknown[] } | undefined)?.items ?? [])
+          .map((item) => {
+            if (
+              typeof item === "object" &&
+              item !== null &&
+              "candidateId" in item &&
+              typeof item.candidateId === "string"
+            ) {
+              return item.candidateId;
+            }
+
+            return null;
+          })
+          .filter((id): id is string => id !== null)
+      : [];
 
   // ── 2. Build the section using the period's own data ───────────────────
 
@@ -193,6 +211,7 @@ export async function POST(
       windows: periodWindows(period),
       slices: periodSlices(period),
       exclude,
+      excludeCandidateIds,
       batch,
     });
   } catch (error) {
@@ -203,9 +222,12 @@ export async function POST(
   // ── 3. Handle sections without actionable analysis ────────────────────
 
   if (isEmptySection(built)) {
-    // Top Items can run out of candidates during Generate More.
-    // Store completion without making another AI provider call.
-    if (section === "top-items" && mode === "more") {
+    // Sales Recommendations can run out of unique candidates during Generate More.
+    if (
+      ["top-items", "sales-recommendations"].includes(section) &&
+      mode === "more" &&
+      (section === "top-items" || built.reason === "NOTHING_FLAGGED")
+    ) {
       const result = await storeSection({
         token,
         kind: period.kind,
@@ -352,19 +374,24 @@ export async function POST(
 
   const result = await generateSection({
     token,
-    kind: period.kind,
-    id: period.id,
+    kind,
+    id,
     section,
     mode,
     exclude,
-    batch: section === "top-items" ? batch : undefined,
-    noMore: section === "top-items" && built.extra?.noMore === true,
+    batch: ["top-items", "sales-recommendations"].includes(section)
+      ? batch
+      : undefined,
+    noMore:
+      ["top-items", "sales-recommendations"].includes(section) &&
+      built.extra?.noMore === true,
     promptVersion: built.promptVersion,
     briefing: built.briefing,
     systemInstruction: built.systemInstruction,
     responseSchema: built.responseSchema,
     basis: built.basis,
     extra: built.extra,
+    analytics: section === "top-items" ? built.analytics : undefined,
     resolve: built.resolve,
   });
 

@@ -254,7 +254,11 @@ export default function PeriodSelector({
               </div>
 
               {/* Period dropdown and metadata */}
-              <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex min-w-0 flex-row items-center gap-2">
+                <span
+                  aria-hidden
+                  className="hidden sm:inline-block h-6.5 w-px shrink-0 bg-gray-200 dark:bg-white/35"
+                />
                 <div className="relative z-40 w-full min-w-0">
                   <FilterSelect
                     value={current?.id ?? ""}

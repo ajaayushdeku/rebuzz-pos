@@ -86,6 +86,10 @@ export default function CustomerSegmentationChart({
       SEGMENT_COLORS[entry.name] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length],
     share: total > 0 ? (entry.value / total) * 100 : 0,
   }));
+  const topSegment = coloredData.reduce<SegmentDataWithColor | undefined>(
+    (top, entry) => (!top || entry.value > top.value ? entry : top),
+    undefined,
+  );
 
   return (
     <ChartCard
@@ -98,7 +102,7 @@ export default function CustomerSegmentationChart({
       info={{
         heading: "Reading this chart",
         // Its own 15-day window, independent of the page's range.
-        body: "Customers grouped by how recently they bought, over the last 15 days — this card has its own window and does not follow the date range at the top of the page. The figure in the middle is every customer counted across the segments.",
+        body: "Customers grouped by how recently they bought, over the last 15 days — this card has its own window and does not follow the date range at the top of the page. The legend shows the count and share for each segment.",
       }}
       subtitle="Customer activity distribution over the last 15 days"
       className="h-full min-w-0"
@@ -121,38 +125,64 @@ export default function CustomerSegmentationChart({
         </div>
       ) : (
         <div className=" flex flex-col">
-          {/* The donut hole was empty; the total belongs there, where the eye
-              lands first. The overlay ignores pointer events so slice hover
-              and the tooltip still work through it. */}
-          <div className="relative h-40 sm:h-60">
+          {/* Donut with a centered summary, matching Sales by Category. */}
+          <div className="relative mx-auto h-[210px] w-full max-w-[340px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={coloredData}
                   cx="50%"
                   cy="50%"
-                  innerRadius="50%"
-                  outerRadius="75%"
+                  innerRadius={66}
+                  outerRadius={94}
                   paddingAngle={3}
+                  cornerRadius={5}
                   dataKey="value"
+                  nameKey="name"
                   startAngle={90}
                   endAngle={-270}
+                  stroke="none"
+                  isAnimationActive
+                  animationDuration={800}
                 >
                   {coloredData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} stroke="none" />
                   ))}
                 </Pie>
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip
+                  content={<CustomTooltip />}
+                  wrapperStyle={{
+                    outline: "none",
+                    zIndex: 20,
+                    pointerEvents: "none",
+                  }}
+                />
               </PieChart>
             </ResponsiveContainer>
 
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <p className="text-xl font-semibold leading-none tracking-tight tabular-nums sm:text-2xl text-[#3c4043] dark:text-[#e8ecf4]">
-                {total.toLocaleString()}
-              </p>
-              <p className="mt-1 text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
-                Customers
-              </p>
+            <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center px-3">
+              {topSegment ? (
+                <>
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9aa0a6] dark:text-[#9aa6bd]">
+                    Top segment
+                  </span>
+                  <span
+                    className="mt-1 max-w-[145px] truncate text-center text-[14px] font-bold text-[#202124] dark:text-white"
+                    title={topSegment.name}
+                  >
+                    {topSegment.name}
+                  </span>
+                  <span
+                    className="text-[21px] font-bold tracking-tight"
+                    style={{ color: topSegment.color }}
+                  >
+                    {topSegment.share.toFixed(1)}%
+                  </span>
+                  <span className="text-[10px] text-[#80868b] dark:text-[#9aa6bd]">
+                    of customers
+                  </span>
+                </>
+              ) : null}
             </div>
           </div>
 
