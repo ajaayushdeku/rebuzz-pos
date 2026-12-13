@@ -49,6 +49,8 @@ export type ActiveHours = "all-day" | "happy" | "lunch" | "evening";
  */
 export type OfferItem = { productId: string; variantId: string | null };
 
+export type RewardType = "percent" | "amount" | "freeItem";
+export type OfferScope = "product" | "order";
 /**
  * Everything the builder holds.
  *
@@ -154,6 +156,23 @@ export interface OfferFormState {
    */
   customFestival: string;
   activeHours: ActiveHours;
+
+  /** Selected product-level or order-level catalog section. */
+  offerScope: OfferScope;
+
+  /** Whether the selected offer is a UI prototype, not supported by the API. */
+  isUiOnlyOffer: boolean;
+
+  /** Products qualifying for a new product-level offer. */
+  productItems: OfferItem[];
+
+  /** Reward product for new offer configurations. */
+  rewardProduct: string;
+  rewardProductVariantId?: string;
+
+  /** Reward configuration for Spend X, Get Y. */
+  rewardType: RewardType;
+  rewardValue: number;
 }
 
 const INITIAL_STATE: OfferFormState = {
@@ -183,6 +202,13 @@ const INITIAL_STATE: OfferFormState = {
   festival: "",
   customFestival: "",
   activeHours: "all-day",
+
+  offerScope: "order",
+  isUiOnlyOffer: false,
+  productItems: [],
+  rewardProduct: "",
+  rewardType: "percent",
+  rewardValue: 0,
 };
 
 // ── API mapping ───────────────────────────────────────────────────────────────
@@ -298,6 +324,10 @@ function toPayload(form: OfferFormState): OfferFormData {
  */
 function firstProblem(form: OfferFormState): string | null {
   if (!form.discountKind) return "Choose a deal first";
+
+  if (form.isUiOnlyOffer) {
+    return "This offer type is a preview only and is not supported for saving yet";
+  }
 
   if (!offerName(form)) {
     return "Name this offer — an occasion, a custom deal sentence or a promo code will do";

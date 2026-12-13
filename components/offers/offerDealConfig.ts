@@ -10,13 +10,17 @@ import type {
  * sees. Keeping the two beside each other means a new deal cannot be added to
  * the grid without deciding how it is saved.
  */
+export type DealScope = "product" | "order";
+
 export interface DealKind {
   id: string;
   icon: string;
   title: string;
   subtitle: string;
+  scope: DealScope;
   discountType: DiscountType;
-  /** The numeric field this deal needs, if any. */
+  /** New offer types are visual prototypes until backend support is added. */
+  isUiOnly: boolean;
   value?: {
     label: string;
     prefix?: string;
@@ -26,12 +30,77 @@ export interface DealKind {
 }
 
 export const DEAL_KINDS: DealKind[] = [
+  // Product-level
+  {
+    id: "product-percentage",
+    icon: "🏷️",
+    title: "Percentage discount",
+    subtitle: "Take a percentage off selected products",
+    scope: "product",
+    discountType: "percent",
+    isUiOnly: true,
+    value: {
+      label: "Discount percentage",
+      suffix: "%",
+      placeholder: "15",
+    },
+  },
+  {
+    id: "product-fixed",
+    icon: "💵",
+    title: "Fixed amount discount",
+    subtitle: "Take a fixed amount off selected products",
+    scope: "product",
+    discountType: "amount",
+    isUiOnly: true,
+    value: {
+      label: "Discount amount",
+      prefix: "Rs",
+      placeholder: "100",
+    },
+  },
+  {
+    id: "bundle-discount",
+    icon: "🛍️",
+    title: "Bundle discount",
+    subtitle: "Discount when selected products are purchased together",
+    scope: "product",
+    discountType: "percent",
+    isUiOnly: true,
+    value: {
+      label: "Bundle discount percentage",
+      suffix: "%",
+      placeholder: "10",
+    },
+  },
+  {
+    id: "bogo",
+    icon: "🎁",
+    title: "Buy 1, get 1 free",
+    subtitle: "Buy a selected product and get one free",
+    scope: "product",
+    discountType: "bogo",
+    isUiOnly: false,
+  },
+  {
+    id: "free-item-purchase",
+    icon: "🍰",
+    title: "Free item with purchase",
+    subtitle: "Get a free product when buying selected products",
+    scope: "product",
+    discountType: "freeItem",
+    isUiOnly: true,
+  },
+
+  // Order-level
   {
     id: "percentage",
     icon: "🏷️",
     title: "Percentage off",
-    subtitle: "Discount by %",
+    subtitle: "Discount the entire order by a percentage",
+    scope: "order",
     discountType: "percent",
+    isUiOnly: false,
     value: {
       label: "Discount percentage",
       suffix: "%",
@@ -41,9 +110,11 @@ export const DEAL_KINDS: DealKind[] = [
   {
     id: "rupee",
     icon: "💵",
-    title: "Rupee discount",
-    subtitle: "Flat Rs savings",
+    title: "Fixed amount discount",
+    subtitle: "Take a fixed amount off the entire order",
+    scope: "order",
     discountType: "amount",
+    isUiOnly: false,
     value: {
       label: "Discount amount in Rs",
       prefix: "Rs",
@@ -51,18 +122,22 @@ export const DEAL_KINDS: DealKind[] = [
     },
   },
   {
-    id: "bogo",
-    icon: "🎁",
-    title: "Buy 1, get 1 free",
-    subtitle: "BOGO special",
-    discountType: "bogo",
-  },
-  {
     id: "free-item",
     icon: "🍰",
-    title: "Free item",
-    subtitle: "Free side/drink",
+    title: "Free item with order",
+    subtitle: "Get a free product after reaching a minimum spend",
+    scope: "order",
     discountType: "freeItem",
+    isUiOnly: false,
+  },
+  {
+    id: "spend-x-get-y",
+    icon: "🎯",
+    title: "Spend X, get Y",
+    subtitle: "Unlock a reward after reaching a spending threshold",
+    scope: "order",
+    discountType: "amount",
+    isUiOnly: true,
   },
 ];
 
@@ -194,6 +269,37 @@ export function autoCopy(args: {
           ? `Get a free ${args.freeItemName} with your order`
           : "Get a free item with your order",
       };
+    case "product-percentage":
+      return {
+        badge: `${args.amount || 0}% OFF`,
+        headline: `Get ${args.amount || 0}% off selected products`,
+      };
+
+    case "product-fixed":
+      return {
+        badge: `${args.currency} ${args.amount || 0} OFF`,
+        headline: `Get ${args.currency} ${args.amount || 0} off selected products`,
+      };
+
+    case "bundle-discount":
+      return {
+        badge: "BUNDLE DEAL",
+        headline: `Get ${args.amount || 0}% off selected products together`,
+      };
+
+    case "free-item-purchase":
+      return {
+        badge: "FREE ITEM",
+        headline: args.freeItemName
+          ? `Get a free ${args.freeItemName} with selected products`
+          : "Get a free item with selected products",
+      };
+
+    case "spend-x-get-y":
+      return {
+        badge: "SPECIAL REWARD",
+        headline: "Spend more and unlock a special reward",
+      };
     default:
       return {
         badge: "OFFER",
@@ -235,6 +341,22 @@ export function dealSummary(args: {
         return "Buy one get one free";
       case "free-item":
         return args.freeItemName ? `Free ${args.freeItemName}` : "A free item";
+      case "product-percentage":
+        return `${args.amount || 0}% off selected products`;
+
+      case "product-fixed":
+        return `${args.currency} ${args.amount || 0} off selected products`;
+
+      case "bundle-discount":
+        return `${args.amount || 0}% off a product bundle`;
+
+      case "free-item-purchase":
+        return args.freeItemName
+          ? `Free ${args.freeItemName} with purchase`
+          : "Free item with purchase";
+
+      case "spend-x-get-y":
+        return "Spend and unlock a reward";
       default:
         return null;
     }
