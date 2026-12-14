@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Fragment,
-  useState,
-  useCallback,
-  useMemo,
-  useEffect,
-  useRef,
-} from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import {
   Search,
   ArrowUpDown,
@@ -18,8 +11,6 @@ import {
   PackageCheck,
   PackageX,
   type LucideIcon,
-  LayoutGrid,
-  List,
 } from "lucide-react";
 
 import { InventoryItem } from "@/lib/mockData/mock-inventory-data";
@@ -28,7 +19,6 @@ import { nameTokens } from "@/lib/salesVelocity";
 import ProductCard from "@/components/product/ProductCard";
 import { FilterSelect } from "@/components/ui/FilterSelect";
 import { useCategories } from "@/hooks/useCategories";
-import { normalizeColor } from "@/services/category.client";
 
 const INITIAL_COUNT = 8;
 const LOAD_MORE_COUNT = 8;
@@ -49,17 +39,27 @@ type SalesSortKey =
   | "profit-desc"
   | "profit-asc";
 
-type SortKey = "default" | ItemSortKey | SalesSortKey;
+export type ProductGridSortKey = "default" | ItemSortKey | SalesSortKey;
 
 // Stock-tracking filter tabs.
-type StockTab = "all" | "tracked" | "untracked";
+export type ProductGridStockTab = "all" | "tracked" | "untracked";
+
+export interface ProductGridFilters {
+  search: string;
+  setSearch: (value: string) => void;
+  sortBy: ProductGridSortKey;
+  setSortBy: (value: ProductGridSortKey) => void;
+  stockTab: ProductGridStockTab;
+  setStockTab: (value: ProductGridStockTab) => void;
+  selectedCategory: string | undefined;
+  setSelectedCategory: (value: string | undefined) => void;
+}
 /**
- * The icon stands in for the label below `sm`. Three tabs with names this long
- * wrap the row on a phone, and the count beside each one is the part being
- * compared, so the label is what can go.
+ * The icon stands in for the label on compact screens. The count stays visible
+ * so the stock totals remain easy to compare.
  */
-const STOCK_TABS: {
-  value: StockTab;
+export const STOCK_TABS: {
+  value: ProductGridStockTab;
   label: string;
   icon: LucideIcon;
 }[] = [
@@ -68,7 +68,7 @@ const STOCK_TABS: {
   { value: "untracked", label: "Untracked", icon: PackageX },
 ];
 
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+export const SORT_OPTIONS: { value: ProductGridSortKey; label: string }[] = [
   { value: "default", label: "Default" },
   { value: "stock-desc", label: "Stock: High → Low" },
   { value: "stock-asc", label: "Stock: Low → High" },
@@ -93,17 +93,6 @@ const SORT_COMPARATORS: Record<
   "cost-desc": (a, b) => b.costPrice - a.costPrice,
   "cost-asc": (a, b) => a.costPrice - b.costPrice,
 };
-
-/**
- * A category filter chip. Selected chips take the category's own colour
- * through `style`; the rest are the plain outlined control of the other
- * cards, so one chip standing out means it is the one in force.
- */
-const CATEGORY_PILL =
-  "cursor-pointer rounded-full border bg-white dark:bg-white/5 px-3.5 py-1 text-xs transition-colors hover:bg-[#f8f9fa] dark:hover:bg-white/10";
-
-const TOGGLE_PILL =
-  "cursor-pointer rounded-full border px-3.5 py-1 text-xs transition-colors ";
 
 const SALES_SORT_KEYS: SalesSortKey[] = [
   "revenue-desc",
@@ -146,57 +135,34 @@ const ProductCardGrid = ({
   items,
   startDate,
   endDate,
+  filters,
 }: {
   items: InventoryItem[];
   startDate: string;
   endDate: string;
+  filters: ProductGridFilters;
 }) => {
   const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<SortKey>("default");
-  const [stockTab, setStockTab] = useState<StockTab>("all");
+  const {
+    search,
+    setSearch,
+    sortBy,
+    setSortBy,
+    stockTab,
+    setStockTab,
+    selectedCategory,
+    setSelectedCategory,
+  } = filters;
 
   const { data: categories = [] } = useCategories();
-  const [selectedCategory, setSelectedCategory] = useState<
-    string | undefined
-  >();
-
-  const [categoryView, setCategoryView] = useState<"scroll" | "grid">("scroll");
-
-  const activeCategoryRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (categoryView === "scroll") {
-      activeCategoryRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-        inline: "center",
-      });
-    }
-  }, [selectedCategory, categoryView]);
 
   useEffect(() => {
     if (!selectedCategory && categories.length) {
       const allCategory = categories.find((cat) => cat.name === "All");
       setSelectedCategory(allCategory?._id);
     }
-  }, [categories, selectedCategory]);
-
-  const selectedCategoryData = categories.find(
-    (cat) => cat._id === selectedCategory,
-  );
-  const categoryColor = selectedCategoryData
-    ? normalizeColor(selectedCategoryData.color)
-    : undefined;
-
-  const defaultCategories = categories.filter(
-    (cat) => cat.name === "All" || cat.name === "None",
-  );
-
-  const customCategories = categories.filter(
-    (cat) => cat.name !== "All" && cat.name !== "None",
-  );
+  }, [categories, selectedCategory, setSelectedCategory]);
 
   // Per-product revenue, net profit & order count for the selected range.
   const { data: sales } = useSalesByItemQuery(startDate, endDate);
@@ -380,25 +346,10 @@ const ProductCardGrid = ({
     processed.length - visibleCount,
   );
 
-  const categoryPills = [
-    ...defaultCategories.map((cat) => ({
-      ...cat,
-      isDefault: true,
-      label: cat.name === "None" ? "Uncategorized" : cat.name,
-    })),
-    ...[...customCategories]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((cat) => ({
-        ...cat,
-        isDefault: false,
-        label: cat.name,
-      })),
-  ];
-
   return (
     <div className="flex flex-col gap-3">
       {/* Toolbar: search + sort */}
-      <div className="mb-4 mt-6 flex w-full flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="mb-4 mt-6 flex w-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         {/* Search */}
         <div className="relative min-w-0 flex-1">
           <Search
@@ -427,9 +378,9 @@ const ProductCardGrid = ({
         </div>
 
         {/* Controls */}
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center justify-between md:justify-end lg:w-auto lg:shrink-0">
+        <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:shrink-0">
           {/* Sort */}
-          <div className="flex h-10 w-full items-center gap-2 sm:w-auto">
+          <div className="flex h-10 min-w-0 flex-1 items-center gap-1.5 lg:flex-none lg:gap-2">
             <ArrowUpDown
               size={14}
               className="shrink-0 text-gray-400 dark:text-[#7b869b]"
@@ -438,26 +389,26 @@ const ProductCardGrid = ({
             <FilterSelect
               value={sortBy}
               options={SORT_OPTIONS}
-              onChange={(val) => setSortBy(val as SortKey)}
-              className="w-full py-1.5 text-[13px] sm:w-[170px]"
+              onChange={(val) => setSortBy(val as ProductGridSortKey)}
+              className="min-w-0 flex-1 py-1.5 text-[13px] lg:w-[170px]"
               buttonClassName="h-10 w-full rounded-xl px-3 text-xs tracking-wide"
               menuClassName="w-48 max-w-[calc(100vw-2rem)]"
             />
           </div>
 
           {/* Vertical divider */}
-          <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15 hidden sm:inline" />
+          <div className="mx-0.5 hidden h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15 lg:inline" />
 
           {/* Stock filters */}
-          <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
-            <span className="shrink-0 text-xs font-semibold text-gray-500 dark:text-[#9aa6bd]">
+          <div className="flex min-w-0 flex-1 items-center lg:flex-none lg:gap-2.5">
+            <span className="hidden shrink-0 text-xs font-semibold text-gray-500 dark:text-[#9aa6bd] lg:inline">
               Stock
             </span>
 
             <div
               role="radiogroup"
               aria-label="Stock tracking"
-              className="flex w-full items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/80 p-0.5 sm:w-auto dark:border-white/10 dark:bg-white/[0.04]"
+              className="flex w-full min-w-0 items-center gap-0.5 rounded-xl border border-gray-200/80 bg-gray-100/80 p-0.5 lg:w-auto dark:border-white/10 dark:bg-white/[0.04]"
             >
               {STOCK_TABS.map((tab) => {
                 const selected = stockTab === tab.value;
@@ -470,7 +421,7 @@ const ProductCardGrid = ({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setStockTab(tab.value)}
-                    className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#171e2c] sm:flex-none sm:px-3 ${
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#171e2c] lg:flex-none lg:gap-1.5 lg:px-3 ${
                       selected
                         ? "bg-white font-semibold text-[#244074] shadow-sm ring-1 ring-black/[0.04] dark:bg-[#263750] dark:text-[#c2d8ff] dark:ring-white/[0.08]"
                         : "font-medium text-gray-500 hover:bg-white/60 hover:text-gray-800 dark:text-[#9aa6bd] dark:hover:bg-white/[0.06] dark:hover:text-[#e8ecf4]"
@@ -485,7 +436,7 @@ const ProductCardGrid = ({
                       aria-hidden
                     />
 
-                    <span className="truncate text-[11px] sm:text-xs">
+                    <span className="hidden truncate text-xs md:inline">
                       {tab.label}
                     </span>
 
@@ -506,10 +457,10 @@ const ProductCardGrid = ({
         </div>
       </div>
 
+      {/* Category filters are temporarily hidden while the sticky category
+          controls are being evaluated.
       <div className="mb-4">
-        {/* First row: Toggle + All + Uncategorized */}
         <div className="flex items-center gap-2">
-          {/* View toggle */}
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
@@ -517,24 +468,23 @@ const ProductCardGrid = ({
               title="Horizontal scroll"
               aria-label="Show categories in horizontal scroll"
               aria-pressed={categoryView === "scroll"}
-              className={`${TOGGLE_PILL} flex items-center justify-center gap-1.5 ${
+              className={`${TOGGLE_PILL} flex items-center justify-center ${
                 categoryView === "scroll"
-                  ? "border-[#244074] text-[#edf2fa] bg-[#244074] dark:border-blue-400/40 dark:text-white dark:bg-[#5386E4]"
+                  ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
                   : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
               }`}
             >
               <List size={15} />
             </button>
-
             <button
               type="button"
               onClick={() => setCategoryView("grid")}
               title="Grid view"
               aria-label="Show categories in grid"
               aria-pressed={categoryView === "grid"}
-              className={`${TOGGLE_PILL} flex items-center justify-center gap-1.5 ${
+              className={`${TOGGLE_PILL} flex items-center justify-center ${
                 categoryView === "grid"
-                  ? "border-[#244074] text-[#edf2fa] bg-[#244074] dark:border-blue-400/40 dark:text-white dark:bg-[#5386E4]"
+                  ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
                   : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
               }`}
             >
@@ -544,24 +494,23 @@ const ProductCardGrid = ({
 
           <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
 
-          {/* Default categories: All + Uncategorized */}
           <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
-            {defaultCategories.map((cat) => {
-              const isActive = selectedCategory === cat._id;
-
+            {defaultCategories.map((category) => {
+              const selected = selectedCategory === category._id;
               return (
                 <button
-                  key={cat._id ?? cat.name}
-                  ref={isActive ? activeCategoryRef : null}
+                  key={category._id ?? category.name}
+                  ref={selected ? activeCategoryRef : null}
                   type="button"
-                  onClick={() => setSelectedCategory(cat._id)}
+                  onClick={() => setSelectedCategory(category._id)}
+                  aria-pressed={selected}
                   className={`${CATEGORY_PILL} shrink-0 whitespace-nowrap ${
-                    isActive
+                    selected
                       ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
                       : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
                   }`}
                   style={
-                    isActive
+                    selected
                       ? ({
                           "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
                           "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
@@ -571,32 +520,16 @@ const ProductCardGrid = ({
                       : undefined
                   }
                 >
-                  {cat.name === "None" ? "Uncategorized" : cat.name}
+                  {category.name === "None" ? "Uncategorized" : category.name}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Second row: Custom categories */}
         {customCategories.length > 0 && (
-          // <div
-          //   className={`mt-2 ${
-          //     categoryView === "scroll"
-          //       ? "overflow-x-auto overscroll-x-contain pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
-          //       : ""
-          //   }`}
-          // >
-          //   <div
-          //     className={
-          //       categoryView === "scroll"
-          //         ? "flex w-max items-center gap-2"
-          //         : "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
-          //     }
-          //   >
-
           <div
-            className={`min-w-0 mt-3 flex-1 ${
+            className={`mt-3 min-w-0 flex-1 ${
               categoryView === "scroll"
                 ? "overflow-x-auto overscroll-x-contain pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
                 : ""
@@ -611,26 +544,26 @@ const ProductCardGrid = ({
             >
               {[...customCategories]
                 .sort((a, b) => a.name.localeCompare(b.name))
-                .map((cat) => {
-                  const isActive = selectedCategory === cat._id;
-
+                .map((category) => {
+                  const selected = selectedCategory === category._id;
                   return (
                     <button
-                      key={cat._id ?? cat.name}
-                      ref={isActive ? activeCategoryRef : null}
+                      key={category._id ?? category.name}
+                      ref={selected ? activeCategoryRef : null}
                       type="button"
-                      onClick={() => setSelectedCategory(cat._id)}
+                      onClick={() => setSelectedCategory(category._id)}
+                      aria-pressed={selected}
                       className={`${CATEGORY_PILL} ${
                         categoryView === "grid"
-                          ? " justify-center truncate"
+                          ? "justify-center truncate"
                           : "shrink-0 whitespace-nowrap"
                       } ${
-                        isActive
+                        selected
                           ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
                           : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
                       }`}
                       style={
-                        isActive
+                        selected
                           ? ({
                               "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
                               "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
@@ -640,7 +573,7 @@ const ProductCardGrid = ({
                           : undefined
                       }
                     >
-                      {cat.name}
+                      {category.name}
                     </button>
                   );
                 })}
@@ -648,6 +581,7 @@ const ProductCardGrid = ({
           </div>
         )}
       </div>
+      */}
 
       {/* Empty state */}
       {processed.length === 0 && (
@@ -675,10 +609,10 @@ const ProductCardGrid = ({
 
       {/* Product Grid */}
       {/* One column on a phone, which is the shape the card is now built
-          for — a wide short row rather than a tall tile. `xl:grid-cols-3`
-          was dropped as a no-op: it repeated the `lg` value. Three stays
-          the ceiling because the opened panel has figures like "In-Stock
-          value (sell)" to fit, and a fourth column starves them. */}
+            for — a wide short row rather than a tall tile. `xl:grid-cols-3`
+            was dropped as a no-op: it repeated the `lg` value. Three stays
+            the ceiling because the opened panel has figures like "In-Stock
+            value (sell)" to fit, and a fourth column starves them. */}
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
         {visibleItems.map((item, idx) => {
           const { sale, sharedVariants } = salesFor(item);

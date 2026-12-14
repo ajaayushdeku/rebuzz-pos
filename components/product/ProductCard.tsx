@@ -38,7 +38,7 @@ const statusConfig = {
   healthy: {
     bar: "bg-emerald-500",
     badge:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300",
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/40 dark:bg-gray-400/40 dark:text-emerald-300",
     label: "In Stock",
     icon: CheckCircle2,
     text: "text-emerald-600 dark:text-emerald-400",
@@ -300,7 +300,7 @@ export default function ProductCard({
         {/* Stock status */}
         <div className="pointer-events-none absolute left-3 top-3">
           <span
-            className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-semibold shadow-sm backdrop-blur-md ${cfg.badge}`}
+            className={`inline-flex h-5.5 md:h-7 items-center gap-1.5 rounded-sm md:rounded-lg border px-2.5 text-[10px] font-semibold shadow-sm backdrop-blur-md ${cfg.badge}`}
           >
             <StatusIcon size={13} />
             {cfg.label}

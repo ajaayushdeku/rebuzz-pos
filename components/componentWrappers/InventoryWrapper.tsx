@@ -8,7 +8,9 @@ import {
 
 import InventoryValueSummary from "@/components/dashboardComponents/inventoryDash/InventoryValueSummary";
 import InventoryAlerts from "@/components/dashboardComponents/inventoryDash/InventoryAlerts";
-import ProductCardGrid from "@/components/dashboardComponents/inventoryDash/ProductCardGrid";
+import ProductCardGrid, {
+  type ProductGridFilters,
+} from "@/components/dashboardComponents/inventoryDash/ProductCardGrid";
 import FastSlowMovingItems from "@/components/dashboardComponents/inventoryDash/FastSlowMovingItems";
 import StockMovementChart from "@/components/dashboardComponents/inventoryDash/StockMovementChart";
 import InventoryMovementAnalysis from "@/components/dashboardComponents/inventoryDash/InventoryMovementAnalysis";
@@ -43,7 +45,8 @@ export const InventoryAlertsWrapper = () => {
 export const ProductCardGridWrapper = ({
   startDate,
   endDate,
-}: DateRangeProps) => {
+  filters,
+}: DateRangeProps & { filters: ProductGridFilters }) => {
   const { data: inventory } = useInventorySuspenseQuery();
 
   return (
@@ -51,6 +54,7 @@ export const ProductCardGridWrapper = ({
       items={inventory}
       startDate={startDate}
       endDate={endDate}
+      filters={filters}
     />
   );
 };

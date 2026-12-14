@@ -460,14 +460,14 @@ export function CalendarDateFilter({
           <Button
             variant="outline"
             className={cn(
-              "h-9 min-w-0 max-w-full justify-start gap-1.5 px-2.5 text-left text-[13px] font-normal sm:w-[210px] sm:px-3",
+              "h-9 min-w-0 max-w-full justify-start gap-1.5 px-2.5 text-left text-[12px] md:text-[13px] font-normal sm:w-[210px] sm:px-3",
               "dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10 dark:hover:text-[#e8ecf4]",
               !currentStartDate &&
                 !currentPreset &&
                 "text-muted-foreground dark:text-[#7b869b]",
             )}
           >
-            <CalendarIcon className="h-4 w-4 shrink-0 dark:text-[#9aa6bd]" />
+            <CalendarIcon className="h-3 md:h-4 w-3 md:w-4 shrink shrink-0 dark:text-[#9aa6bd]" />
 
             <span className="min-w-0 truncate hidden sm:block sm:ml-1">
               {displayText}
