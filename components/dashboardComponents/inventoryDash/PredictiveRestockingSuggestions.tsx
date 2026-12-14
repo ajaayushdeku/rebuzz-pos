@@ -7,7 +7,6 @@ import {
   Check,
   Eye,
   Minus,
-  Package,
   PackageCheck,
   PackagePlus,
   Plus,
@@ -465,6 +464,7 @@ function RecommendationRow({
     </div>
   );
 }
+
 export default function PredictiveRestockingSuggestions(_: {
   inventory: InventoryItem[];
   sales: MergedSalesItem[];
@@ -496,6 +496,11 @@ export default function PredictiveRestockingSuggestions(_: {
   const watchlistSuggestions = suggestions.filter(
     (item) => item.type === "high_demand_watchlist",
   );
+
+  const PREVIEW_LIMIT = 4;
+
+  const [showAllRestock, setShowAllRestock] = useState(false);
+  const [showAllWatchlist, setShowAllWatchlist] = useState(false);
 
   const closeReceivingModal = () => {
     if (!isRecordingReceipt) {
@@ -640,15 +645,62 @@ export default function PredictiveRestockingSuggestions(_: {
                   </span>
                 </div>
 
-                <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
-                  {restockSuggestions.map((item) => (
-                    <RecommendationRow
-                      key={item.stockUnitId}
-                      item={item}
-                      receiptProgress={receiptProgress}
-                      onSelect={setSelectedSuggestion}
-                    />
-                  ))}
+                <div>
+                  {/* Initially visible recommendations */}
+                  <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
+                    {restockSuggestions.slice(0, PREVIEW_LIMIT).map((item) => (
+                      <RecommendationRow
+                        key={item.stockUnitId}
+                        item={item}
+                        receiptProgress={receiptProgress}
+                        onSelect={setSelectedSuggestion}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Expandable recommendations */}
+                  <div
+                    className="grid transition-[grid-template-rows,opacity] duration-500 ease-in-out"
+                    style={{
+                      gridTemplateRows: showAllRestock ? "1fr" : "0fr",
+                      opacity: showAllRestock ? 1 : 0,
+                    }}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
+                        {restockSuggestions.slice(PREVIEW_LIMIT).map((item) => (
+                          <RecommendationRow
+                            key={item.stockUnitId}
+                            item={item}
+                            receiptProgress={receiptProgress}
+                            onSelect={setSelectedSuggestion}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Show more / less */}
+                  {restockSuggestions.length > PREVIEW_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRestock((prev) => !prev)}
+                      aria-expanded={showAllRestock}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-semibold text-[#244074] transition-colors hover:bg-blue-50/70 dark:text-blue-300 dark:hover:bg-blue-400/[0.07]"
+                    >
+                      {showAllRestock ? (
+                        <>
+                          Show less
+                          <Minus size={13} />
+                        </>
+                      ) : (
+                        <>
+                          Show {restockSuggestions.length - PREVIEW_LIMIT} more
+                          <Plus size={13} />
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </section>
             )}
@@ -672,15 +724,67 @@ export default function PredictiveRestockingSuggestions(_: {
                   </span>
                 </div>
 
-                <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
-                  {watchlistSuggestions.map((item) => (
-                    <RecommendationRow
-                      key={item.stockUnitId}
-                      item={item}
-                      receiptProgress={receiptProgress}
-                      onSelect={setSelectedSuggestion}
-                    />
-                  ))}
+                <div>
+                  {/* Initially visible recommendations */}
+                  <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
+                    {watchlistSuggestions
+                      .slice(0, PREVIEW_LIMIT)
+                      .map((item) => (
+                        <RecommendationRow
+                          key={item.stockUnitId}
+                          item={item}
+                          receiptProgress={receiptProgress}
+                          onSelect={setSelectedSuggestion}
+                        />
+                      ))}
+                  </div>
+
+                  {/* Expandable recommendations */}
+                  <div
+                    className="grid transition-[grid-template-rows,opacity] duration-500 ease-in-out"
+                    style={{
+                      gridTemplateRows: showAllWatchlist ? "1fr" : "0fr",
+                      opacity: showAllWatchlist ? 1 : 0,
+                    }}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div className="divide-y divide-[#edf0f4] dark:divide-white/10">
+                        {watchlistSuggestions
+                          .slice(PREVIEW_LIMIT)
+                          .map((item) => (
+                            <RecommendationRow
+                              key={item.stockUnitId}
+                              item={item}
+                              receiptProgress={receiptProgress}
+                              onSelect={setSelectedSuggestion}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Show more / less */}
+                  {watchlistSuggestions.length > PREVIEW_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllWatchlist((prev) => !prev)}
+                      aria-expanded={showAllWatchlist}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-semibold text-indigo-600 transition-colors hover:bg-indigo-50/70 dark:text-indigo-300 dark:hover:bg-indigo-400/[0.07]"
+                    >
+                      {showAllWatchlist ? (
+                        <>
+                          Show less
+                          <Minus size={13} />
+                        </>
+                      ) : (
+                        <>
+                          Show {watchlistSuggestions.length - PREVIEW_LIMIT}{" "}
+                          more
+                          <Plus size={13} />
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </section>
             )}

@@ -26,6 +26,7 @@ import { fetchSalesForecast } from "@/services/apiSalesForecast.client";
 import type {
   ConfidenceLevel,
   ForecastDriver,
+  ProductForecast,
   SalesForecast,
 } from "@/lib/salesForecast";
 import { ChartCard } from "../chartCard";
@@ -134,6 +135,149 @@ function Impact({ value }: { value: number | null }) {
       {value > 0 ? "+" : ""}
       {value}%
     </span>
+  );
+}
+
+const DEMAND_STYLES = {
+  High: "bg-green-50 text-green-700 dark:bg-emerald-400/10 dark:text-emerald-300",
+  Medium: "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300",
+  Low: "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-[#a9b4c7]",
+} as const;
+
+function ProductForecastSection({ products }: { products: ProductForecast[] }) {
+  if (products.length === 0) return null;
+
+  return (
+    <div className="mb-4 border-t border-[#e8eaed] pt-4 dark:border-white/10">
+      {/* Header */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
+            Expected product demand
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+            Predicted sales over the next 7 days
+          </p>
+        </div>
+
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-50 px-2 py-1 text-[10px] font-medium text-violet-700 dark:bg-violet-400/10 dark:text-violet-300">
+          <Sparkles size={10} />
+          AI prediction
+        </span>
+      </div>
+
+      {/* Scrollable product list */}
+      <div
+        className="max-h-[340px] overflow-y-auto overscroll-contain pr-1
+          [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]
+          dark:[scrollbar-color:#46536a_transparent]"
+      >
+        <div className="divide-y divide-[#e8eaed] dark:divide-white/10">
+          {products.map((product, index) => (
+            <div key={product.productId} className="py-3 first:pt-1 last:pb-1">
+              {/* Main product row */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  {/* Rank */}
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#f1f3f4] text-[10px] font-semibold tabular-nums text-[#737b87] dark:bg-white/5 dark:text-[#9aa6bd]">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
+                      {product.productName}
+                    </p>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${DEMAND_STYLES[product.demandLevel]}`}
+                      >
+                        {product.demandLevel} demand
+                      </span>
+
+                      <span className="inline-flex items-center gap-1 text-[10px] text-[#737b87] dark:text-[#9aa6bd]">
+                        {product.trend === "Rising" ? (
+                          <TrendingUp
+                            size={11}
+                            className="text-green-600 dark:text-emerald-400"
+                          />
+                        ) : product.trend === "Falling" ? (
+                          <TrendingDown
+                            size={11}
+                            className="text-red-500 dark:text-red-400"
+                          />
+                        ) : null}
+                        {product.trend}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expected units */}
+                <div className="shrink-0 text-right">
+                  <p className="text-lg font-semibold leading-none tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                    {product.expectedUnits.toLocaleString()}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+                    expected units
+                  </p>
+                </div>
+              </div>
+
+              {/* Prediction reason */}
+              {product.reason && (
+                <p className="ml-[38px] mt-2 text-[11px] leading-relaxed text-[#737b87] dark:text-[#9aa6bd]">
+                  {product.reason}
+                </p>
+              )}
+
+              {/* Variant breakdown */}
+              {product.variants.length > 0 && (
+                <div className="ml-[38px] mt-2.5 rounded-lg bg-[#f8f9fa] px-2.5 py-2 dark:bg-white/[0.035]">
+                  <p className="mb-1.5 text-[10px] font-semibold text-[#737b87] dark:text-[#9aa6bd]">
+                    Variant breakdown
+                  </p>
+
+                  <div className="space-y-1.5">
+                    {product.variants.map((variant) => (
+                      <div
+                        key={variant.variantId}
+                        className="flex items-center justify-between gap-3 text-[11px]"
+                      >
+                        <span className="min-w-0 truncate text-[#5f6368] dark:text-[#a9b4c7]">
+                          {variant.optionValues.length > 0
+                            ? variant.optionValues.join(" · ")
+                            : "Other variant"}
+                        </span>
+
+                        <span className="shrink-0 font-semibold tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                          {variant.expectedUnits.toLocaleString()} units
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* List footer */}
+      {products.length > 0 && (
+        <div className="mt-2 flex items-center justify-between border-t border-[#e8eaed] pt-2 dark:border-white/10">
+          <span className="text-[10px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+            Showing {products.length} predicted products
+          </span>
+
+          {products.length > 4 && (
+            <span className="text-[10px] text-[#9aa0a6] dark:text-[#9aa6bd]">
+              Scroll to see more
+            </span>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -454,6 +598,11 @@ export default function ForecastCard() {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Product demand predictions */}
+      {isAi && (
+        <ProductForecastSection products={data.productForecasts ?? []} />
       )}
 
       {/* Footer outlook */}

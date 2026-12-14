@@ -199,6 +199,14 @@ export async function fetchSalesRows(
     token,
     `/business/report/salesByItem?startDate=${startDate}&endDate=${endDate}`,
   );
+  console.log(
+    "[Sales Forecast] Sales by item response:",
+    JSON.stringify(json.data?.slice?.(0, 5), null, 2),
+  );
+  console.log(
+    "[Sales Forecast] Possible variant sales:",
+    json.data?.filter((row: SalesByItemRow) => row.itemName?.includes("[")),
+  );
   return Array.isArray(json?.data) ? json.data : [];
 }
 
@@ -266,6 +274,38 @@ export async function fetchRestockSalesWindows(
 
   const [days7, days14, days30] = await Promise.all(
     windows.map((window) => fetchRestockSalesRows(token, window)),
+  );
+
+  return { days7, days14, days30 };
+}
+
+/**
+ * Full sales rows for product-demand forecasting.
+ *
+ * Unlike fetchRestockSalesWindows, this preserves revenue and other
+ * sales fields needed by the forecast.
+ */
+export async function fetchProductDemandSalesWindows(
+  token: string,
+  today = nepalToday(),
+) {
+  const windows: DateWindow[] = [
+    {
+      startDate: shiftIsoDate(today, -6),
+      endDate: today,
+    },
+    {
+      startDate: shiftIsoDate(today, -13),
+      endDate: today,
+    },
+    {
+      startDate: shiftIsoDate(today, -29),
+      endDate: today,
+    },
+  ];
+
+  const [days7, days14, days30] = await Promise.all(
+    windows.map((window) => fetchSalesRows(token, window)),
   );
 
   return { days7, days14, days30 };
@@ -424,6 +464,7 @@ export async function fetchMenu(token: string): Promise<MenuProduct[]> {
         typeof p.description === "string" ? p.description.trim() : "",
       isAvailable: item.isAvailable,
       stock: stockOnHand(item),
+      usesStocks: item.usesStocks,
       variantNames: variants
         .map((v) => v.optionValues.join(" · "))
         .filter(Boolean),
@@ -432,6 +473,8 @@ export async function fetchMenu(token: string): Promise<MenuProduct[]> {
         optionValues: variant.optionValues,
         price: variant.price,
         costPrice: variant.costPrice,
+        stock: variant.inStock,
+        isAvailable: variant.isAvailable,
       })),
     };
   });

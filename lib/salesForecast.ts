@@ -88,6 +88,10 @@ export interface ForecastOk {
   weeklyBaseline: number;
   confidence: ConfidenceLevel;
   drivers: ForecastDriver[];
+
+  /** AI-generated demand predictions for the next seven days. */
+  productForecasts?: ProductForecast[];
+
   /**
    * Who made the forecast. The baselines are always the app's — they are
    * what happened, not a prediction — and everything else is the AI's when
@@ -103,6 +107,22 @@ export interface ForecastOk {
   staleReason?: string;
   /** Why this is the calculated forecast rather than the AI's. */
   aiError?: string;
+}
+
+export interface ProductVariantForecast {
+  variantId: string;
+  optionValues: string[];
+  expectedUnits: number;
+}
+
+export interface ProductForecast {
+  productId: string;
+  productName: string;
+  expectedUnits: number;
+  demandLevel: "High" | "Medium" | "Low";
+  trend: "Rising" | "Stable" | "Falling" | "Insufficient data";
+  reason: string;
+  variants: ProductVariantForecast[];
 }
 
 export type SalesForecast =

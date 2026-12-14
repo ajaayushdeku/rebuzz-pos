@@ -79,7 +79,7 @@ export default function AccessDeniedPage() {
         </p>
 
         <h1 className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-gray-900 sm:text-4xl dark:text-[#e8ecf4]">
-          This account can&rsquo;t open the POS
+          This account can&rsquo;t access ReBuzz IQ.
         </h1>
 
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-gray-500 dark:text-[#9aa6bd]">

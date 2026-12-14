@@ -127,6 +127,8 @@ export interface MenuVariant {
   optionValues: string[];
   price: number;
   costPrice: number;
+  stock: number;
+  isAvailable: boolean;
 }
 
 export interface MenuProduct {
@@ -139,6 +141,7 @@ export interface MenuProduct {
   description: string;
   isAvailable: boolean;
   stock: number | null;
+  usesStocks: boolean;
   variantNames: string[];
   variants?: MenuVariant[];
 }
