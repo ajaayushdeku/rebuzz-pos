@@ -22,14 +22,28 @@ type LoginFormValues = {
 const INPUT_CLASS =
   "h-12 w-full rounded-xl border border-gray-300 bg-white dark:bg-white/5 px-4 text-[15px] text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 dark:text-[#e8ecf4] dark:border-white/15 dark:placeholder:text-[#7b869b]";
 
+/**
+ * Reasons another route can hand this page, keyed by marker rather than
+ * carrying the sentence itself.
+ *
+ * `/api/auth/sso` sends people here when a POS handoff code cannot be
+ * redeemed. The wording lives on this side because a message read out of the
+ * URL would let any link put arbitrary text on the login screen.
+ */
+const REDIRECT_ERRORS: Record<string, string> = {
+  sso: "That sign-in link has expired. Open the admin web from the POS again.",
+};
+
 const LoginPage = () => {
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(
+    () => REDIRECT_ERRORS[searchParams.get("error") ?? ""] ?? null,
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const searchParams = useSearchParams();
 
   const isAddingAccount = searchParams.get("add") === "1";
 
