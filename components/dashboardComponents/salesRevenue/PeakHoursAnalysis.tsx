@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { CustomTooltipProps } from "@/lib/types/chart";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol } from "@/utils/helper";
@@ -25,7 +25,6 @@ import {
   ChartLegend,
   ChartTooltipBox,
   niceTicks,
-  yAxisTitle,
   getAxisTick,
 } from "../chartCard";
 
@@ -127,6 +126,49 @@ const ScrollButton = ({
   </button>
 );
 
+interface FixedYAxisProps {
+  ticks: number[];
+  formatYAxis: (value: number) => string;
+  isSmallScreen: boolean;
+  isDark: boolean;
+}
+
+const FixedYAxis = ({
+  ticks,
+  formatYAxis,
+  isSmallScreen,
+  isDark,
+}: FixedYAxisProps) => (
+  <div className="relative h-[280px] w-full">
+    <div className="absolute inset-y-[10px] right-1 flex flex-col justify-between">
+      {ticks
+        .slice()
+        .reverse()
+        .map((tick, index) => (
+          <span
+            key={index}
+            className="whitespace-nowrap text-right leading-none"
+            style={{
+              fontSize: isSmallScreen ? 10 : 12,
+              color: isDark ? "#aeb8c8" : "#64748b",
+            }}
+          >
+            {formatYAxis(tick)}
+          </span>
+        ))}
+    </div>
+
+    {!isSmallScreen && (
+      <span
+        className="absolute -left-3 top-1/2 -translate-y-1/2 -rotate-90 whitespace-nowrap text-[11px] font-medium"
+        style={{ color: isDark ? "#aeb8c8" : "#64748b" }}
+      >
+        Avg. orders
+      </span>
+    )}
+  </div>
+);
+
 const PeakHoursAnalysis = ({ data }: PeakHourlyDataProps) => {
   const { currency } = useCurrency();
   const [selectedRange, setSelectedRange] = useState<{
@@ -207,14 +249,34 @@ const PeakHoursAnalysis = ({ data }: PeakHourlyDataProps) => {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
-  const updateScrollButtons = () => {
-    if (scrollContainerRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } =
-        scrollContainerRef.current;
-      setCanScrollLeft(scrollLeft > 0);
-      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+  const updateScrollButtons = useCallback(() => {
+    const container = scrollContainerRef.current;
+
+    if (!container) return;
+
+    setCanScrollLeft(container.scrollLeft > 1);
+    setCanScrollRight(
+      container.scrollLeft + container.clientWidth < container.scrollWidth - 1,
+    );
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+
+    if (!container) return;
+
+    const frame = requestAnimationFrame(updateScrollButtons);
+    const resizeObserver = new ResizeObserver(updateScrollButtons);
+    resizeObserver.observe(container);
+    if (container.firstElementChild) {
+      resizeObserver.observe(container.firstElementChild);
     }
-  };
+
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+    };
+  }, [filteredData, updateScrollButtons]);
 
   const scroll = (direction: "left" | "right") => {
     if (scrollContainerRef.current) {
@@ -354,94 +416,98 @@ const PeakHoursAnalysis = ({ data }: PeakHourlyDataProps) => {
         </div>
       }
     >
-      {/* CHART with horizontal scroll */}
-      <div className="relative">
-        {canScrollLeft && (
-          <ScrollButton side="left" onClick={() => scroll("left")} />
-        )}
-        {canScrollRight && (
-          <ScrollButton side="right" onClick={() => scroll("right")} />
-        )}
+      {/* Fixed order-count axis with a horizontally scrollable chart. */}
+      <div className="flex min-w-0">
+        <div className="shrink-0" style={{ width: isSmallScreen ? 60 : 80 }}>
+          <FixedYAxis
+            ticks={ticks}
+            formatYAxis={formatYAxis}
+            isSmallScreen={isSmallScreen}
+            isDark={isDark}
+          />
+        </div>
 
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleScroll}
-          className="overflow-x-auto pb-2 scrollbar-hide"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-        >
-          <div style={{ minWidth: Math.max(filteredData.length * 90, 600) }}>
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart
-                data={filteredData}
-                margin={{ top: 8, right: 8, left: 8, bottom: 0 }}
-                barCategoryGap="5%"
-              >
-                <CartesianGrid vertical={false} stroke={CHART_PALETTE.grid} />
+        <div className="relative min-w-0 flex-1">
+          {canScrollLeft && (
+            <ScrollButton side="left" onClick={() => scroll("left")} />
+          )}
+          {canScrollRight && (
+            <ScrollButton side="right" onClick={() => scroll("right")} />
+          )}
 
-                <XAxis
-                  dataKey="hour"
-                  axisLine={false}
-                  tickLine={{ stroke: CHART_PALETTE.control }}
-                  tickSize={6}
-                  interval="preserveStartEnd"
-                  // The 24-hour label with its 12-hour reading beside it,
-                  // smaller and lighter: "14:00 [2:00 PM]".
-                  tick={({
-                    x,
-                    y,
-                    payload,
-                  }: {
-                    x: number | string;
-                    y: number | string;
-                    payload: { value: string };
-                  }) => (
-                    <text
-                      x={x}
-                      y={y}
-                      dy="0.71em"
-                      textAnchor="middle"
-                      fill={AXIS_TICK.fill}
-                      fontSize={10}
-                    >
-                      {payload.value}
-                      <tspan
-                        fontSize={8}
-                        className="fill-[#9aa0a6] dark:fill-[#7b869b]"
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="overflow-x-auto overflow-y-hidden pb-2 scrollbar-hide"
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          >
+            <div style={{ minWidth: Math.max(filteredData.length * 90, 600) }}>
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart
+                  data={filteredData}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                  barCategoryGap="5%"
+                >
+                  <CartesianGrid vertical={false} stroke={CHART_PALETTE.grid} />
+
+                  <XAxis
+                    dataKey="hour"
+                    axisLine={false}
+                    tickLine={{ stroke: CHART_PALETTE.control }}
+                    tickSize={6}
+                    interval="preserveStartEnd"
+                    // The 24-hour label with its 12-hour reading beside it,
+                    // smaller and lighter: "14:00 [2:00 PM]".
+                    tick={({
+                      x,
+                      y,
+                      payload,
+                    }: {
+                      x: number | string;
+                      y: number | string;
+                      payload: { value: string };
+                    }) => (
+                      <text
+                        x={x}
+                        y={y}
+                        dy="0.71em"
+                        textAnchor="middle"
+                        fill={AXIS_TICK.fill}
+                        fontSize={10}
                       >
-                        {" "}
-                        [{toAmPm(payload.value)}]
-                      </tspan>
-                    </text>
-                  )}
-                />
+                        {payload.value}
+                        <tspan
+                          fontSize={8}
+                          className="fill-[#9aa0a6] dark:fill-[#7b869b]"
+                        >
+                          {" "}
+                          [{toAmPm(payload.value)}]
+                        </tspan>
+                      </text>
+                    )}
+                  />
 
-                <YAxis
-                  tickFormatter={formatYAxis}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{
-                    ...AXIS_TICK,
-                    fontSize: isSmallScreen ? 10 : 12,
-                  }}
-                  ticks={ticks}
-                  domain={[ticks[0], ticks[ticks.length - 1]]}
-                  width={isSmallScreen ? 35 : 50}
-                  label={!isSmallScreen ? yAxisTitle("Avg. orders") : undefined}
-                />
+                  <YAxis
+                    hide
+                    ticks={ticks}
+                    domain={[ticks[0], ticks[ticks.length - 1]]}
+                    width={0}
+                  />
 
-                <Tooltip
-                  content={<CustomTooltip currency={currency} />}
-                  cursor={{ fill: "rgba(60,64,67,0.04)" }}
-                />
+                  <Tooltip
+                    content={<CustomTooltip currency={currency} />}
+                    cursor={{ fill: "rgba(60,64,67,0.04)" }}
+                  />
 
-                <Bar
-                  dataKey="sales"
-                  name="Avg. Orders"
-                  fill={ORDERS_COLOR}
-                  radius={BAR_RADIUS}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+                  <Bar
+                    dataKey="sales"
+                    name="Avg. Orders"
+                    fill={ORDERS_COLOR}
+                    radius={BAR_RADIUS}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       </div>

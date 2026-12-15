@@ -15,7 +15,7 @@ import {
   ChartCard,
   ChartTooltipBox,
 } from "@/components/dashboardComponents/chartCard";
-import RangeBadge from "@/components/ui/RangeBadge";
+// import RangeBadge from "@/components/ui/RangeBadge";
 
 export interface CategorySalesData {
   name: string;
@@ -165,17 +165,17 @@ const SalesCategoryChart = ({
       iconBorder="#bae6fd"
       iconBg="#f0f9ff"
       title="Sales by Category"
-      rangeBadge={true}
+      // rangeBadge={true}
       info={{
         heading: "Reading this chart",
         body: "Each slice represents a category's share of total revenue over the selected date range. The center displays total revenue across all categories. The list below shows each category's individual revenue share, largest first.",
       }}
       subtitle="Revenue share across product categories"
-      controls={
-        <div className="hidden lg:block">
-          <RangeBadge variant="pill" />
-        </div>
-      }
+      // controls={
+      //   <div className="hidden lg:block">
+      //     <RangeBadge variant="pill" />
+      //   </div>
+      // }
     >
       {data.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">

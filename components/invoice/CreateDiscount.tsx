@@ -210,6 +210,7 @@ export const CreateDiscountDialog = ({
       <ModalShell
         open={open}
         onClose={() => handleOpenChange(false)}
+        variant="drawer"
         busy={isPending}
         title="Create New Discount"
         subtitle="Set how much comes off and how it is calculated"

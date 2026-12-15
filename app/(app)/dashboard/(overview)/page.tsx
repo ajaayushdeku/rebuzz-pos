@@ -107,17 +107,35 @@ const Page = async ({
                 </div>
               }
             >
-              <WinningStatsWrapper />
+              <WinningStatsWrapper
+                range={range}
+                startDate={hasCustomDates ? startDate : undefined}
+                endDate={hasCustomDates ? endDate : undefined}
+              />
             </Suspense>
           </ChartErrorBoundary>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
-            <ChartErrorBoundary>
-              <Suspense fallback={<WeeklyRevenueChartSkeleton />}>
-                <WeeklyRevenueChartWrapper />
-              </Suspense>
-            </ChartErrorBoundary>
+          <ChartErrorBoundary>
+            <Suspense fallback={<WeeklyRevenueChartSkeleton />}>
+              <WeeklyRevenueChartWrapper
+                range={range}
+                startDate={hasCustomDates ? startDate : undefined}
+                endDate={hasCustomDates ? endDate : undefined}
+              />
+            </Suspense>
+          </ChartErrorBoundary>
 
+          <ChartErrorBoundary>
+            <Suspense fallback={<HourlySalesTrendSkeleton />}>
+              <HourlySalesTrendWrapper
+                range={range}
+                startDate={startDate}
+                endDate={endDate}
+              />
+            </Suspense>
+          </ChartErrorBoundary>
+
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-6">
             <ChartErrorBoundary>
               <Suspense fallback={<PieChartSkeleton />}>
                 <SalesCategoryChartWrapper
@@ -125,20 +143,6 @@ const Page = async ({
                   startDate={hasCustomDates ? startDate : undefined}
                   endDate={hasCustomDates ? endDate : undefined}
                 />
-              </Suspense>
-            </ChartErrorBoundary>
-          </div>
-
-          <ChartErrorBoundary>
-            <Suspense fallback={<HourlySalesTrendSkeleton />}>
-              <HourlySalesTrendWrapper />
-            </Suspense>
-          </ChartErrorBoundary>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
-            <ChartErrorBoundary>
-              <Suspense fallback={<TopItemsSkeleton />}>
-                <TopItemsWrapper />
               </Suspense>
             </ChartErrorBoundary>
 
@@ -153,10 +157,14 @@ const Page = async ({
             </ChartErrorBoundary>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 ">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-6">
             <ChartErrorBoundary>
-              <Suspense fallback={<RecentTransactionsSkeleton />}>
-                <RecentTransactionWrapper />
+              <Suspense fallback={<TopItemsSkeleton />}>
+                <TopItemsWrapper
+                  range={range}
+                  startDate={hasCustomDates ? startDate : undefined}
+                  endDate={hasCustomDates ? endDate : undefined}
+                />
               </Suspense>
             </ChartErrorBoundary>
 
@@ -166,6 +174,14 @@ const Page = async ({
               </Suspense>
             </ChartErrorBoundary>
           </div>
+
+          {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 ">
+            <ChartErrorBoundary>
+              <Suspense fallback={<RecentTransactionsSkeleton />}>
+                <RecentTransactionWrapper />
+              </Suspense>
+            </ChartErrorBoundary>
+          </div> */}
 
           <ChartErrorBoundary>
             <Suspense fallback={<StorySkeleton />}>

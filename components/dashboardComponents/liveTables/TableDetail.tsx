@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DollarSign,
   Clock,
@@ -46,14 +46,18 @@ interface TableDetailProps {
 }
 
 export default function TableDetail({
-  table,
+  table: incomingTable,
   open,
   onClose,
 }: TableDetailProps) {
   const { currency } = useCurrency();
 
+  const retainedTable = useRef<LiveTable | null>(incomingTable);
+  if (incomingTable) retainedTable.current = incomingTable;
+  const table = incomingTable ?? retainedTable.current;
+
   // Occupied tables carry an open ticket — fetch its live details.
-  const invoiceNo = table?.currentTicket?.invoice ?? null;
+  const invoiceNo = open ? (table?.currentTicket?.invoice ?? null) : null;
   const { data: ticket, isLoading: ticketLoading } = useTableTicket(invoiceNo);
 
   // Capture "now" once at mount via a lazy initializer so render stays pure.
@@ -108,6 +112,7 @@ export default function TableDetail({
     <ModalShell
       open={open}
       onClose={onClose}
+      variant="drawer"
       title={table.name || `Table ${table.id}`}
       subtitle={`${table.shape} · ${table.zone} · ${table.capacity} seats`}
       icon={Armchair}

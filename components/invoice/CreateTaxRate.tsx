@@ -125,6 +125,7 @@ export const CreateTaxDialog = () => {
       <ModalShell
         open={open}
         onClose={() => handleOpenChange(false)}
+        variant="drawer"
         busy={isPending}
         title="Create Tax"
         subtitle="Add a single tax rate, or combine existing taxes into a group"

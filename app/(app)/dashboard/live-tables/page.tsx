@@ -37,8 +37,10 @@ export default function LiveTablesPage() {
   const [tab, setTab] = useState<Tab>("grid");
   const [selectedTable, setSelectedTable] = useState<LiveTable | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [hasOpenedAddModal, setHasOpenedAddModal] = useState(false);
 
   const [detailTable, setDetailTable] = useState<LiveTable | null>(null);
+  const [hasOpenedDetail, setHasOpenedDetail] = useState(false);
   const [editingTable, setEditingTable] = useState<LiveTable | null>(null);
 
   const queryClient = useQueryClient();
@@ -51,7 +53,13 @@ export default function LiveTablesPage() {
 
   const handleEditTable = (table: LiveTable) => {
     setEditingTable(table);
+    setHasOpenedAddModal(true);
     setAddModalOpen(true);
+  };
+
+  const handleViewDetails = (table: LiveTable) => {
+    setDetailTable(table);
+    setHasOpenedDetail(true);
   };
 
   const indoorTables = tables.filter((t) => t.zone === "indoor");
@@ -82,6 +90,7 @@ export default function LiveTablesPage() {
               label="Add Table"
               onClick={() => {
                 setEditingTable(null);
+                setHasOpenedAddModal(true);
                 setAddModalOpen(true);
               }}
             />
@@ -168,7 +177,7 @@ export default function LiveTablesPage() {
                     outdoorTables={outdoorTables}
                     selectedTableId={selectedTable?._id ?? null}
                     onSelectTable={setSelectedTable}
-                    onViewDetails={setDetailTable}
+                    onViewDetails={handleViewDetails}
                   />
                 ) : (
                   <GridView
@@ -178,7 +187,7 @@ export default function LiveTablesPage() {
                     onEditTable={handleEditTable}
                     onTableDeleted={handleTableCreated}
                     onTableChanged={handleTableCreated}
-                    onViewDetails={setDetailTable}
+                    onViewDetails={handleViewDetails}
                   />
                 )}
               </Suspense>
@@ -199,11 +208,9 @@ export default function LiveTablesPage() {
         </div>
       </div>
 
-      {/* ── Table detail (modal) ──
-          Rendered only while open: a dynamic import is only fetched once the
-          component is actually mounted, so a session that never opens a modal
-          never downloads it. */}
-      {detailTable && (
+      {/* Lazy-mount on first use, then keep mounted so the drawer can finish
+          its close transition after the selected table is cleared. */}
+      {hasOpenedDetail && (
         <Suspense fallback={null}>
           <TableDetail
             table={detailTable}
@@ -213,14 +220,12 @@ export default function LiveTablesPage() {
         </Suspense>
       )}
 
-      {addModalOpen && (
+      {hasOpenedAddModal && (
         <Suspense fallback={null}>
           <AddTableModal
-            key={editingTable?._id ?? "new"}
             open={addModalOpen}
             onClose={() => {
               setAddModalOpen(false);
-              setEditingTable(null);
             }}
             onCreated={handleTableCreated}
             editingTable={editingTable}

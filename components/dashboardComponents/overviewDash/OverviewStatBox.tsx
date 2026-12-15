@@ -5,7 +5,7 @@ import { getPercentColor } from "@/lib/utils";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatAmount, formatCurrencySymbol } from "@/utils/helper";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import RangeTag from "@/components/ui/RangeTag";
+// import RangeTag from "@/components/ui/RangeTag";
 
 interface StatBoxProps {
   label: string;
@@ -102,7 +102,7 @@ const OverviewStatBox = ({
         <p className="truncate font-sans text-xl font-semibold tracking-tight text-[#3c4043] tabular-nums md:text-[22px] dark:text-[#e8ecf4]">
           {formattedValue}
         </p>
-        <RangeTag />
+        {/* <RangeTag /> */}
       </div>
 
       {/* Change vs. the comparison period — ruled off so the figure above

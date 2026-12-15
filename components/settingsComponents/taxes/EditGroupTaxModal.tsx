@@ -60,6 +60,7 @@ const EditGroupTaxModal = ({
     <ModalShell
       open={open}
       onClose={() => handleOpenChange(false)}
+      variant="drawer"
       busy={isPending}
       title={group ? "Edit Group Tax" : "Create Group Tax"}
       subtitle="Combine several taxes into a single group rate"

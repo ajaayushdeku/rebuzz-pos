@@ -152,6 +152,7 @@ export default function LoyaltyStatusModal({
     <ModalShell
       open={open}
       onClose={onClose}
+      variant="drawer"
       title={isEdit ? "Edit Loyalty Tier" : "Add Loyalty Tier"}
       subtitle={
         isEdit

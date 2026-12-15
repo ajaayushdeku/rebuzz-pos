@@ -80,6 +80,7 @@ export default function StaffFormModal({
     <ModalShell
       open={open}
       onClose={() => onOpenChange(false)}
+      variant="drawer"
       busy={saving}
       title={isEdit ? "Edit Staff" : "Add New Staff"}
       subtitle={

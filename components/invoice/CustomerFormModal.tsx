@@ -227,6 +227,7 @@ export default function CustomerFormModal({
     <ModalShell
       open={open}
       onClose={handleClose}
+      variant="drawer"
       busy={createLoading}
       title={step === 1 ? "Add customer" : "Customer details"}
       subtitle={
@@ -237,7 +238,6 @@ export default function CustomerFormModal({
       icon={UserPlus}
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
-      maxWidth="max-w-xl"
       footer={
         /* Both steps put their primary action here — step 1's button used to
            sit inline in the body, so the two halves of the wizard didn't agree

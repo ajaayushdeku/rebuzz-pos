@@ -66,6 +66,7 @@ export default function LoyaltyPointModal({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={() => handleOpenChange(false)}
       busy={saving}

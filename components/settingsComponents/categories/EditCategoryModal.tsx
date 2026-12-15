@@ -53,6 +53,7 @@ const EditCategoryModal = ({
     <ModalShell
       open={open}
       onClose={() => onOpenChange(false)}
+      variant="drawer"
       busy={isPending}
       title={editTarget ? "Edit Category" : "Create New Category"}
       subtitle="Name your category and pick a colour to identify it"

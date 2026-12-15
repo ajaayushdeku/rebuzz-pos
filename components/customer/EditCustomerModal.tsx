@@ -144,6 +144,7 @@ export default function EditCustomerModal({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={() => handleOpenChange(false)}
       busy={saving}

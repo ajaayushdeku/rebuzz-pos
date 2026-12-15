@@ -20,7 +20,10 @@ import {
 import Link from "next/link";
 import { Product } from "@/lib/types/product";
 import { FREE_PRODUCT_LIMIT } from "@/lib/config/plans";
-import ModalShell from "@/components/ui/ModalShell";
+import ModalShell, {
+  modalGhostButton,
+  modalPrimaryButton,
+} from "@/components/ui/ModalShell";
 // import SelectMenu from "@/components/ui/SelectMenu";
 import {
   VariantOptionsEditor,
@@ -808,6 +811,7 @@ export default function ProductFormModal({
       <ModalShell
         open={open}
         onClose={onClose}
+        variant="drawer"
         title="Product limit reached"
         subtitle={`The Free plan includes ${FREE_PRODUCT_LIMIT} products.`}
         icon={Package}
@@ -865,6 +869,7 @@ export default function ProductFormModal({
     <ModalShell
       open={open}
       onClose={handleClose}
+      variant="drawer"
       busy={isPending}
       title={heading.title}
       subtitle={heading.subtitle}
@@ -875,7 +880,7 @@ export default function ProductFormModal({
       bodyMaxHeight="max-h-[78vh]"
       bodyMinHeight="min-h-[78vh]"
       footer={
-        <div className="space-y-3 absolute bottom-0 left-0 right-0 z-10 border-t border-slate-200 bg-white px-6 py-4 dark:border-white/15 dark:bg-[#161d2e]">
+        <div className="space-y-3">
           {/* Server-side failure for the whole submit — sits by the Save
               button so the reason is where the retry is. Per-field validation
               still renders under its own control. */}
@@ -898,12 +903,12 @@ export default function ProductFormModal({
               Back / Done pair instead, so there is no way to save from a page
               whose own validation has not been seen. */}
           {step === "details" ? (
-            <div className="flex items-center justify-end  gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={isPending}
-                className="rounded-lg border border-slate-200 bg-white dark:bg-white/5 px-4 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-white/5 dark:border-white/15 dark:text-[#c3ccdc]"
+                className={`${modalGhostButton} rounded-xl border border-gray-200 bg-white py-2.5 hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
               >
                 Cancel
               </button>
@@ -911,7 +916,7 @@ export default function ProductFormModal({
                 type="button"
                 onClick={handleSave}
                 disabled={isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+                className={`${modalPrimaryButton} flex-1 rounded-xl py-2.5 bg-blue-600 hover:bg-blue-700`}
               >
                 {isPending && <Loader2 size={13} className="animate-spin" />}
                 {isPending
@@ -924,8 +929,8 @@ export default function ProductFormModal({
               </button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-end sm:justify-between gap-3">
-              <p className="text-[11px]  w-full sm:w-fit  text-slate-400 dark:text-[#9aa6bd]">
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-slate-400 dark:text-[#9aa6bd]">
                 {step === "options"
                   ? canPrice
                     ? `${variantRows.length} combination${
@@ -935,13 +940,13 @@ export default function ProductFormModal({
                   : "Nothing is saved until you save the product."}
               </p>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() =>
                     setStep(step === "variants" ? "options" : "details")
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white dark:bg-white/5 px-4 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:hover:bg-white/5 dark:border-white/15 dark:text-[#c3ccdc]"
+                  className={`${modalGhostButton} inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white py-2.5 hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Back
@@ -952,7 +957,7 @@ export default function ProductFormModal({
                     setStep(step === "options" ? "variants" : "details")
                   }
                   disabled={step === "options" && !canPrice}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50"
+                  className={`${modalPrimaryButton} flex-1 rounded-xl py-2.5 bg-blue-600 hover:bg-blue-700`}
                 >
                   <Check className="h-3.5 w-3.5" />
                   Done

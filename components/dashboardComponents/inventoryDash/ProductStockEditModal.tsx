@@ -24,7 +24,6 @@ import {
 } from "@/services/product/apiProduct.client";
 import { useInvalidateInventory } from "@/hooks/useInventory";
 import toast from "react-hot-toast";
-import { useLockAppScroll } from "@/hooks/useLockAppScroll";
 
 type Props = {
   open: boolean;
@@ -147,6 +146,7 @@ export default function ProductStockEditModal({
   const [search, setSearch] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isRendered, setIsRendered] = useState(false);
   const [isChangedExpanded, setIsChangedExpanded] = useState(true);
 
   // Track whether edits have been initialized for the current modal session
@@ -159,6 +159,19 @@ export default function ProductStockEditModal({
   );
 
   useEffect(() => setMounted(true), []);
+
+  // Keep the drawer mounted briefly after closing so its exit transition can run.
+  useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      return;
+    }
+
+    if (!isRendered) return;
+
+    const timeout = window.setTimeout(() => setIsRendered(false), 300);
+    return () => window.clearTimeout(timeout);
+  }, [open, isRendered]);
 
   // Initialize local edits ONLY when modal opens, not when items change
   useEffect(() => {
@@ -196,9 +209,6 @@ export default function ProductStockEditModal({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, onOpenChange]);
-
-  // Stop the page behind the overlay from scrolling with it.
-  useLockAppScroll(open);
 
   // search
   const filteredItems = useMemo(() => {
@@ -424,7 +434,7 @@ export default function ProductStockEditModal({
     onOpenChange(false);
   };
 
-  if (!open || !mounted) return null;
+  if (!isRendered || !mounted) return null;
 
   /** Revert one entry to its saved values, through the existing setters. */
   const revertEntry = (entry: ChangedEntry) => {
@@ -439,14 +449,17 @@ export default function ProductStockEditModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4  dark:bg-black/60"
-      onClick={() => !bulkSaving && handleClose()}
+      className="pointer-events-none fixed inset-0 z-50 flex justify-end"
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="stock-edit-title"
-        className="relative flex h-[88vh] w-full max-w-3xl flex-col dark:bg-[#161d2e] overflow-hidden rounded-2xl bg-white shadow-2xl animate-in fade-in-0 zoom-in-95 duration-200"
+        className={`pointer-events-auto relative flex h-full w-[min(88vw,34rem)] flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#161d2e] lg:w-[min(42vw,36rem)] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}

@@ -14,22 +14,25 @@ import {
 } from "@/lib/config/dashboard";
 
 import {
-  getHourlySalesData,
+  getHourlySalesDataDateRange,
   getRecentTransactions,
   getStatsData,
-  getTopProducts,
-  getWeeklyRevenueData,
+  getTopProductsDateRange,
+  getWeeklyRevenueDataDateRange,
   getWinningStats,
+  // getHourlySalesData,
+  // getTopProducts,
+  // getWeeklyRevenueData,
 } from "@/services/dashboardServices/apiOverview";
 
-import { DataPoint } from "@/lib/types/chart";
+// import { DataPoint } from "@/lib/types/chart";
 import WeeklyRevenueChart from "../dashboardComponents/overviewDash/WeeklyRevenueChart";
 import HourlySalesTrend from "../dashboardComponents/overviewDash/HourlySalesChart";
 import PaymentMethodsChart from "../dashboardComponents/overviewDash/PaymentMethodsChart";
 import SalesCategoryChart from "../dashboardComponents/overviewDash/SalesCategoryChart";
-import BusinessInsightsAlerts from "../dashboardComponents/overviewDash/BusinessInsightsAlerts";
+//import BusinessInsightsAlerts from "../dashboardComponents/overviewDash/BusinessInsightsAlerts";
 import { AiInsightsProvider } from "@/components/aiInsights/AiInsightsProvider";
-import { collectBriefingData } from "@/lib/ai-insights/collectBriefingData.server";
+//import { collectBriefingData } from "@/lib/ai-insights/collectBriefingData.server";
 import { hasSavedAiKey } from "@/lib/ai-insights/hasSavedAiKey.server";
 import LowStockAlerts from "../dashboardComponents/overviewDash/LowStockAlerts";
 import { formatDateRangeLabel } from "@/utils/helper";
@@ -314,16 +317,27 @@ export const OverviewStatsWrapper = async ({
   );
 };
 
-export const WinningStatsWrapper = async () => {
-  const winningStat = await getWinningStats();
+export const WinningStatsWrapper = async ({
+  range = "24h",
+  startDate,
+  endDate,
+}: {
+  range?: string;
+  startDate?: string;
+  endDate?: string;
+}) => {
+  const [start, end] = resolveRange(range, startDate, endDate);
+
+  const winningStat = await getWinningStats(start, end);
+
   const winningStats = WINNING_STAT_CONFIG.map((config) => ({
     ...config,
     ...winningStat[config.key],
   }));
 
-  // The same row as the stat boxes above it, from the same source — the two sit
-  // one under the other, so a card that scrolls in one and not the other, or
-  // snaps to a different place, reads as a bug.
+  console.log("Winning Stats:", winningStat);
+  console.log("All Winning Stats:", winningStats);
+
   return (
     <div className={STAT_ROW}>
       {winningStats.map(({ key, ...stat }) => (
@@ -335,8 +349,19 @@ export const WinningStatsWrapper = async () => {
   );
 };
 
-export const TopItemsWrapper = async () => {
-  const data = await getTopProducts();
+export const TopItemsWrapper = async ({
+  range = "24h",
+  startDate,
+  endDate,
+}: {
+  range?: string;
+  startDate?: string;
+  endDate?: string;
+}) => {
+  const [start, end] = resolveRange(range, startDate, endDate);
+
+  const data = await getTopProductsDateRange(start, end);
+
   return <TopItems topProducts={data} />;
 };
 
@@ -345,22 +370,71 @@ export const RecentTransactionWrapper = async () => {
   return <RecentTransactions transactions={data} />;
 };
 
-export const WeeklyRevenueChartWrapper = async () => {
-  const data = await getWeeklyRevenueData();
+// export const WeeklyRevenueChartWrapper = async () => {
+//   const data = await getWeeklyRevenueData();
 
-  const computePeakDay = (data: DataPoint[]): string => {
-    return data.reduce((peak, curr) =>
-      curr.revenue > peak.revenue ? curr : peak,
-    ).day;
-  };
+//   const computePeakDay = (data: DataPoint[]): string => {
+//     return data.reduce((peak, curr) =>
+//       curr.revenue > peak.revenue ? curr : peak,
+//     ).day;
+//   };
 
-  const peakDay = computePeakDay(data);
+//   const peakDay = computePeakDay(data);
 
-  return <WeeklyRevenueChart data={data} peakDay={peakDay} />;
+//   return <WeeklyRevenueChart data={data} peakDay={peakDay} />;
+// };
+
+export const WeeklyRevenueChartWrapper = async ({
+  range = "week",
+  startDate,
+  endDate,
+}: {
+  range?: string;
+  startDate?: string;
+  endDate?: string;
+}) => {
+  // The existing hourly chart already handles today's sales.
+  if (range === "24h" && !startDate && !endDate) {
+    return null;
+  }
+
+  const [start, end] = resolveRange(range, startDate, endDate);
+
+  const data = await getWeeklyRevenueDataDateRange(start, end);
+
+  // Safely calculate the peak day.
+  const peakDay = data.length
+    ? data.reduce((peak, curr) => (curr.revenue > peak.revenue ? curr : peak))
+        .day
+    : "";
+
+  return (
+    <WeeklyRevenueChart
+      data={data}
+      peakDay={peakDay}
+      dateRangeLabel={formatDateRange(start, end)}
+    />
+  );
 };
 
-export const HourlySalesTrendWrapper = async () => {
-  const data = await getHourlySalesData();
+// export const HourlySalesTrendWrapper = async () => {
+//   const data = await getHourlySalesData();
+//   return <HourlySalesTrend data={data} />;
+// };
+
+export const HourlySalesTrendWrapper = async ({
+  range = "24h",
+  startDate,
+  endDate,
+}: {
+  range?: string;
+  startDate?: string;
+  endDate?: string;
+}) => {
+  const [start, end] = resolveRange(range, startDate, endDate);
+
+  const data = await getHourlySalesDataDateRange(start, end);
+
   return <HourlySalesTrend data={data} />;
 };
 

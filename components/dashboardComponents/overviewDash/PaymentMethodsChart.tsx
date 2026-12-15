@@ -17,7 +17,7 @@ import {
   ChartCard,
   ChartTooltipBox,
 } from "@/components/dashboardComponents/chartCard";
-import RangeBadge from "@/components/ui/RangeBadge";
+// import RangeBadge from "@/components/ui/RangeBadge";
 
 interface PaymentMethodDataWithColor extends PaymentMethodRevenue {
   color: string;
@@ -158,17 +158,17 @@ const PaymentMethodsChart = ({
       iconBorder="#a7f3d0"
       iconBg="#ecfdf5"
       title="Payment Methods"
-      rangeBadge={true}
+      // rangeBadge={true}
       info={{
         heading: "Reading this chart",
         body: "Each slice represents a payment method's share of total revenue over the selected date range. The center displays total revenue across all payment methods. The list below shows each payment method's individual revenue share, largest first.",
       }}
       subtitle="Revenue split by payment type"
-      controls={
-        <div className="hidden lg:block">
-          <RangeBadge variant="pill" />
-        </div>
-      }
+      // controls={
+      //   <div className="hidden lg:block">
+      //     <RangeBadge variant="pill" />
+      //   </div>
+      // }
     >
       {data.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { CustomTooltipProps } from "@/lib/types/chart";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol, formatCompactCurrency } from "@/utils/helper";
@@ -20,7 +20,6 @@ import {
   ChartCard,
   ChartTooltipBox,
   getAxisTick,
-  yAxisTitle,
 } from "@/components/dashboardComponents/chartCard";
 import { FilterSelect } from "@/components/ui/FilterSelect";
 import { Clock } from "lucide-react";
@@ -60,6 +59,49 @@ const CustomTooltip = ({
   }
   return null;
 };
+
+interface FixedYAxisProps {
+  ticks: number[];
+  formatYAxis: (value: number) => string;
+  isSmallScreen: boolean;
+  isDark: boolean;
+}
+
+const FixedYAxis = ({
+  ticks,
+  formatYAxis,
+  isSmallScreen,
+  isDark,
+}: FixedYAxisProps) => (
+  <div className="relative h-[280px] w-full">
+    <div className="absolute inset-y-[10px] right-1 flex flex-col justify-between">
+      {ticks
+        .slice()
+        .reverse()
+        .map((tick, index) => (
+          <span
+            key={index}
+            className="whitespace-nowrap text-right leading-none"
+            style={{
+              fontSize: isSmallScreen ? 10 : 12,
+              color: isDark ? "#aeb8c8" : "#64748b",
+            }}
+          >
+            {formatYAxis(tick)}
+          </span>
+        ))}
+    </div>
+
+    {!isSmallScreen && (
+      <span
+        className="absolute -left-3 top-1/2 -translate-y-1/2 -rotate-90 whitespace-nowrap text-[11px] font-medium"
+        style={{ color: isDark ? "#aeb8c8" : "#64748b" }}
+      >
+        Revenue
+      </span>
+    )}
+  </div>
+);
 
 /** The one violet the area, its dots and the hover box share. */
 const AREA_COLOR = "#8b5cf6";
@@ -170,14 +212,34 @@ export default function HourlySalesChart({ data }: HourlyDataProps) {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
-  const updateScrollButtons = () => {
-    if (scrollContainerRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } =
-        scrollContainerRef.current;
-      setCanScrollLeft(scrollLeft > 0);
-      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+  const updateScrollButtons = useCallback(() => {
+    const container = scrollContainerRef.current;
+
+    if (!container) return;
+
+    setCanScrollLeft(container.scrollLeft > 1);
+    setCanScrollRight(
+      container.scrollLeft + container.clientWidth < container.scrollWidth - 1,
+    );
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+
+    if (!container) return;
+
+    const frame = requestAnimationFrame(updateScrollButtons);
+    const resizeObserver = new ResizeObserver(updateScrollButtons);
+    resizeObserver.observe(container);
+    if (container.firstElementChild) {
+      resizeObserver.observe(container.firstElementChild);
     }
-  };
+
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+    };
+  }, [filteredData, updateScrollButtons]);
 
   const scroll = (direction: "left" | "right") => {
     if (scrollContainerRef.current) {
@@ -240,10 +302,9 @@ export default function HourlySalesChart({ data }: HourlyDataProps) {
       title="Hourly Sales Trend"
       info={{
         heading: "Reading this chart",
-        // Today only, and the range picker belongs to this card.
-        body: "Revenue taken in each hour of today. The hour range is this card's own filter — it does not follow the date filter at the top of the page. Set From and To for a window the presets do not cover.",
+        body: "Revenue is grouped by hour across the selected date range. For multiple days, each hour combines revenue from that hour across all selected days. The hour range is this card's own filter and remains independent of the date filter at the top of the page. Set From and To for a window the presets do not cover.",
       }}
-      subtitle="Revenue throughput across all operating hours today"
+      subtitle="Revenue distribution by hour across the selected date range"
       controls={
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -312,176 +373,175 @@ export default function HourlySalesChart({ data }: HourlyDataProps) {
         </div>
       }
     >
-      {/* CHART with horizontal scroll */}
-      <div className="relative">
-        {/* Left Arrow Button */}
-        {canScrollLeft && (
-          <button
-            onClick={() => scroll("left")}
-            className="absolute left-0 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full border border-[#dadce0] bg-white/95 p-2 text-[#5f6368] transition-colors hover:bg-[#f8f9fa] hover:text-[#3c4043] dark:border-white/15 dark:bg-[#1b2436]/95 dark:text-[#a9b4c7] dark:hover:bg-white/10 dark:hover:text-white"
-            aria-label="Scroll left"
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
-          </button>
-        )}
+      {/* Chart with a fixed Y axis and horizontally scrollable plot. */}
+      <div className="flex min-w-0">
+        <div className="shrink-0" style={{ width: isSmallScreen ? 60 : 80 }}>
+          <FixedYAxis
+            ticks={ticks}
+            formatYAxis={formatYAxis}
+            isSmallScreen={isSmallScreen}
+            isDark={isDark}
+          />
+        </div>
 
-        {/* Right Arrow Button */}
-        {canScrollRight && (
-          <button
-            onClick={() => scroll("right")}
-            className="absolute right-0 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full border border-[#dadce0] bg-white/95 p-2 text-[#5f6368] transition-colors hover:bg-[#f8f9fa] hover:text-[#3c4043] dark:border-white/15 dark:bg-[#1b2436]/95 dark:text-[#a9b4c7] dark:hover:bg-white/10 dark:hover:text-white"
-            aria-label="Scroll right"
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+        <div className="relative min-w-0 flex-1">
+          {/* Left Arrow Button */}
+          {canScrollLeft && (
+            <button
+              onClick={() => scroll("left")}
+              className="absolute left-0 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full border border-[#dadce0] bg-white/95 p-2 text-[#5f6368] transition-colors hover:bg-[#f8f9fa] hover:text-[#3c4043] dark:border-white/15 dark:bg-[#1b2436]/95 dark:text-[#a9b4c7] dark:hover:bg-white/10 dark:hover:text-white"
+              aria-label="Scroll left"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 5l7 7-7 7"
-              />
-            </svg>
-          </button>
-        )}
-
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleScroll}
-          className="overflow-x-auto pb-2 scrollbar-hide"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-        >
-          <div style={{ minWidth: Math.max(filteredData.length * 95, 600) }}>
-            <ResponsiveContainer width="100%" height={280}>
-              <AreaChart
-                data={filteredData}
-                margin={{
-                  top: 10,
-                  right: 34,
-                  left: 10,
-                  bottom: 0,
-                }}
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
               >
-                <defs>
-                  <linearGradient
-                    id="revenueGradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stopColor={AREA_COLOR}
-                      stopOpacity={0.18}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={AREA_COLOR}
-                      stopOpacity={0.01}
-                    />
-                  </linearGradient>
-                </defs>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 19l-7-7 7-7"
+                />
+              </svg>
+            </button>
+          )}
 
-                <CartesianGrid vertical={false} stroke={CHART_PALETTE.grid} />
+          {/* Right Arrow Button */}
+          {canScrollRight && (
+            <button
+              onClick={() => scroll("right")}
+              className="absolute right-0 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full border border-[#dadce0] bg-white/95 p-2 text-[#5f6368] transition-colors hover:bg-[#f8f9fa] hover:text-[#3c4043] dark:border-white/15 dark:bg-[#1b2436]/95 dark:text-[#a9b4c7] dark:hover:bg-white/10 dark:hover:text-white"
+              aria-label="Scroll right"
+            >
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            </button>
+          )}
 
-                <XAxis
-                  dataKey="hour"
-                  axisLine={false}
-                  tickLine={false}
-                  dy={8}
-                  interval="preserveStartEnd"
-                  tick={({
-                    x,
-                    y,
-                    payload,
-                  }: {
-                    x: number | string;
-                    y: number | string;
-                    payload: { value: string };
-                  }) => {
-                    const ampm = toAmPm(payload.value);
-                    const yNum = Number(y);
-                    return (
-                      <text
-                        x={x}
-                        y={yNum + 8}
-                        textAnchor="middle"
-                        className="fill-[#5f6368] dark:fill-[#9aa6bd]"
-                        fontSize={10}
-                      >
-                        {payload.value}
-                        <tspan
-                          fontSize={9}
-                          className="fill-[#9aa0a6] dark:fill-[#7b869b]"
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="overflow-x-auto overflow-y-hidden pb-2 scrollbar-hide"
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          >
+            <div style={{ minWidth: Math.max(filteredData.length * 95, 600) }}>
+              <ResponsiveContainer width="100%" height={280}>
+                <AreaChart
+                  data={filteredData}
+                  margin={{
+                    top: 10,
+                    right: 34,
+                    left: 0,
+                    bottom: 0,
+                  }}
+                >
+                  <defs>
+                    <linearGradient
+                      id="revenueGradient"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor={AREA_COLOR}
+                        stopOpacity={0.18}
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor={AREA_COLOR}
+                        stopOpacity={0.01}
+                      />
+                    </linearGradient>
+                  </defs>
+
+                  <CartesianGrid vertical={false} stroke={CHART_PALETTE.grid} />
+
+                  <XAxis
+                    dataKey="hour"
+                    axisLine={false}
+                    tickLine={false}
+                    dy={8}
+                    interval="preserveStartEnd"
+                    tick={({
+                      x,
+                      y,
+                      payload,
+                    }: {
+                      x: number | string;
+                      y: number | string;
+                      payload: { value: string };
+                    }) => {
+                      const ampm = toAmPm(payload.value);
+                      const yNum = Number(y);
+                      return (
+                        <text
+                          x={x}
+                          y={yNum + 8}
+                          textAnchor="middle"
+                          className="fill-[#5f6368] dark:fill-[#9aa6bd]"
+                          fontSize={10}
                         >
-                          {" "}
-                          [{ampm}]
-                        </tspan>
-                      </text>
-                    );
-                  }}
-                />
+                          {payload.value}
+                          <tspan
+                            fontSize={9}
+                            className="fill-[#9aa0a6] dark:fill-[#7b869b]"
+                          >
+                            {" "}
+                            [{ampm}]
+                          </tspan>
+                        </text>
+                      );
+                    }}
+                  />
 
-                <YAxis
-                  tickFormatter={formatYAxis}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{
-                    ...AXIS_TICK,
-                    fontSize: isSmallScreen ? 10 : 12,
-                  }}
-                  ticks={ticks}
-                  domain={[0, domainMax]}
-                  width={isSmallScreen ? 55 : 80}
-                  label={!isSmallScreen ? yAxisTitle("Revenue") : undefined}
-                />
+                  <YAxis hide ticks={ticks} domain={[0, domainMax]} width={0} />
 
-                <Tooltip
-                  content={<CustomTooltip currency={currency} />}
-                  cursor={{
-                    stroke: AREA_COLOR,
-                    strokeWidth: 1,
-                    strokeDasharray: "4 4",
-                  }}
-                />
+                  <Tooltip
+                    content={<CustomTooltip currency={currency} />}
+                    cursor={{
+                      stroke: AREA_COLOR,
+                      strokeWidth: 1,
+                      strokeDasharray: "4 4",
+                    }}
+                  />
 
-                <Area
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke={AREA_COLOR}
-                  strokeWidth={2.5}
-                  fill="url(#revenueGradient)"
-                  dot={{
-                    r: 4,
-                    fill: AREA_COLOR,
-                    stroke: "#fff",
-                    strokeWidth: 2,
-                  }}
-                  activeDot={{
-                    r: 6,
-                    fill: AREA_COLOR,
-                    stroke: "#fff",
-                    strokeWidth: 2,
-                  }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke={AREA_COLOR}
+                    strokeWidth={2.5}
+                    fill="url(#revenueGradient)"
+                    dot={{
+                      r: 4,
+                      fill: AREA_COLOR,
+                      stroke: "#fff",
+                      strokeWidth: 2,
+                    }}
+                    activeDot={{
+                      r: 6,
+                      fill: AREA_COLOR,
+                      stroke: "#fff",
+                      strokeWidth: 2,
+                    }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       </div>

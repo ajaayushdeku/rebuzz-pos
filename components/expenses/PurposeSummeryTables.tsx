@@ -105,6 +105,7 @@ function TransactionModal({
   return (
     <>
       <ModalShell
+        variant="drawer"
         open={open}
         onClose={onClose}
         busy={deleting}

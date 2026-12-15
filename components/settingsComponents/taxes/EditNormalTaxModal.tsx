@@ -28,6 +28,7 @@ const EditNormalTaxModal = ({
     <ModalShell
       open={open}
       onClose={() => onOpenChange(false)}
+      variant="drawer"
       busy={isPending}
       title={tax ? "Edit Tax" : "Create New Tax"}
       subtitle="Name the tax and set the rate applied to taxable items"

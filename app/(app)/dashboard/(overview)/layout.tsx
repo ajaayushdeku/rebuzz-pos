@@ -59,39 +59,41 @@ export default function DashboardLayout({
             spaceBelow={false}
           />
 
-          {/* Tabs + Calendar */}
-          <div className="flex items-center justify-between gap-2 pt-4">
-            <nav
-              aria-label="Dashboard sections"
-              className="inline-flex items-center gap-1 rounded-full bg-[#e4f2fe] p-1 dark:bg-white/10"
-            >
-              {tabs.map(({ label, href, icon: Icon }) => {
-                const active = pathname === href;
+          {/* Tabs + Calendar sticky bar */}
+          <div className="sticky -top-2.5 z-30 bg-transparent pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <nav
+                aria-label="Dashboard sections"
+                className="inline-flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-[#e4f2fe] p-1 scrollbar-none dark:bg-white/10"
+              >
+                {tabs.map(({ label, href, icon: Icon }) => {
+                  const active = pathname === href;
 
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    title={label}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#e4f2fe] md:px-4 dark:focus-visible:ring-offset-[#242a38] ${
-                      active
-                        ? "bg-white font-bold text-blue-950 shadow-sm dark:bg-white/15 dark:text-[#e8ecf4] dark:shadow-none"
-                        : "font-semibold text-blue-800 hover:text-blue-950 dark:text-[#a8c4ee] dark:hover:text-white"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="hidden md:block">{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      title={label}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#e4f2fe] md:px-4 dark:focus-visible:ring-offset-[#242a38] ${
+                        active
+                          ? "bg-white font-bold text-blue-950 shadow-sm dark:bg-white/15 dark:text-[#e8ecf4] dark:shadow-none"
+                          : "font-semibold text-blue-800 hover:text-blue-950 dark:text-[#a8c4ee] dark:hover:text-white"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="hidden md:block">{label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
 
-            {pathname === "/dashboard" && (
-              <div className="shrink-0">
-                <CalendarDateFilter />
-              </div>
-            )}
+              {pathname === "/dashboard" && (
+                <div className="shrink-0">
+                  <CalendarDateFilter />
+                </div>
+              )}
+            </div>
           </div>
         </>
       )}

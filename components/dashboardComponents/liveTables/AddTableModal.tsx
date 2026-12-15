@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Armchair, Sun, Save, Table2 } from "lucide-react";
 import ModalShell, {
   SectionLabel,
@@ -49,6 +49,28 @@ export default function AddTableModal({
   const [zone, setZone] = useState<Zone | null>(initialZone ?? "indoor");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const nextZone: Zone | null = editingTable
+      ? /^outdoor/i.test(editingTable.notes ?? "")
+        ? "outdoor"
+        : /^indoor/i.test(editingTable.notes ?? "")
+          ? "indoor"
+          : null
+      : null;
+
+    setName(editingTable?.name ?? "");
+    setSeats(editingTable ? String(editingTable.seats) : "");
+    setNote(
+      editingTable?.notes ??
+        ((nextZone ?? "indoor") === "indoor" ? "Indoor" : "Outdoor"),
+    );
+    setZone(nextZone ?? "indoor");
+    setSubmitting(false);
+    setError(null);
+  }, [open, editingTable?._id]);
 
   const zonePrefix =
     zone === "indoor" ? "Indoor" : zone === "outdoor" ? "Outdoor" : "";
@@ -127,6 +149,7 @@ export default function AddTableModal({
     <ModalShell
       open={open}
       onClose={onClose}
+      variant="drawer"
       busy={submitting}
       title={isEdit ? "Edit table" : "Add table"}
       subtitle={

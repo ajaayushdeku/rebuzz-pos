@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDownRight,
@@ -21,7 +21,6 @@ import { useCurrency } from "@/providers/CurrencyContext";
 import { useCategories } from "@/hooks/useCategories";
 import { normalizeColor } from "@/services/category.client";
 import { formatCurrencySymbol } from "@/utils/helper";
-import { useLockAppScroll } from "@/hooks/useLockAppScroll";
 import { useAddons } from "@/hooks/useAddons";
 import { useDiscounts } from "@/hooks/useDiscounts";
 
@@ -136,15 +135,33 @@ function MetaRow({
 export default function ProductDetailModal({
   open,
   onClose,
-  product,
+  product: incomingProduct,
 }: ProductDetailModalProps) {
   const { currency } = useCurrency();
   const { data: categories = [] } = useCategories();
   const { data: addons = [] } = useAddons();
   const { data: discounts = [] } = useDiscounts();
   const [mounted, setMounted] = useState(false);
+  const [isRendered, setIsRendered] = useState(false);
+  const retainedProduct = useRef<Product | null>(incomingProduct);
+
+  if (incomingProduct) retainedProduct.current = incomingProduct;
+  const product = incomingProduct ?? retainedProduct.current;
 
   useEffect(() => setMounted(true), []);
+
+  // Keep the last product mounted until the drawer's exit animation finishes.
+  useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      return;
+    }
+
+    if (!isRendered) return;
+
+    const timeout = window.setTimeout(() => setIsRendered(false), 300);
+    return () => window.clearTimeout(timeout);
+  }, [open, isRendered]);
 
   // Escape closes, matching the backdrop click.
   useEffect(() => {
@@ -155,9 +172,6 @@ export default function ProductDetailModal({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
-
-  // Stop the page behind the overlay from scrolling with it.
-  useLockAppScroll(open);
 
   const category = useMemo(
     () => categories.find((c) => c._id === product?.categories),
@@ -210,7 +224,7 @@ export default function ProductDetailModal({
     };
   }, [hasVariants, variants]);
 
-  if (!open || !mounted || !product) return null;
+  if (!isRendered || !mounted || !product) return null;
 
   const fmt = (v: number) =>
     formatCurrencySymbol(v, currency.symbol, currency.locale);
@@ -260,17 +274,18 @@ export default function ProductDetailModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4 dark:bg-black/70"
-      onClick={onClose}
+      className="pointer-events-none fixed inset-0 z-50 flex justify-end"
     >
-      {/* Panel — a bottom sheet on a phone, a centred card from sm up where
-          there is width for the five-column variant table. Capped in height
-          either way so the body scrolls rather than the page. */}
+      {/* Right-side drawer; the body scrolls while the header and footer stay put. */}
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="product-detail-title"
-        className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl animate-in fade-in-0 slide-in-from-bottom-4 duration-200 sm:max-h-[85vh] sm:rounded-2xl sm:slide-in-from-bottom-0 sm:zoom-in-95 dark:bg-[#161d2e] dark:ring-1 dark:ring-white/10"
+        className={`pointer-events-auto relative flex h-full w-[min(88vw,34rem)] flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#161d2e] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        } lg:w-[min(42vw,36rem)]`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}
@@ -702,8 +717,7 @@ export default function ProductDetailModal({
         </div>
 
         {/* ── Footer ── */}
-        {/* On a phone the sheet's bottom edge is the screen's, so the padding
-            has to clear the home indicator. */}
+        {/* Keep the footer clear of the mobile home indicator. */}
         <footer className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-2 dark:border-white/10 dark:bg-white/5">
           <button
             type="button"

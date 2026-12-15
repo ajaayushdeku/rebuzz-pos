@@ -226,6 +226,7 @@ export default function ExpenseIncomeForm({
       )}
 
       <ModalShell
+        variant="drawer"
         open={open}
         onClose={handleClose}
         // ModalShell's Escape listener is on the document, so the stacked

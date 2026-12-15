@@ -12,6 +12,8 @@ import type { LucideIcon } from "lucide-react";
 
 import ModalShell, {
   modalInput,
+  modalGhostButton,
+  modalPrimaryButton,
   SectionLabel,
 } from "@/components/ui/ModalShell";
 import { FilterSelect } from "@/components/ui/FilterSelect";
@@ -296,6 +298,7 @@ const EditOfferModal = ({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={() => onOpenChange(false)}
       busy={isPending}
@@ -306,18 +309,20 @@ const EditOfferModal = ({
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
       footer={
-        <div className="flex items-center justify-between gap-3">
+        <div className="space-y-2.5">
           {/* The reason Save is off, where the eye already is when it does not
               respond — a disabled button with no explanation reads as broken. */}
-          <p className="text-[11px] text-red-500 dark:text-[#f87171]">
-            {problem ?? ""}
-          </p>
-          <div className="flex shrink-0 items-center gap-2">
+          {problem && (
+            <p className="text-[11px] text-red-500 dark:text-[#f87171]">
+              {problem}
+            </p>
+          )}
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={isPending}
-              className="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10"
+              className={`${modalGhostButton} rounded-xl border border-gray-200 bg-white py-2.5 text-center text-[12px] hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
             >
               Cancel
             </button>
@@ -325,7 +330,7 @@ const EditOfferModal = ({
               type="button"
               onClick={onSave}
               disabled={isPending || problem !== null}
-              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className={`${modalPrimaryButton} flex-1 rounded-xl py-2.5 text-[12px] bg-blue-600 hover:bg-blue-700`}
             >
               {isPending ? (
                 <>

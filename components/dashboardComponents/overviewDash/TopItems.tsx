@@ -107,7 +107,7 @@ const TopProductItem = ({ product }: SingleProductProps) => {
 const TopItems = ({ topProducts }: TopProductProps) => {
   const hasData = topProducts && topProducts.length > 0;
 
-  console.log("TopProducts", topProducts);
+  // console.log("TopProducts", topProducts);
 
   return (
     <ChartCard

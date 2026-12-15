@@ -121,7 +121,7 @@ export const WINNING_STAT_CONFIG: ClientStatConfig[] = [
   },
   {
     key: "bestDay",
-    label: "BEST DAY OF THE WEEK",
+    label: "BEST REVENUE DAY",
     footer: "Above daily mean",
     icon: Star,
     iconColor: "text-green-300",

@@ -241,7 +241,7 @@ export default function InventoryPage() {
           product view. The analytics view keeps this as a compact action row. */}
       <div className="sticky top-0 z-30 -mx-6 flex justify-end bg-transparent px-6 py-1.5 md:-mx-10 md:px-10">
         <div
-          className="relative max-w-full overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.45)] transition-[width] duration-300 ease-in-out motion-reduce:transition-none dark:border-white/10 dark:bg-[#161d2e]/95"
+          className="relative max-w-full overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_6px_10px_-14px_rgba(15,23,42,0.45)] transition-[width] duration-300 ease-in-out motion-reduce:transition-none dark:border-white/10 dark:bg-[#161d2e]/95"
           style={{
             width:
               activeView === "analytics" && stickyActionsWidth > 0

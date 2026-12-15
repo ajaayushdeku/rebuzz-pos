@@ -45,6 +45,7 @@ const EditAddonModal = ({
     <ModalShell
       open={open}
       onClose={() => onOpenChange(false)}
+      variant="drawer"
       busy={isPending}
       title={editTarget ? "Edit Add-on" : "Create New Add-on"}
       subtitle="Configure the name, price and availability of your add-on"

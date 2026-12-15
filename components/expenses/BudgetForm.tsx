@@ -124,6 +124,7 @@ export default function BudgetForm() {
       </Button>
 
       <ModalShell
+        variant="drawer"
         open={open}
         onClose={() => setOpen(false)}
         // ModalShell's Escape listener is on the document, so the stacked

@@ -45,6 +45,7 @@ const EditDiscountModal = ({
     <ModalShell
       open={open}
       onClose={() => onOpenChange(false)}
+      variant="drawer"
       busy={isPending}
       title={editTarget ? "Edit Discount" : "Create New Discount"}
       subtitle="Set how much comes off and how it's calculated"

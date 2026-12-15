@@ -150,11 +150,26 @@ const NO_STREAK = {
   footer: "No sales streak yet",
 };
 
+const formatPeriodDate = (date: string): string => {
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return date;
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+};
+
 // Fetch the WinningStats by using other api to get specific data
-export const getWinningStats = async (): Promise<WinningApiResponse> => {
-  const [topProducts, hourlyData, weeklyData] = await Promise.all([
-    getTopProducts(),
-    getHourlySalesData(),
+export const getWinningStats = async (
+  startDate?: string,
+  endDate?: string,
+): Promise<WinningApiResponse> => {
+  const [topProducts, hourlyData, weeklyData, streakData] = await Promise.all([
+    getTopProductsDateRange(startDate, endDate),
+    getHourlySalesDataDateRange(startDate, endDate),
+    getWeeklyRevenueDataDateRange(startDate, endDate),
     getWeeklyRevenueData(),
   ]);
 
@@ -210,18 +225,20 @@ export const getWinningStats = async (): Promise<WinningApiResponse> => {
   const peakHourWindow =
     peakHourData.revenue > 0
       ? formatPeakHourWindow(peakHourData.hour)
-      : { range: "No sales today" };
+      : { range: "No sales in this period" };
 
-  // ── Best day — highest revenue day of the week ───────────────────────────
+  // ── Best revenue day within the selected period ──────────────────────────
   const bestDayData = weeklyData.reduce(
     (best, curr) => (curr.revenue > best.revenue ? curr : best),
     { day: "N/A", revenue: 0 },
   );
 
   const bestDay =
-    bestDayData.revenue > 0 ? bestDayData.day : "No sales this week";
+    bestDayData.revenue > 0
+      ? formatPeriodDate(bestDayData.day)
+      : "No sales in this period";
 
-  // Footer: how much the best day exceeds the average across all 7 days.
+  // Footer: how much the best day exceeds the daily mean for this period.
   const bestDayFooter = (() => {
     if (weeklyData.length === 0 || bestDayData.revenue <= 0) {
       return "No comparison available";
@@ -237,8 +254,9 @@ export const getWinningStats = async (): Promise<WinningApiResponse> => {
 
   // ── Sales streak — consecutive days with sales (min 2) ───────────────────
   const salesStreak = (() => {
-    const today = weeklyData[weeklyData.length - 1];
-    const yesterday = weeklyData[weeklyData.length - 2];
+    const today = streakData[streakData.length - 1];
+    const yesterday = streakData[streakData.length - 2];
+
     const hasTodaySales = today?.revenue > 0;
     const hasYesterdaySales = yesterday?.revenue > 0;
 
@@ -304,6 +322,176 @@ export const getWinningStats = async (): Promise<WinningApiResponse> => {
     bestDay: { value: bestDay, footer: bestDayFooter },
     salesStreak: salesStreak,
   };
+};
+
+// Fetch Top/Popular Products within the selected date range
+export const getTopProductsDateRange = async (
+  startDate?: string,
+  endDate?: string,
+): Promise<TopProduct[]> => {
+  // Default to today when no dates are provided.
+  const today = new Date().toISOString().split("T")[0];
+  const resolvedStartDate = startDate ?? today;
+  const resolvedEndDate = endDate ?? today;
+
+  const reportCheckUrl = `${BASE}/business/report?startDate=${resolvedStartDate}&endDate=${resolvedEndDate}&limit=25`;
+
+  const reportCheckRes = await fetch(reportCheckUrl, {
+    headers: await authHeaders(),
+    cache: "no-store",
+  });
+
+  const reportCheckJson = await safeJson<{
+    data?: { report?: { allBills?: unknown[] } };
+  }>(reportCheckRes);
+
+  const allBills = reportCheckJson?.data?.report?.allBills;
+  const hasReportData = Array.isArray(allBills) && allBills.length > 0;
+
+  if (!hasReportData) {
+    console.log(
+      "[getTopProducts] Report returned empty data — skipping salesByItem.",
+    );
+    return [];
+  }
+
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+
+  const res = await fetch(
+    `${BASE}/business/report/salesByItem?startDate=${resolvedStartDate}&endDate=${resolvedEndDate}&limit=25`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch sales by item: ${res.status}`);
+  }
+
+  const json = await res.json();
+
+  const rawItems: {
+    itemName: string;
+    totalRevenue: number;
+    count: number;
+    netProfit?: number;
+    itemDiscount?: number;
+  }[] = json?.data ?? [];
+
+  // Keep products with actual sales.
+  const itemsWithSales = rawItems.filter(
+    (item) => item.count > 0 && item.totalRevenue > 0,
+  );
+
+  if (itemsWithSales.length === 0) return [];
+
+  // Merge duplicate product entries.
+  const merged = itemsWithSales.reduce<
+    Record<
+      string,
+      {
+        totalRevenue: number;
+        count: number;
+        netProfit: number;
+        itemDiscount: number;
+      }
+    >
+  >((acc, item) => {
+    if (acc[item.itemName]) {
+      acc[item.itemName].totalRevenue += item.totalRevenue;
+      acc[item.itemName].count += item.count;
+      acc[item.itemName].netProfit += item.netProfit ?? 0;
+      acc[item.itemName].itemDiscount += item.itemDiscount ?? 0;
+    } else {
+      acc[item.itemName] = {
+        totalRevenue: item.totalRevenue,
+        count: item.count,
+        netProfit: item.netProfit ?? 0,
+        itemDiscount: item.itemDiscount ?? 0,
+      };
+    }
+
+    return acc;
+  }, {});
+
+  const products = Object.entries(merged).map(([itemName, values]) => ({
+    itemName,
+    ...values,
+  }));
+
+  // Normalize different metrics to a common 0–1 scale.
+  const getNormalizedScore = (
+    value: number,
+    min: number,
+    max: number,
+  ): number => {
+    if (max === min) return 1;
+    return (value - min) / (max - min);
+  };
+
+  const getRange = (key: "count" | "totalRevenue" | "netProfit") => {
+    const values = products.map((product) => product[key]);
+
+    return {
+      min: Math.min(...values),
+      max: Math.max(...values),
+    };
+  };
+
+  const unitsRange = getRange("count");
+  const revenueRange = getRange("totalRevenue");
+  const profitRange = getRange("netProfit");
+
+  // Calculate weighted performance scores.
+  const ranked = products
+    .map((product) => {
+      const unitsScore = getNormalizedScore(
+        product.count,
+        unitsRange.min,
+        unitsRange.max,
+      );
+
+      const revenueScore = getNormalizedScore(
+        product.totalRevenue,
+        revenueRange.min,
+        revenueRange.max,
+      );
+
+      const profitScore = getNormalizedScore(
+        product.netProfit,
+        profitRange.min,
+        profitRange.max,
+      );
+
+      const score = unitsScore * 0.35 + profitScore * 0.45 + revenueScore * 0.2;
+
+      return {
+        ...product,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  return ranked.map(
+    (
+      { itemName, totalRevenue, count, netProfit, itemDiscount, score },
+      index,
+    ) => ({
+      rank: (index + 1) as 1 | 2 | 3,
+      productName: itemName,
+      noOfSale: count,
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      netProfit: Math.round(netProfit * 100) / 100,
+      itemDiscount: Math.round(itemDiscount * 100) / 100,
+      score: Number((score * 100).toFixed(1)),
+    }),
+  );
 };
 
 // Fetch Top/Popular Products of the Day (Today)
@@ -483,6 +671,68 @@ export const getRecentTransactions = async (): Promise<Transaction[]> => {
   return mapBillsToTransactions(data);
 };
 
+// Fetch daily revenue within the selected date range.
+export const getWeeklyRevenueDataDateRange = async (
+  startDate?: string,
+  endDate?: string,
+): Promise<DataPoint[]> => {
+  const today = new Date().toISOString().split("T")[0];
+
+  const resolvedEndDate = endDate ?? today;
+  const resolvedStartDate =
+    startDate ??
+    new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+
+  const res = await fetch(
+    `${BASE}/business/report/compare-sales-by-date?startDate=${resolvedStartDate}&endDate=${resolvedEndDate}`,
+    {
+      headers: {
+        ...(await authHeaders()),
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    },
+  );
+
+  if (!res.ok) throw new Error("Failed to fetch revenue data");
+
+  const json = await res.json();
+
+  const raw: {
+    date: string;
+    totalSales: number;
+    totalRevenue: number;
+  }[] = json?.data ?? [];
+
+  const revenueMap: Record<string, number> = {};
+
+  raw.forEach((item) => {
+    revenueMap[item.date] = item.totalRevenue ?? 0;
+  });
+
+  const result: DataPoint[] = [];
+
+  const current = new Date(`${resolvedStartDate}T12:00:00`);
+  const end = new Date(`${resolvedEndDate}T12:00:00`);
+
+  while (current <= end) {
+    const date = [
+      current.getFullYear(),
+      String(current.getMonth() + 1).padStart(2, "0"),
+      String(current.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    result.push({
+      day: date,
+      revenue: revenueMap[date] ?? 0,
+    });
+
+    current.setDate(current.getDate() + 1);
+  }
+
+  return result;
+};
+
 // fetch Weekly Revenue Data
 export const getWeeklyRevenueData = async (): Promise<DataPoint[]> => {
   // const { startDate, endDate } = getWeekDateRange();
@@ -643,6 +893,40 @@ export const getTodayActivitySnapshot =
       ),
     };
   };
+
+// Fetch hourly sales across the selected date range.
+export const getHourlySalesDataDateRange = async (
+  startDate?: string,
+  endDate?: string,
+): Promise<HourlyData[]> => {
+  const today = new Date().toISOString().split("T")[0];
+
+  const resolvedStartDate = startDate ?? today;
+  const resolvedEndDate = endDate ?? today;
+
+  const res = await fetch(
+    `${BASE}/business/report?startDate=${resolvedStartDate}&endDate=${resolvedEndDate}&limit=25`,
+    {
+      headers: await authHeaders(),
+      cache: "no-store",
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error("Failed to fetch sales report");
+  }
+
+  const json = await res.json();
+
+  const bills = json?.data?.report?.allBills ?? [];
+
+  return formatHourlyData(
+    bills.filter(
+      (bill: { paidAt?: string; isRefunded?: boolean; grandTotal?: number }) =>
+        bill.paidAt && !bill.isRefunded,
+    ),
+  );
+};
 
 // Fetch Hourly Sales of the Day (Today)
 export const getHourlySalesData = async (): Promise<HourlyData[]> => {

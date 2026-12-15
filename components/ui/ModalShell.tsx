@@ -65,6 +65,7 @@ export function OffscreenLayer({ children }: { children: React.ReactNode }) {
 interface ModalShellProps {
   open: boolean;
   onClose: () => void;
+  variant?: "modal" | "drawer";
   title: string;
   subtitle?: string;
   icon?: LucideIcon;
@@ -83,6 +84,7 @@ interface ModalShellProps {
 export default function ModalShell({
   open,
   onClose,
+  variant = "modal",
   title,
   subtitle,
   icon: Icon,
@@ -97,11 +99,28 @@ export default function ModalShell({
   hideHeader = false,
   children,
 }: ModalShellProps) {
+  const isDrawer = variant === "drawer";
   const mounted = useSyncExternalStore(
     subscribeToNothing,
     getClientSnapshot,
     getServerSnapshot,
   );
+
+  const [isRendered, setIsRendered] = useState(false);
+
+  useEffect(() => {
+    if (!isDrawer) return;
+
+    if (open) {
+      setIsRendered(true);
+      return;
+    }
+
+    if (!isRendered) return;
+
+    const timeout = window.setTimeout(() => setIsRendered(false), 300);
+    return () => window.clearTimeout(timeout);
+  }, [open, isDrawer, isRendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,21 +131,33 @@ export default function ModalShell({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, busy, onClose]);
 
-  useLockAppScroll(open);
+  useLockAppScroll(open && !isDrawer);
 
-  if (!open || !mounted) return null;
+  if (!mounted || (isDrawer ? !isRendered : !open)) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4  print:hidden dark:bg-black/70"
-      onClick={() => !busy && onClose()}
+      className={`fixed inset-0 z-50 print:hidden ${
+        isDrawer
+          ? "pointer-events-none flex justify-end"
+          : "pointer-events-auto flex items-center justify-center bg-gray-900/50 p-4 dark:bg-black/70"
+      }`}
+      onClick={!isDrawer ? () => !busy && onClose() : undefined}
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal={!isDrawer}
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full ${maxWidth} overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 duration-200 dark:bg-[#161d2e] dark:ring-white/10`}
+        className={`relative overflow-hidden bg-white shadow-2xl dark:bg-[#161d2e] ${
+          isDrawer
+            ? `pointer-events-auto flex h-full w-[min(88vw,34rem)] flex-col border-l border-slate-200 dark:border-white/10 lg:w-[min(42vw,36rem)] ${
+                open
+                  ? "animate-in slide-in-from-right duration-300"
+                  : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+              }`
+            : `w-full ${maxWidth} rounded-2xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 duration-200 dark:ring-white/10`
+        }`}
       >
         {hideHeader && !busy && (
           <button
@@ -172,13 +203,21 @@ export default function ModalShell({
         )}
 
         <div
-          className={`${bodyMaxHeight} ${bodyMinHeight} overflow-y-auto px-6 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+          className={`${
+            isDrawer
+              ? "min-h-0 flex-1"
+              : `${bodyMaxHeight} ${bodyMinHeight}`
+          } overflow-y-auto px-6 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
         >
           {children}
         </div>
 
         {footer && (
-          <div className="border-t border-gray-100 px-6 py-4 z-1 dark:border-white/10">
+          <div
+            className={`shrink-0 border-t border-gray-100 px-6 py-4 z-1 dark:border-white/10 ${
+              isDrawer ? "bg-gray-50/60 dark:bg-white/5" : ""
+            }`}
+          >
             {footer}
           </div>
         )}

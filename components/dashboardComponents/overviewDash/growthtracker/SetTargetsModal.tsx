@@ -129,6 +129,7 @@ export default function SetTargetsModal({
 
   return (
     <ModalShell
+      variant="drawer"
       open={isOpen}
       onClose={onClose}
       busy={saving}
@@ -207,14 +208,14 @@ export default function SetTargetsModal({
       ) : (
         /* A table rather than stacked cards: the columns now carry headers, and
            dropping the per-row borders and padding takes ~12px off every row. */
-        <div className="max-h-[42vh] overflow-y-auto rounded-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <table className="w-full border-collapse text-sm min-w-[500px]">
-            <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#1b2436]">
-              <tr className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-gray-400 dark:text-[#9aa6bd]">
-                <th className="px-3 py-2 text-left">Month</th>
-                <th className="px-3 py-2 text-right">Actual</th>
-                <th className="px-3 py-2 text-right">Target</th>
-                <th className="px-3 py-2 text-right">Variance</th>
+        <div className="h-full min-h-0 overflow-y-auto rounded-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <table className="w-full border-separate border-spacing-0 text-sm min-w-[500px]">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-slate-50/95 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 shadow-[0_1px_0_0_rgba(148,163,184,0.22)] backdrop-blur-sm dark:bg-[#1b2436]/95 dark:text-[#a9b4c7] dark:shadow-[0_1px_0_0_rgba(255,255,255,0.08)] sm:text-[11px]">
+                <th className="rounded-l-xl px-3 py-3 text-left">Month</th>
+                <th className="px-3 py-3 text-right">Actual</th>
+                <th className="px-3 py-3 text-right">Target</th>
+                <th className="rounded-r-xl px-3 py-3 text-right">Variance</th>
               </tr>
             </thead>
             <tbody>

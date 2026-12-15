@@ -18,6 +18,7 @@ import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol } from "@/utils/helper";
 import { useTableTicket } from "@/hooks/useTableTicket";
 import ChangeTableModal from "@/components/dashboardComponents/liveTables/ChangeTableModal";
+import ModalShell from "@/components/ui/ModalShell";
 
 const STATUS_CONFIG: Record<
   string,
@@ -277,7 +278,7 @@ function TableCard({
 // ── Delete confirmation modal ─────────────────────────────────────────────
 
 function DeleteTableModal({
-  table,
+  table: incomingTable,
   onClose,
   onDeleted,
 }: {
@@ -287,6 +288,17 @@ function DeleteTableModal({
 }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const retainedTable = useRef<LiveTable | null>(incomingTable);
+
+  if (incomingTable) retainedTable.current = incomingTable;
+  const table = incomingTable ?? retainedTable.current;
+  const open = Boolean(incomingTable);
+
+  useEffect(() => {
+    if (!open) return;
+    setDeleting(false);
+    setError(null);
+  }, [open]);
 
   if (!table) return null;
 
@@ -312,57 +324,62 @@ function DeleteTableModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 " onClick={onClose} />
-      <div className="relative w-full max-w-sm overflow-hidden rounded-2xl dark:bg-[#161d2e] border border-[#e3e3e3] bg-white shadow-xl dark:border-white/10">
-        <div className="px-6 py-5">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 dark:bg-red-400/10 dark:border-red-400/25">
-              <Trash2 size={18} className="text-red-600 dark:text-red-400" />
-            </div>
-            <h3 className="text-[15px] text-[#3c4043] dark:text-[#e8ecf4]">
-              Delete table
-            </h3>
-          </div>
-          <p className="mb-5 text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
-            Are you sure you want to delete{" "}
-            <span className="text-[#3c4043] dark:text-[#e8ecf4]">
-              {table.name || `Table ${table.id}`}
-            </span>
-            ? This action cannot be undone.
-          </p>
-
-          {error && (
-            <p className="mb-3 text-xs text-red-600 dark:text-red-400">
-              {error}
-            </p>
-          )}
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer rounded-xl px-5 py-2.5 text-[13px] font-semibold text-gray-600 transition hover:bg-gray-100 dark:text-[#a9b4c7] dark:hover:bg-white/10"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {deleting ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Trash2 size={16} />
-              )}
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
-          </div>
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      variant="drawer"
+      busy={deleting}
+      title="Delete table"
+      subtitle={`Delete ${table.name || `Table ${table.id}`} from the floor plan`}
+      icon={Trash2}
+      iconColor="text-red-600 dark:text-red-400"
+      iconBgColor="bg-red-50 dark:bg-red-400/10"
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={deleting}
+            className="cursor-pointer rounded-xl px-5 py-2.5 text-[13px] font-semibold text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:text-[#a9b4c7] dark:hover:bg-white/10"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={deleting}
+            className="flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {deleting ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Trash2 size={16} />
+            )}
+            {deleting ? "Deleting…" : "Delete"}
+          </button>
         </div>
+      }
+    >
+      <div className="flex min-h-full flex-col justify-center px-1 py-1">
+        <div className="mb-3 flex items-center gap-3">
+          <div className="h-1 w-8 rounded-full bg-red-500" />
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
+            Permanent action
+          </p>
+        </div>
+        <p className="mb-5 text-[13px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
+          Are you sure you want to delete{" "}
+          <span className="text-[#3c4043] dark:text-[#e8ecf4]">
+            {table.name || `Table ${table.id}`}
+          </span>
+          ? This action cannot be undone.
+        </p>
+
+        {error && (
+          <p className="mb-3 text-xs text-red-600 dark:text-red-400">{error}</p>
+        )}
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -387,11 +404,9 @@ export default function GridView({
 }: GridViewProps) {
   const [deleteTarget, setDeleteTarget] = useState<LiveTable | null>(null);
   const [changeTarget, setChangeTarget] = useState<LiveTable | null>(null);
-  const [changeModalKey, setChangeModalKey] = useState(0);
   const [tableStatus, setTableStatus] = useState("all");
 
   const handleOpenChangeTable = (table: LiveTable) => {
-    setChangeModalKey((k) => k + 1);
     setChangeTarget(table);
   };
 
@@ -537,7 +552,6 @@ export default function GridView({
 
       {/* Change table modal */}
       <ChangeTableModal
-        key={changeModalKey}
         open={!!changeTarget}
         currentTable={changeTarget}
         allTables={uniqueTables}

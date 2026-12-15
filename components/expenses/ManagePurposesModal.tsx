@@ -258,6 +258,7 @@ export default function ManagePurposesModal({
     <>
       {/* ── Main manage modal ── */}
       <ModalShell
+        variant="drawer"
         open={open}
         onClose={onClose}
         busy={hasChildModal}
@@ -350,6 +351,7 @@ export default function ManagePurposesModal({
 
       {/* ── Create purpose ── */}
       <ModalShell
+        variant="drawer"
         open={createOpen}
         onClose={() => !creating && setCreateOpen(false)}
         busy={creating}
@@ -400,6 +402,7 @@ export default function ManagePurposesModal({
 
       {/* ── Edit purpose ── */}
       <ModalShell
+        variant="drawer"
         open={editTarget !== null}
         onClose={() => !savingEdit && setEditTarget(null)}
         busy={savingEdit}

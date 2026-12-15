@@ -37,7 +37,6 @@ const WinningStatBox = ({
         className="absolute -top-2 -right-2 opacity-[0.12] text-white"
         aria-hidden="true"
       />
-
       {/* Content */}
       <div className="relative z-10 ">
         <p className="text-[12px] font-semibold text-white/70 uppercase tracking-widest mb-5">
