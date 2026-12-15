@@ -113,5 +113,31 @@ export const POST = async (req: NextRequest) => {
     return response;
   } catch (error) {
     console.error(error);
+
+    // axios rejects on any non-2xx, so an ordinary 401 lands here. Returning
+    // nothing leaves Next with no response to send: it answers 500 with an
+    // empty body, the client's res.json() throws on that, and the form reports
+    // "Network error" for what was really a wrong password. Pass the backend's
+    // own status and reason through instead.
+    if (axios.isAxiosError(error) && error.response) {
+      const body = error.response.data as {
+        message?: string;
+        data?: string | { message?: string };
+      };
+      const message =
+        typeof body?.data === "string"
+          ? body.data
+          : (body?.data?.message ?? body?.message ?? "Invalid credentials");
+
+      return NextResponse.json(
+        { error: message },
+        { status: error.response.status },
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Cannot reach the API server. Please try again." },
+      { status: 502 },
+    );
   }
 };
