@@ -17,12 +17,14 @@ const AddonTable = ({
   addons,
   search,
   onEdit,
+  onDetail,
   onDelete,
   loading = false,
 }: {
   addons: Addon[];
   search: string;
   onEdit: (addon: Addon) => void;
+  onDetail: (addon: Addon) => void;
   onDelete: (id: string) => void;
   loading?: boolean;
 }) => {
@@ -102,7 +104,8 @@ const AddonTable = ({
                 paged.map((addon, idx) => (
                   <tr
                     key={addon._id}
-                    className="border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50/50 dark:border-white/10 dark:hover:bg-white/5"
+                    onClick={() => onDetail(addon)}
+                    className="cursor-pointer border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50/50 dark:border-white/10 dark:hover:bg-white/5"
                   >
                     <td className="py-3 pl-1 text-[11px] font-medium text-gray-400 dark:text-[#7b869b]">
                       #{effectivePage * PAGE_SIZE + idx + 1}
@@ -128,7 +131,10 @@ const AddonTable = ({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onEdit(addon)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onEdit(addon);
+                          }}
                           aria-label={`Edit ${addon.name}`}
                           className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:text-[#7b869b] dark:hover:bg-blue-400/15 dark:hover:text-[#7ba2e3]"
                         >
@@ -137,7 +143,10 @@ const AddonTable = ({
 
                         <button
                           type="button"
-                          onClick={() => onDelete(addon._id)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDelete(addon._id);
+                          }}
                           aria-label={`Delete ${addon.name}`}
                           className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-[#7b869b] dark:hover:bg-red-400/15 dark:hover:text-[#f87171]"
                         >

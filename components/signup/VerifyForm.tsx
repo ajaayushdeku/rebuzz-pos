@@ -305,7 +305,7 @@ export default function VerifyForm() {
 
             {/* Spam folder notice */}
             <p className="text-xs text-gray-400 text-center dark:text-[#7b869b]">
-              Didn&lsquo;t receive the code? Check your{" "}
+              Didn&rsquo;t receive the code? Check your{" "}
               <span className="font-medium text-gray-500 dark:text-[#9aa6bd]">
                 spam folder
               </span>{" "}

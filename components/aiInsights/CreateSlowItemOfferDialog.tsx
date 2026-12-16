@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import ModalShell from "@/components/ui/ModalShell";
+import { OFFER_CREATION_STEP_TONES } from "./offerCreationStepStyles";
 import { OfferFormProvider, useOfferForm } from "@/providers/OfferFormContext";
 import OfferDeal from "@/components/offers/OfferDeal";
 import OfferConditions from "@/components/offers/OfferConditions";
@@ -210,6 +211,7 @@ function SlowItemOfferForm({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={onClose}
       title="Create free-item offer"
@@ -231,7 +233,7 @@ function SlowItemOfferForm({
 
               <div>
                 <p className="font-semibold">
-                  The offer was created, but the insight wasn&lsquo;t updated.
+                  The offer was created, but the insight wasn&rsquo;t updated.
                 </p>
 
                 <p className="mt-1">{completionError}</p>
@@ -328,7 +330,7 @@ function SlowItemOfferForm({
             aria-valuenow={activeStep + 1}
           >
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-300 ease-out"
+              className="h-full rounded-full bg-blue-500 transition-all duration-300 ease-out"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -338,6 +340,7 @@ function SlowItemOfferForm({
             {STEPS.map((step, index) => {
               const isActive = activeStep === index;
               const isComplete = activeStep > index;
+              const tone = OFFER_CREATION_STEP_TONES[index];
 
               return (
                 <button
@@ -350,10 +353,10 @@ function SlowItemOfferForm({
                   <span
                     className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                       isComplete
-                        ? "bg-emerald-500 text-white"
+                        ? tone.complete
                         : isActive
-                          ? "bg-emerald-600 text-white ring-4 ring-emerald-500/10"
-                          : "bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-[#8996aa]"
+                          ? tone.active
+                          : tone.upcoming
                     }`}
                   >
                     {isComplete ? <CheckCircle2 size={15} /> : index + 1}
@@ -361,11 +364,9 @@ function SlowItemOfferForm({
 
                   <span
                     className={`truncate text-xs font-semibold transition ${
-                      isActive
-                        ? "text-emerald-700 dark:text-emerald-300"
-                        : isComplete
-                          ? "text-gray-700 dark:text-gray-300"
-                          : "text-gray-400 dark:text-[#748197]"
+                      isActive || isComplete
+                        ? tone.label
+                        : "text-gray-400 dark:text-[#748197]"
                     }`}
                   >
                     {step.title}
@@ -391,7 +392,7 @@ function SlowItemOfferForm({
 
                 <p className="mt-1.5 max-w-sm text-xs leading-5 text-gray-600 dark:text-[#aab6c9]">
                   Only the insight update needs to be retried. Your offer
-                  won&lsquo;t be duplicated.
+                  won&rsquo;t be duplicated.
                 </p>
               </>
             ) : (
@@ -423,14 +424,8 @@ function SlowItemOfferForm({
             {activeStep === 1 && <OfferWhenItRuns />}
 
             {activeStep === 2 && (
-              <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-                <div className="min-w-0">
-                  <OfferPromoCode />
-                </div>
-
-                {/* <div className="min-w-0 xl:sticky xl:top-0">
-                  <OfferPhonePreview />
-                </div> */}
+              <div className="min-w-0">
+                <OfferPromoCode />
               </div>
             )}
           </div>

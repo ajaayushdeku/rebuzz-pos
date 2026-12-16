@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Copy,
@@ -102,6 +102,30 @@ export default function CustomerRetentionSection({
 
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isHistoryMounted, setIsHistoryMounted] = useState(false);
+  const historyCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (historyCloseTimer.current) clearTimeout(historyCloseTimer.current);
+    },
+    [],
+  );
+
+  const openHistory = () => {
+    if (historyCloseTimer.current) clearTimeout(historyCloseTimer.current);
+    setIsHistoryMounted(true);
+    setIsHistoryOpen(true);
+  };
+
+  const closeHistory = () => {
+    setIsHistoryOpen(false);
+    if (historyCloseTimer.current) clearTimeout(historyCloseTimer.current);
+    historyCloseTimer.current = setTimeout(() => {
+      setIsHistoryMounted(false);
+      historyCloseTimer.current = null;
+    }, 350);
+  };
 
   return (
     <section>
@@ -126,7 +150,7 @@ export default function CustomerRetentionSection({
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setIsHistoryOpen(true)}
+                onClick={openHistory}
                 className="
                   inline-flex shrink-0 items-center gap-2
                   rounded-lg border border-[#e2e6ed]
@@ -177,9 +201,10 @@ export default function CustomerRetentionSection({
         }
       />
 
-      {isHistoryOpen && (
+      {isHistoryMounted && (
         <CustomerRetentionFeedbackHistoryModal
-          onClose={() => setIsHistoryOpen(false)}
+          open={isHistoryOpen}
+          onClose={closeHistory}
         />
       )}
 

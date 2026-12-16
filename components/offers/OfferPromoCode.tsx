@@ -3,6 +3,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import {
+  Check,
   ClipboardList,
   Copy,
   Download,
@@ -21,6 +22,41 @@ import OfferStepCard from "./OfferStepCard";
 import { dealSummary, offerLink } from "./offerDealConfig";
 import { useLoyaltyTiers } from "@/hooks/useLoyaltyTiers";
 import { offerOccasion } from "./festivals";
+
+/**
+ * The copy control that sits inside the right edge of an input.
+ *
+ * Icon only, so it costs the field 36px rather than a whole button's width;
+ * the tick replaces the icon for a moment to say it worked.
+ */
+function InlineCopyButton({
+  onClick,
+  copied,
+  disabled = false,
+  label,
+}: {
+  onClick: () => void;
+  copied: boolean;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={copied ? "Copied" : label}
+      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#9aa0a6] transition-colors hover:bg-amber-50 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#9aa0a6] dark:text-[#9aa6bd] dark:hover:bg-white/10 dark:hover:text-amber-200"
+    >
+      {copied ? (
+        <Check size={14} className="text-emerald-600 dark:text-emerald-400" />
+      ) : (
+        <Copy size={14} />
+      )}
+    </button>
+  );
+}
 
 /**
  * Step 4 — the code customers type at the till, and a plain-English read-back
@@ -130,47 +166,46 @@ export default function OfferPromoCode() {
         icon={Ticket}
         accent="amber"
       >
-        <label className="mb-1.5 block text-[13px] font-medium text-[#3c4043] dark:text-[#e8ecf4]">
+        <label
+          htmlFor="offer-code"
+          className="mb-1.5 block text-[13px] font-medium text-[#3c4043] dark:text-[#e8ecf4]"
+        >
           Code
         </label>
-        {/* The field takes the row on a phone and the buttons share the one
-            below. Side by side, "Generate" and "Copy" came to about 210px of a
-            287px step body and left the code box a stub. */}
-        <div className="flex flex-col gap-2.5 sm:flex-row items-center">
-          <input
-            type="text"
-            value={form.code}
-            // Upper-cased on the way in: a code is read off a receipt and
-            // typed back, and "newyears23" failing to match is not a mistake
-            // worth letting a customer make.
-            onChange={(e) => updateField("code", e.target.value.toUpperCase())}
-            placeholder="NEWYEARS23"
-            className="h-10 sm:h-11 w-full min-w-0 rounded-xl border border-amber-600/25 bg-white/90 px-3.5 font-mono text-sm tracking-wider text-[#3c4043] outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 dark:border-amber-400/20 dark:bg-white/5 dark:text-[#e8ecf4]"
-          />
-
-          {/* Their own row, splitting it evenly — a 44px-tall target that
-              reaches half the width is easier to hit than a shrink-wrapped
-              one pushed against the edge. */}
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              onClick={generate}
-              className="inline-flex flex h-9 sm:h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg sm:rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-[12px] sm:text-[13px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 sm:flex-none dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20"
-            >
-              <Wand2 size={14} />
-              Generate
-            </button>
-
-            <button
-              type="button"
+        {/* The field takes the row on a phone and Generate sits under it.
+            Copy lives inside the field, so the code box keeps nearly the whole
+            width instead of being squeezed by a second button. */}
+        <div className="flex flex-col items-center gap-2.5 sm:flex-row">
+          <div className="relative w-full min-w-0 flex-1">
+            <input
+              id="offer-code"
+              type="text"
+              value={form.code}
+              // Upper-cased on the way in: a code is read off a receipt and
+              // typed back, and "newyears23" failing to match is not a mistake
+              // worth letting a customer make.
+              onChange={(e) =>
+                updateField("code", e.target.value.toUpperCase())
+              }
+              placeholder="NEWYEARS23"
+              className="h-10 w-full min-w-0 rounded-xl border border-amber-600/25 bg-white/90 pl-3.5 pr-11 font-mono text-sm tracking-wider text-[#3c4043] outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 sm:h-11 dark:border-amber-400/20 dark:bg-white/5 dark:text-[#e8ecf4]"
+            />
+            <InlineCopyButton
               onClick={copy}
+              copied={copied}
               disabled={!form.code}
-              className="inline-flex flex h-9 sm:h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg sm:rounded-xl border border-[#dadce0] bg-white px-4 text-[12px] sm:text-[13px] font-semibold text-[#5f6368] transition-colors hover:bg-[#f8f9fa] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none dark:border-white/15 dark:bg-white/5 dark:text-[#a9b4c7] dark:hover:bg-white/5"
-            >
-              <Copy size={14} />
-              {copied ? "Copied" : "Copy"}
-            </button>
+              label="Copy promo code"
+            />
           </div>
+
+          <button
+            type="button"
+            onClick={generate}
+            className="inline-flex h-9 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-[12px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 sm:h-10 sm:w-auto sm:rounded-xl sm:text-[13px] dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20"
+          >
+            <Wand2 size={14} />
+            Generate
+          </button>
         </div>
 
         {/* Share it — link and QR.
@@ -192,21 +227,19 @@ export default function OfferPromoCode() {
           ) : (
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                <div className="relative">
                   <input
                     readOnly
                     value={offerUrl}
+                    aria-label="Offer link"
                     onFocus={(e) => e.currentTarget.select()}
-                    className="h-10 sm:h-11 w-full min-w-0 rounded-xl border border-amber-100 bg-[#f8f9fa] px-3.5 text-[13px] text-[#5f6368] outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 dark:border-amber-400/20 dark:bg-white/5 dark:text-[#a9b4c7]"
+                    className="h-10 w-full min-w-0 rounded-xl border border-amber-100 bg-[#f8f9fa] pl-3.5 pr-11 text-[13px] text-[#5f6368] outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 sm:h-11 dark:border-amber-400/20 dark:bg-white/5 dark:text-[#a9b4c7]"
                   />
-                  <button
-                    type="button"
+                  <InlineCopyButton
                     onClick={copyLink}
-                    className="inline-flex h-9 sm:h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg sm:rounded-xl border border-[#dadce0] bg-white dark:bg-white/5 px-3.5 text-[12px] sm:text-[13px] font-semibold text-[#5f6368] transition-colors hover:bg-[#f8f9fa] dark:hover:bg-white/5 dark:border-white/15 dark:text-[#a9b4c7]"
-                  >
-                    <Copy size={14} />
-                    {linkCopied ? "Copied" : "Copy"}
-                  </button>
+                    copied={linkCopied}
+                    label="Copy link"
+                  />
                 </div>
 
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200 dark:bg-amber-400/10">

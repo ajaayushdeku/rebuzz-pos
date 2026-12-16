@@ -18,7 +18,7 @@ import {
   X,
   RefreshCw,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
@@ -251,6 +251,10 @@ export default function SalesRecommendationsSection({
   const [selectedAction, setSelectedAction] = useState<SelectedAction | null>(
     null,
   );
+  const [actionModalOpen, setActionModalOpen] = useState(false);
+  const actionModalCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const [catalogItemToCreate, setCatalogItemToCreate] =
     useState<SalesRecommendation | null>(null);
@@ -272,11 +276,65 @@ export default function SalesRecommendationsSection({
   const [selectedDiscountId, setSelectedDiscountId] = useState<string | null>(
     null,
   );
+  const [applyDiscountOpen, setApplyDiscountOpen] = useState(false);
+  const applyDiscountCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (applyDiscountCloseTimer.current)
+        clearTimeout(applyDiscountCloseTimer.current);
+      if (actionModalCloseTimer.current)
+        clearTimeout(actionModalCloseTimer.current);
+    },
+    [],
+  );
+
+  const closeApplyDiscount = () => {
+    setApplyDiscountOpen(false);
+    if (applyDiscountCloseTimer.current)
+      clearTimeout(applyDiscountCloseTimer.current);
+    applyDiscountCloseTimer.current = setTimeout(() => {
+      setSelectedDiscount(null);
+      setSelectedDiscountId(null);
+      applyDiscountCloseTimer.current = null;
+    }, 350);
+  };
 
   const [isCheckingDiscounts, setIsCheckingDiscounts] = useState(false);
 
   const [selectedPromotion, setSelectedPromotion] =
     useState<SalesRecommendation | null>(null);
+  const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
+  const promotionDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (promotionDialogCloseTimer.current)
+        clearTimeout(promotionDialogCloseTimer.current);
+    },
+    [],
+  );
+
+  const openPromotionDialog = (item: SalesRecommendation) => {
+    if (promotionDialogCloseTimer.current)
+      clearTimeout(promotionDialogCloseTimer.current);
+    setSelectedPromotion(item);
+    setPromotionDialogOpen(true);
+  };
+
+  const closePromotionDialog = () => {
+    setPromotionDialogOpen(false);
+    if (promotionDialogCloseTimer.current)
+      clearTimeout(promotionDialogCloseTimer.current);
+    promotionDialogCloseTimer.current = setTimeout(() => {
+      setSelectedPromotion(null);
+      promotionDialogCloseTimer.current = null;
+    }, 350);
+  };
 
   const [pendingOfferIds, setPendingOfferIds] = useState<
     Record<string, string>
@@ -309,7 +367,10 @@ export default function SalesRecommendationsSection({
 
     const action = { item, product, actionType };
 
+    if (actionModalCloseTimer.current)
+      clearTimeout(actionModalCloseTimer.current);
     setSelectedAction(action);
+    setActionModalOpen(true);
 
     // Use the AI suggestion as a starting value.
     // The admin must still review and confirm it.
@@ -402,8 +463,11 @@ export default function SalesRecommendationsSection({
           return;
         }
 
+        if (applyDiscountCloseTimer.current)
+          clearTimeout(applyDiscountCloseTimer.current);
         setSelectedDiscount({ item, product });
         setSelectedDiscountId(existingDiscount._id);
+        setApplyDiscountOpen(true);
         return;
       }
 
@@ -434,7 +498,7 @@ export default function SalesRecommendationsSection({
 
     if (item.recommendation.type !== "promotion") return;
 
-    setSelectedPromotion(item);
+    openPromotionDialog(item);
   };
 
   const openCatalogCreation = (item: SalesRecommendation) => {
@@ -462,12 +526,27 @@ export default function SalesRecommendationsSection({
     setCatalogItemToCreate(item);
   };
 
-  const closeActionModal = () => {
-    if (isUpdatingProduct) return;
+  const closeActionModal = useCallback((force = false) => {
+    if (isUpdatingProduct && !force) return;
 
-    setSelectedAction(null);
-    setNewValue("");
-  };
+    setActionModalOpen(false);
+    if (actionModalCloseTimer.current)
+      clearTimeout(actionModalCloseTimer.current);
+    actionModalCloseTimer.current = setTimeout(() => {
+      setSelectedAction(null);
+      setNewValue("");
+      actionModalCloseTimer.current = null;
+    }, 350);
+  }, [isUpdatingProduct]);
+
+  useEffect(() => {
+    if (!actionModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeActionModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [actionModalOpen, closeActionModal]);
 
   const saveCompletion = async (request: PendingCompletion) => {
     await completeMutation.mutateAsync(request);
@@ -572,8 +651,7 @@ export default function SalesRecommendationsSection({
         );
       }
 
-      setSelectedAction(null);
-      setNewValue("");
+      closeActionModal(true);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -1247,22 +1325,17 @@ export default function SalesRecommendationsSection({
       {/* Update price / cost modal */}
       {selectedAction && (
         <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeActionModal();
-            }
-          }}
+          className="pointer-events-none fixed inset-0 z-[120] flex justify-end"
         >
           <div
             role="dialog"
-            aria-modal="true"
+            aria-modal="false"
             aria-labelledby="sales-action-modal-title"
-            className="
-              w-full max-w-md overflow-hidden rounded-2xl
-              border border-[#e2e6ed] bg-white shadow-xl
-              dark:border-white/10 dark:bg-[#161d2e]
-            "
+            className={`pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-l border-[#e2e6ed] bg-white shadow-2xl dark:border-white/10 dark:bg-[#161d2e] sm:w-[min(88vw,34rem)] lg:w-[min(42vw,36rem)] ${
+              actionModalOpen
+                ? "animate-in slide-in-from-right duration-300"
+                : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+            }`}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#edf0f4] px-5 py-4 dark:border-white/10">
               <div className="flex min-w-0 items-center gap-3">
@@ -1289,7 +1362,7 @@ export default function SalesRecommendationsSection({
 
               <button
                 type="button"
-                onClick={closeActionModal}
+                onClick={() => closeActionModal()}
                 disabled={isUpdatingProduct}
                 aria-label="Close modal"
                 className="rounded-lg p-1.5 text-[#8993a3] transition hover:bg-[#f3f5f8] hover:text-[#344054] disabled:opacity-50 dark:hover:bg-white/5 dark:hover:text-white"
@@ -1298,7 +1371,7 @@ export default function SalesRecommendationsSection({
               </button>
             </div>
 
-            <div className="space-y-4 px-5 py-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               <div className="rounded-xl border border-cyan-200/70 bg-cyan-50/60 p-3 dark:border-cyan-400/15 dark:bg-cyan-400/[0.06]">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
                   Recommendation
@@ -1390,10 +1463,10 @@ export default function SalesRecommendationsSection({
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#edf0f4] px-5 py-3.5 dark:border-white/10">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[#edf0f4] px-5 py-3.5 dark:border-white/10">
               <button
                 type="button"
-                onClick={closeActionModal}
+                onClick={() => closeActionModal()}
                 disabled={isUpdatingProduct}
                 className="
                   rounded-lg border border-[#e2e6ed] bg-white
@@ -1472,14 +1545,17 @@ export default function SalesRecommendationsSection({
           selectedDiscount?.item.recommendation.suggestedDiscount?.type
         }
         onCreated={(discountId) => {
+          if (applyDiscountCloseTimer.current)
+            clearTimeout(applyDiscountCloseTimer.current);
           setSelectedDiscountId(discountId);
+          setApplyDiscountOpen(true);
         }}
       />
 
       {/* Apply discount to the POS product */}
       {selectedDiscount && selectedDiscountId && (
         <ApplySlowItemDiscountDialog
-          open
+          open={applyDiscountOpen}
           productId={selectedDiscount.product.id}
           productName={selectedDiscount.product.name}
           discountId={selectedDiscountId}
@@ -1487,10 +1563,7 @@ export default function SalesRecommendationsSection({
           periodId={periodId}
           promptVersion={promptVersion}
           suggestionId={selectedDiscount.item.id}
-          onClose={() => {
-            setSelectedDiscount(null);
-            setSelectedDiscountId(null);
-          }}
+          onClose={closeApplyDiscount}
           onSaveCompletion={async () => {
             await completeMutation.mutateAsync({
               kind: periodKind,
@@ -1508,8 +1581,9 @@ export default function SalesRecommendationsSection({
       {/* Create whole-order promotion offer */}
       {selectedPromotion && (
         <CreateSalesRecommendationOfferDialog
-          open
-          onClose={() => setSelectedPromotion(null)}
+          key={selectedPromotion.id}
+          open={promotionDialogOpen}
+          onClose={closePromotionDialog}
           recommendationTitle={selectedPromotion.recommendation.title}
           kind={periodKind}
           periodId={periodId}
@@ -1529,7 +1603,7 @@ export default function SalesRecommendationsSection({
               return next;
             });
 
-            setSelectedPromotion(null);
+            closePromotionDialog();
           }}
         />
       )}

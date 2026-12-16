@@ -13,7 +13,6 @@ import {
 } from "@/services/apiLoyaltyPoint";
 import { useInvoiceTicket } from "./useInvoiceTicket";
 import { formatCurrencySymbol } from "@/utils/helper";
-import { useLockAppScroll } from "@/hooks/useLockAppScroll";
 
 interface RecordPaymentModalProps {
   open: boolean;
@@ -28,7 +27,7 @@ const PAYMENT_METHODS = [
   { value: "Qr Payment", label: "QR", icon: QrCode },
 ] as const;
 
-/** One line of the amount breakdown. Keeps every row on the same grid. */
+/** One line of the amount breakdown. */
 function SummaryRow({
   label,
   value,
@@ -53,10 +52,10 @@ function SummaryRow({
   );
 }
 
-/** Small uppercase section heading used across the modal. */
+/** Small uppercase section heading. */
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-gray-600  dark:text-[#9aa6bd]">
+    <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-gray-600 dark:text-[#9aa6bd]">
       {children}
     </span>
   );
@@ -74,44 +73,76 @@ export default function RecordPaymentModal({
   const { invoice, customerProfile } = useInvoiceTicket(invoiceNo, open);
 
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [isRendered, setIsRendered] = useState(false);
 
   const [loyaltySettings, setLoyaltySettings] =
     useState<LoyaltyPointSettings | null>(null);
+
   const [redeemEnabled, setRedeemEnabled] = useState(false);
   const [redeemPoints, setRedeemPoints] = useState<number>(0);
   const [redeemError, setRedeemError] = useState("");
+
   const [discountType, setDiscountType] = useState<"fixed" | "percentage">(
     "fixed",
   );
+
   const [discountError, setDiscountError] = useState("");
   const [isRecordingPayment, setIsRecordingPayment] = useState(false);
+
   const [paymentData, setPaymentData] = useState({
     amount: 0,
     discount: 0,
     method: "cash",
   });
 
-  // Escape closes the modal; lock background scroll while it's open.
+  // Client mounting.
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Keep the drawer mounted briefly after closing
+  // so its exit transition can complete.
+  useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      return;
+    }
+
+    if (!isRendered) return;
+
+    const timeout = window.setTimeout(() => setIsRendered(false), 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [open, isRendered]);
+
+  // Escape closes the drawer, but not during payment recording.
   useEffect(() => {
     if (!open) return;
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !isRecordingPayment) {
+        onClose();
+      }
     };
+
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
 
-  useLockAppScroll(open);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose, isRecordingPayment]);
 
-  // Reset form & load loyalty settings whenever the modal opens for an invoice.
+  // Reset form & load loyalty settings whenever the drawer
+  // opens for an invoice.
   useEffect(() => {
     if (!open) return;
+
     setPaymentData({
       amount: invoice?.grandTotal || 0,
       discount: invoice?.discount ?? 0,
       method: "cash",
     });
+
     setRedeemEnabled(false);
     setRedeemPoints(0);
     setRedeemError("");
@@ -122,6 +153,7 @@ export default function RecordPaymentModal({
       try {
         const response = await fetchLoyaltyPointSettings();
         const data = response && "data" in response ? response.data : response;
+
         setLoyaltySettings(data as LoyaltyPointSettings);
       } catch {
         console.error("Failed to fetch loyalty settings");
@@ -129,7 +161,8 @@ export default function RecordPaymentModal({
     })();
   }, [open, invoice?.grandTotal, invoice?.discount]);
 
-  // ── Derived calculations ──────────────────────────────────────────────────
+  // ── Derived calculations ─────────────────────────────────────
+
   const subtotalBeforeTax = invoice?.total ?? 0;
 
   type ProductForTax = {
@@ -137,7 +170,10 @@ export default function RecordPaymentModal({
     taxAmount?: number;
     quantity?: number;
   };
-  type ItemGroupForTax = { item?: ProductForTax[] };
+
+  type ItemGroupForTax = {
+    item?: ProductForTax[];
+  };
 
   const taxAmount =
     invoice?.items?.reduce((groupSum: number, group: ItemGroupForTax) => {
@@ -150,6 +186,7 @@ export default function RecordPaymentModal({
               : 0)
           );
         }, 0) ?? 0;
+
       return groupSum + groupTax;
     }, 0) ?? 0;
 
@@ -158,8 +195,10 @@ export default function RecordPaymentModal({
   const computedDiscountAmount = (() => {
     if (discountType === "percentage") {
       const pct = Math.min(100, Math.max(0, paymentData.discount));
+
       return (subtotalBeforeTax * pct) / 100;
     }
+
     return paymentData.discount;
   })();
 
@@ -186,8 +225,14 @@ export default function RecordPaymentModal({
   const money = (n: number) =>
     formatCurrencySymbol(n, currency.symbol, currency.locale);
 
+  // ── Discount handling ────────────────────────────────────────
+
   const handleDiscountChange = (value: number) => {
-    setPaymentData((prev) => ({ ...prev, discount: value }));
+    setPaymentData((prev) => ({
+      ...prev,
+      discount: value,
+    }));
+
     if (discountType === "percentage" && (value < 0 || value > 100)) {
       setDiscountError("Percentage must be between 0 and 100.");
     } else if (discountType === "fixed" && value > subtotalBeforeTax) {
@@ -197,8 +242,11 @@ export default function RecordPaymentModal({
     }
   };
 
+  // ── Loyalty handling ─────────────────────────────────────────
+
   const handleRedeemChange = (value: number) => {
     setRedeemPoints(value);
+
     if (value > (customerProfile?.loyaltyPoint ?? 0)) {
       setRedeemError("Exceeds your available loyalty points.");
     } else if (value > maxRedeemablePoints) {
@@ -212,8 +260,13 @@ export default function RecordPaymentModal({
     }
   };
 
+  // ── Record payment ───────────────────────────────────────────
+
   const handleRecordPayment = async () => {
-    if (!invoice || discountError || redeemError || isRecordingPayment) return;
+    if (!invoice || discountError || redeemError || isRecordingPayment) {
+      return;
+    }
+
     setIsRecordingPayment(true);
 
     const formattedDate = new Date()
@@ -261,15 +314,23 @@ export default function RecordPaymentModal({
     }
 
     const refresh = () => {
-      queryClient.invalidateQueries({ queryKey: ["ticket", String(ticketId)] });
-      queryClient.invalidateQueries({ queryKey: ["bill-detail", ticketId] });
+      queryClient.invalidateQueries({
+        queryKey: ["ticket", String(ticketId)],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["bill-detail", ticketId],
+      });
+
       onSuccess?.();
     };
 
     try {
       const paymentRes = await fetch(`/api/tickets/${ticketId}/payment`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(paymentPayload),
       });
 
@@ -277,6 +338,7 @@ export default function RecordPaymentModal({
 
       if (paymentResult.status !== "success") {
         const errorMsg = paymentResult.data?.invoice_number || "Payment failed";
+
         toast.error(errorMsg);
         return;
       }
@@ -292,16 +354,21 @@ export default function RecordPaymentModal({
 
         const redeemRes = await fetch("/api/tickets/redeem", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify(redeemPayload),
         });
+
         const redeemResult = await redeemRes.json();
 
         if (redeemResult?.response?.status !== "success") {
           toast.error(
             "Payment recorded but failed to redeem loyalty points. Please contact support.",
           );
+
           console.error("Redeem failed:", redeemResult);
+
           refresh();
           onClose();
           return;
@@ -309,6 +376,7 @@ export default function RecordPaymentModal({
 
         const redeemedAmount =
           redeemResult?.response?.data?.redeemedAmount ?? redeemPoints;
+
         toast.success(
           `Payment recorded! ${redeemedAmount} loyalty points redeemed.`,
         );
@@ -326,41 +394,40 @@ export default function RecordPaymentModal({
     }
   };
 
-  if (!open || !mounted) return null;
+  if (!isRendered || !mounted) return null;
 
   const disabled =
     !invoice || !!discountError || !!redeemError || isRecordingPayment;
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4 dark:bg-black/70"
-      onClick={onClose}
-    >
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end">
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-label="Record payment"
-        className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-[#161d2e] dark:ring-white/10 animate-in fade-in-0 zoom-in-95 duration-200"
+        className={`pointer-events-auto relative flex h-full w-[min(88vw,34rem)] flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#161d2e] lg:w-[min(42vw,36rem)] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}
-        <div className="flex items-start justify-between border-b border-gray-100 px-6 py-4 dark:border-white/10">
+        <header className="flex shrink-0 items-start justify-between border-b border-gray-100 px-6 py-4 dark:border-white/10">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-400/10">
-              <HandCoins
-                size={16}
-                className="text-blue-600 dark:text-blue-300"
-              />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-blue-300">
+              <HandCoins size={16} />
             </div>
+
             <div className="min-w-0">
-              <h3 className="flex items-center gap-1.5 text-[13px] sm:text-[15px] font-normal text-[#3c4043] dark:text-[#e8ecf4]">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-normal text-[#3c4043] dark:text-[#e8ecf4] sm:text-[15px]">
                 Record payment
               </h3>
-              <p className="mt-0.5 text-[11px] sm:text-xs tracking-wide text-[#9aa0a6] dark:text-[#9aa6bd]">
-                {" "}
-                {invoice?.invoice != null && (
-                  <p className="tabular-nums">Invoice #{invoice.invoice}</p>
-                )}
+
+              <p className="mt-0.5 max-w-xl truncate text-[11px] tracking-wide text-[#9aa0a6] dark:text-[#9aa6bd] sm:text-xs">
+                {invoice?.invoice != null
+                  ? `Invoice #${invoice.invoice}`
+                  : "Complete payment details"}
               </p>
             </div>
           </div>
@@ -368,15 +435,16 @@ export default function RecordPaymentModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isRecordingPayment}
             aria-label="Close"
-            className="-mr-1.5 -mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-[#e8ecf4] dark:hover:bg-white/10 dark:text-[#9aa6bd]"
+            className="-mr-1.5 -mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#9aa6bd] dark:hover:bg-white/10 dark:hover:text-[#e8ecf4]"
           >
             <X size={16} strokeWidth={2.2} />
           </button>
-        </div>
+        </header>
 
         {/* ── Content ── */}
-        <div className="max-h-[65vh] overflow-y-auto px-6 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {!invoice ? (
             <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-gray-400 dark:text-[#9aa6bd]">
               <Loader2 size={15} className="animate-spin" />
@@ -385,8 +453,9 @@ export default function RecordPaymentModal({
           ) : (
             <div className="space-y-6">
               {/* Amount due + breakdown */}
-              <div className="rounded-xl border border-gray-100 bg-gray-50/70 dark:bg-white/5 px-4 py-4 dark:border-white/10">
+              <div className="rounded-xl border border-gray-100 bg-gray-50/70 px-4 py-4 dark:border-white/10 dark:bg-white/5">
                 <SectionLabel>Amount due</SectionLabel>
+
                 <p className="mt-1.5 text-[30px] font-semibold leading-none tracking-tight text-gray-900 tabular-nums dark:text-[#e8ecf4]">
                   {money(finalPayable)}
                 </p>
@@ -397,6 +466,7 @@ export default function RecordPaymentModal({
                     value={money(subtotalBeforeTax)}
                     tone="debit"
                   />
+
                   {isTaxApplied && (
                     <SummaryRow
                       label="Tax"
@@ -404,6 +474,7 @@ export default function RecordPaymentModal({
                       tone="debit"
                     />
                   )}
+
                   {computedDiscountAmount > 0 && (
                     <SummaryRow
                       label={
@@ -415,6 +486,7 @@ export default function RecordPaymentModal({
                       tone="credit"
                     />
                   )}
+
                   {redeemEnabled && redeemPoints > 0 && !redeemError && (
                     <SummaryRow
                       label={`Loyalty (${redeemPoints} pts)`}
@@ -428,21 +500,26 @@ export default function RecordPaymentModal({
               {/* Payment method */}
               <div>
                 <SectionLabel>Payment method</SectionLabel>
+
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {PAYMENT_METHODS.map(({ value, label, icon: Icon }) => {
                     const active = paymentData.method === value;
+
                     return (
                       <button
                         key={value}
                         type="button"
                         onClick={() =>
-                          setPaymentData((prev) => ({ ...prev, method: value }))
+                          setPaymentData((prev) => ({
+                            ...prev,
+                            method: value,
+                          }))
                         }
                         aria-pressed={active}
                         className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                           active
-                            ? "border-blue-600 bg-blue-50 text-blue-700 dark:text-blue-300 dark:bg-blue-400/10"
-                            : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:bg-transparent dark:hover:border-white/25 dark:hover:bg-white/5 dark:border-white/15 dark:text-[#a9b4c7]"
+                            ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300"
+                            : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:border-white/15 dark:bg-transparent dark:text-[#a9b4c7] dark:hover:border-white/25 dark:hover:bg-white/5"
                         }`}
                       >
                         <Icon
@@ -465,11 +542,18 @@ export default function RecordPaymentModal({
               <div>
                 <div className="flex items-center justify-between">
                   <SectionLabel>Discount</SectionLabel>
+
                   <div className="flex rounded-lg border border-gray-200 p-0.5 dark:border-white/15">
                     {(
                       [
-                        { key: "fixed", label: currency.symbol },
-                        { key: "percentage", label: "%" },
+                        {
+                          key: "fixed",
+                          label: currency.symbol,
+                        },
+                        {
+                          key: "percentage",
+                          label: "%",
+                        },
                       ] as const
                     ).map(({ key, label }) => (
                       <button
@@ -477,7 +561,12 @@ export default function RecordPaymentModal({
                         type="button"
                         onClick={() => {
                           setDiscountType(key);
-                          setPaymentData((prev) => ({ ...prev, discount: 0 }));
+
+                          setPaymentData((prev) => ({
+                            ...prev,
+                            discount: 0,
+                          }));
+
                           setDiscountError("");
                         }}
                         aria-pressed={discountType === key}
@@ -507,12 +596,11 @@ export default function RecordPaymentModal({
                     placeholder={
                       discountType === "percentage" ? "e.g. 10" : "e.g. 50"
                     }
-                    className={`w-full rounded-xl border bg-white dark:bg-white/5 px-3.5 py-2.5 pr-10 text-[13px] tabular-nums outline-none transition focus:ring-2 focus:ring-blue-500/40 ${
+                    className={`w-full rounded-xl border bg-white px-3.5 py-2.5 pr-10 text-[13px] tabular-nums outline-none transition focus:ring-2 focus:ring-blue-500/40 dark:bg-white/5 ${
                       discountError
-                        ? "border-red-300 focus:border-red-400 dark:focus:border-red-400/60 dark:border-red-400/40"
+                        ? "border-red-300 focus:border-red-400 dark:border-red-400/40 dark:focus:border-red-400/60"
                         : "border-gray-300 focus:border-blue-500 dark:border-white/15"
-                    }
-                    appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]`}
+                    } appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]`}
                     onKeyDown={(e) => {
                       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                         e.preventDefault();
@@ -522,6 +610,7 @@ export default function RecordPaymentModal({
                       e.currentTarget.blur();
                     }}
                   />
+
                   <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[13px] text-gray-400 dark:text-[#9aa6bd]">
                     {discountType === "percentage" ? "%" : currency.symbol}
                   </span>
@@ -550,11 +639,13 @@ export default function RecordPaymentModal({
                       <p className="text-[13px] font-medium text-gray-900 dark:text-[#e8ecf4]">
                         Redeem loyalty points
                       </p>
+
                       <p className="mt-0.5 text-[11px] text-gray-500 tabular-nums dark:text-[#9aa6bd]">
                         {(customerProfile.loyaltyPoint ?? 0).toFixed(2)} pts
                         available
                       </p>
                     </div>
+
                     <button
                       type="button"
                       disabled={!canRedeem}
@@ -599,6 +690,7 @@ export default function RecordPaymentModal({
                         <label className="text-[11px] text-gray-500 dark:text-[#9aa6bd]">
                           Points to redeem
                         </label>
+
                         <button
                           type="button"
                           onClick={() =>
@@ -611,6 +703,7 @@ export default function RecordPaymentModal({
                           Use max ({maxRedeemablePoints.toFixed(0)} points)
                         </button>
                       </div>
+
                       <input
                         type="number"
                         min={0}
@@ -620,11 +713,11 @@ export default function RecordPaymentModal({
                           handleRedeemChange(Number(e.target.value))
                         }
                         placeholder="0"
-                        className={`w-full rounded-xl border bg-white dark:bg-white/5 px-3.5 py-2.5 text-[13px] tabular-nums outline-none transition focus:ring-2 focus:ring-blue-400/40 ${
+                        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13px] tabular-nums outline-none transition focus:ring-2 focus:ring-blue-400/40 dark:bg-white/5 ${
                           redeemError
-                            ? "border-red-300 focus:border-red-400 dark:focus:border-red-400/60 dark:border-red-400/40"
-                            : "border-gray-200 focus:border-blue-400 dark:focus:border-blue-400/60 dark:border-white/15"
-                        }appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]`}
+                            ? "border-red-300 focus:border-red-400 dark:border-red-400/40 dark:focus:border-red-400/60"
+                            : "border-gray-200 focus:border-blue-400 dark:border-white/15 dark:focus:border-blue-400/60"
+                        } appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]`}
                         onKeyDown={(e) => {
                           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                             e.preventDefault();
@@ -634,6 +727,7 @@ export default function RecordPaymentModal({
                           e.currentTarget.blur();
                         }}
                       />
+
                       {redeemError ? (
                         <p className="text-[11px] text-red-500 dark:text-red-300">
                           {redeemError}
@@ -654,44 +748,33 @@ export default function RecordPaymentModal({
         </div>
 
         {/* ── Footer ── */}
-        <div className="border-t border-gray-100 px-6 py-4 dark:border-white/10">
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/5">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-gray-400 dark:text-[#7b869b]">
+              Total payable
+            </p>
+
+            <p className="mt-0.5 truncate text-[15px] font-semibold tabular-nums text-gray-900 dark:text-[#e8ecf4]">
+              {money(finalPayable)}
+            </p>
+          </div>
+
           <button
             type="button"
             onClick={handleRecordPayment}
             disabled={disabled}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[13px] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-[12px] font-bold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[13px]"
           >
             {isRecordingPayment ? (
               <>
-                <svg
-                  className="animate-spin h-4 w-4 text-white"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v8z"
-                  />
-                </svg>
-                Recording Payment...
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Recording...
               </>
             ) : (
-              <>
-                Confirm &amp; Pay
-                <span className="tabular-nums">{money(finalPayable)}</span>
-              </>
+              <>Confirm &amp; Pay</>
             )}
           </button>
-        </div>
+        </footer>
       </div>
     </div>,
     document.body,

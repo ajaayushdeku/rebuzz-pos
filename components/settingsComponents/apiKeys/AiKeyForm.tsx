@@ -364,7 +364,7 @@ export default function AiKeyForm({ provider }: { provider: AiProvider }) {
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
 
               <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
-                When enabled, requests may use this provider&lsquo;s API quota
+                When enabled, requests may use this provider&rsquo;s API quota
                 or paid credits. Only enable providers you are comfortable using
                 automatically.
               </p>

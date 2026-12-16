@@ -201,6 +201,7 @@ export default function ApplySlowItemDiscountDialog({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={handleClose}
       busy={isBusy}

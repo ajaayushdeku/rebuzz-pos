@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -172,6 +172,28 @@ export default function SlowItemsSection({
   const [selectedDiscountItem, setSelectedDiscountItem] = useState<
     (DiscountItem & { discountId: string }) | null
   >(null);
+  const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
+  const discountDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (discountDialogCloseTimer.current)
+        clearTimeout(discountDialogCloseTimer.current);
+    },
+    [],
+  );
+
+  const closeDiscountDialog = () => {
+    setDiscountDialogOpen(false);
+    if (discountDialogCloseTimer.current)
+      clearTimeout(discountDialogCloseTimer.current);
+    discountDialogCloseTimer.current = setTimeout(() => {
+      setSelectedDiscountItem(null);
+      discountDialogCloseTimer.current = null;
+    }, 350);
+  };
 
   const [itemForDiscount, setItemForDiscount] = useState<DiscountItem | null>(
     null,
@@ -181,6 +203,27 @@ export default function SlowItemsSection({
   const [freebieItem, setFreebieItem] = useState<SlowItemInsight | null>(null);
 
   const [isFreebieDialogOpen, setIsFreebieDialogOpen] = useState(false);
+  const freebieDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (freebieDialogCloseTimer.current)
+        clearTimeout(freebieDialogCloseTimer.current);
+    },
+    [],
+  );
+
+  const closeFreebieDialog = () => {
+    setIsFreebieDialogOpen(false);
+    if (freebieDialogCloseTimer.current)
+      clearTimeout(freebieDialogCloseTimer.current);
+    freebieDialogCloseTimer.current = setTimeout(() => {
+      setFreebieItem(null);
+      freebieDialogCloseTimer.current = null;
+    }, 350);
+  };
 
   // Retain created offer IDs so completion can be retried without
   // creating another offer.
@@ -215,6 +258,8 @@ export default function SlowItemsSection({
   );
 
   const handleFreebieSuggestion = (item: SlowItemInsight) => {
+    if (freebieDialogCloseTimer.current)
+      clearTimeout(freebieDialogCloseTimer.current);
     setFreebieItem(item);
     setIsFreebieDialogOpen(true);
   };
@@ -542,12 +587,14 @@ export default function SlowItemsSection({
         discountName.trim().toLowerCase(),
     );
 
-    console.log("Existing Discount Name:", discountName);
-    console.log("Existing Discount id:", existingDiscount);
+    // console.log("Existing Discount Name:", discountName);
+    // console.log("Existing Discount id:", existingDiscount);
 
     if (existingDiscount) {
       // Reuse the existing discount directly.
       setItemForDiscount(null);
+      if (discountDialogCloseTimer.current)
+        clearTimeout(discountDialogCloseTimer.current);
 
       setSelectedDiscountItem({
         productId: item.productId,
@@ -559,6 +606,7 @@ export default function SlowItemsSection({
         promptVersion,
         suggestionId: item.id,
       });
+      setDiscountDialogOpen(true);
 
       return;
     }
@@ -1201,7 +1249,7 @@ export default function SlowItemsSection({
         <CreateSlowItemOfferDialog
           key={freebieItem.id}
           open={isFreebieDialogOpen}
-          onClose={() => setIsFreebieDialogOpen(false)}
+          onClose={closeFreebieDialog}
           item={freebieItem}
           kind={kind}
           periodId={periodId}
@@ -1226,8 +1274,7 @@ export default function SlowItemsSection({
               return next;
             });
 
-            setIsFreebieDialogOpen(false);
-            setFreebieItem(null);
+            closeFreebieDialog();
           }}
         />
       )}
@@ -1245,10 +1292,13 @@ export default function SlowItemsSection({
           onCreated={(discountId) => {
             console.log("ID received from CreateDiscountDialog:", discountId);
 
+            if (discountDialogCloseTimer.current)
+              clearTimeout(discountDialogCloseTimer.current);
             setSelectedDiscountItem({
               ...itemForDiscount,
               discountId,
             });
+            setDiscountDialogOpen(true);
 
             setItemForDiscount(null);
           }}
@@ -1258,8 +1308,8 @@ export default function SlowItemsSection({
       {/* Existing discount application dialog. */}
       {selectedDiscountItem && (
         <ApplySlowItemDiscountDialog
-          open={true}
-          onClose={() => setSelectedDiscountItem(null)}
+          open={discountDialogOpen}
+          onClose={closeDiscountDialog}
           onApplied={() => {
             setCompletedDiscountIds((previous) => {
               const next = new Set(previous);

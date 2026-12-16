@@ -1081,7 +1081,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
             </p>
 
             <p className="mt-0.5 text-[12px] text-amber-800 dark:text-amber-300">
-              Couldn&lsquo;t save the Added status for &ldquo;
+              Couldn&rsquo;t save the Added status for &ldquo;
               {pendingSuggestionStatus.itemName}&rdquo;. Retry without creating
               another{" "}
               {pendingSuggestionStatus.entityType === "product"

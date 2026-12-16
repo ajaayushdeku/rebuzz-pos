@@ -34,6 +34,7 @@ const OfferTable = ({
   offers,
   search,
   onEdit,
+  onDetail,
   onDelete,
   onToggle,
   loading = false,
@@ -42,6 +43,7 @@ const OfferTable = ({
   offers: Offer[];
   search: string;
   onEdit: (offer: Offer) => void;
+  onDetail: (offer: Offer) => void;
   onDelete: (id: string) => void;
   onToggle: (offer: Offer) => void;
   loading?: boolean;
@@ -145,7 +147,8 @@ const OfferTable = ({
                 return (
                   <tr
                     key={offer._id}
-                    className="border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50/50 dark:border-white/10 dark:hover:bg-white/5"
+                    onClick={() => onDetail(offer)}
+                    className="border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50/50 dark:border-white/10 dark:hover:bg-white/5 cursor-pointer"
                   >
                     <td className="pl-2 py-3 text-[11px] font-medium text-gray-400 dark:text-[#7b869b]">
                       #{effectivePage * PAGE_SIZE + idx + 1}
@@ -212,7 +215,10 @@ const OfferTable = ({
                     <td className="py-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onToggle(offer)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onToggle(offer);
+                        }}
                         disabled={busy}
                         title={
                           offer.enabled
@@ -253,7 +259,10 @@ const OfferTable = ({
                         <button
                           type="button"
                           aria-label={`Edit ${offer.name}`}
-                          onClick={() => onEdit(offer)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onEdit(offer);
+                          }}
                           className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:text-[#7b869b] dark:hover:bg-blue-400/15 dark:hover:text-[#7ba2e3]"
                         >
                           <Edit3 size={13} />
@@ -261,7 +270,10 @@ const OfferTable = ({
                         <button
                           type="button"
                           aria-label={`Delete ${offer.name}`}
-                          onClick={() => onDelete(offer._id)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDelete(offer._id);
+                          }}
                           className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-[#7b869b] dark:hover:bg-red-400/15 dark:hover:text-[#f87171]"
                         >
                           <Trash2 size={13} />

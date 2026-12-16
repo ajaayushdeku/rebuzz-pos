@@ -404,7 +404,7 @@ const LoginPage = () => {
           </h2>
 
           <p className="mt-2 max-w-xs text-center text-sm text-gray-500 dark:text-[#9aa6bd]">
-            Your account is ready. We&lsquo;re getting everything set up for
+            Your account is ready. We&rsquo;re getting everything set up for
             you.
           </p>
         </div>

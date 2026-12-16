@@ -55,7 +55,7 @@ export default function HomeHero({ token }: { token?: string }) {
         <div className="lg:col-span-6">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#244074]/25 bg-[#244074]/10 px-3 py-1 text-xs font-semibold text-[#244074] dark:text-[#7ba2e3]">
             <Zap size={11} />
-            Built for Nepal&lsquo;s businesses
+            Built for Nepal&rsquo;s businesses
           </span>
 
           <div className="mt-5 flex flex-col items-left gap-0.5">

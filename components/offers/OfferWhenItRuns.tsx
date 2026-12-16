@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -104,6 +104,30 @@ export default function OfferWhenItRuns() {
   // Which calendar is open, if any. One piece of state rather than two
   // booleans, so both can never be open at once.
   const [calendar, setCalendar] = useState<CalendarSystem | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (calendarCloseTimer.current) clearTimeout(calendarCloseTimer.current);
+    },
+    [],
+  );
+
+  const openCalendar = (system: CalendarSystem) => {
+    if (calendarCloseTimer.current) clearTimeout(calendarCloseTimer.current);
+    setCalendar(system);
+    setCalendarOpen(true);
+  };
+
+  const closeCalendar = () => {
+    setCalendarOpen(false);
+    if (calendarCloseTimer.current) clearTimeout(calendarCloseTimer.current);
+    calendarCloseTimer.current = setTimeout(() => {
+      setCalendar(null);
+      calendarCloseTimer.current = null;
+    }, 350);
+  };
 
   /**
    * Take a holiday's dates from the calendar.
@@ -121,7 +145,7 @@ export default function OfferWhenItRuns() {
         ? { festival: event.festivalId, customFestival: "" }
         : { festival: "", customFestival: event.label }),
     });
-    setCalendar(null);
+    closeCalendar();
     toast.success(`Dates set to ${event.label}`);
   };
 
@@ -420,7 +444,7 @@ export default function OfferWhenItRuns() {
             </div>
 
             <div className="rounded-2xl max-h-[10rem] overflow-y-auto scrollbar-hide border border-rose-100/80 bg-white/70 p-2.5 shadow-sm shadow-rose-900/[0.03] dark:border-rose-400/15 dark:bg-black/10 sm:p-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 sm:gap-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-4 sm:gap-2.5">
                 {FESTIVALS.map((f) => {
                   const active = form.festival === f.id;
                   return (
@@ -489,7 +513,7 @@ export default function OfferWhenItRuns() {
               <div className="flex w-full items-center gap-0.5 rounded-lg border border-border bg-white p-0.5 dark:bg-white/5 dark:ring-1 dark:ring-white/10 sm:w-auto">
                 <button
                   type="button"
-                  onClick={() => setCalendar("bs")}
+                  onClick={() => openCalendar("bs")}
                   aria-haspopup="dialog"
                   className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-[12px] font-medium text-[#3c4043] transition-colors hover:bg-rose-50 hover:text-rose-700 dark:text-[#e8ecf4] dark:hover:bg-rose-400/15 sm:h-7 sm:flex-none"
                 >
@@ -509,7 +533,7 @@ export default function OfferWhenItRuns() {
 
                 <button
                   type="button"
-                  onClick={() => setCalendar("ad")}
+                  onClick={() => openCalendar("ad")}
                   aria-haspopup="dialog"
                   className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-[12px] font-medium text-[#3c4043] transition-colors hover:bg-teal-50 hover:text-teal-700 dark:text-[#e8ecf4] dark:hover:bg-teal-400/15 sm:h-7 sm:flex-none"
                 >
@@ -588,10 +612,11 @@ export default function OfferWhenItRuns() {
         {calendar && (
           <OfferCalendarModal
             system={calendar}
+            open={calendarOpen}
             rangeStart={form.startDate}
             rangeEnd={form.endDate}
             events={holidays}
-            onClose={() => setCalendar(null)}
+            onClose={closeCalendar}
             onUseDates={applyHolidayDates}
           />
         )}

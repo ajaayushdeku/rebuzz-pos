@@ -29,8 +29,9 @@ export type CalendarSystem = "bs" | "ad";
 
 const WEEKDAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** Saturday is Nepal's weekly public holiday, so it reads like one. */
+/** Sunday and Saturday use red calendar styling. */
 const SATURDAY = 6;
+const SUNDAY = 0;
 
 /**
  * One colour per kind of day. A national holiday closes everyone and is the
@@ -212,12 +213,12 @@ function EventRow({
  * end dates are shaded, so the calendar answers "does my offer cover Tihar?"
  * at a glance, and any holiday can be applied to the offer from either list.
  *
- * Mounted only while open, like the other modals built on ModalShell, so it
- * opens on the current month every time and there is no earlier state to
- * reset.
+ * Kept mounted through its short exit animation, then removed so the next
+ * opening starts on the current month.
  */
 export default function OfferCalendarModal({
   system,
+  open,
   rangeStart,
   rangeEnd,
   events = HOLIDAY_EVENTS,
@@ -225,6 +226,7 @@ export default function OfferCalendarModal({
   onUseDates,
 }: {
   system: CalendarSystem;
+  open: boolean;
   /** The offer's start date, YYYY-MM-DD, or "". */
   rangeStart: string;
   /** The offer's end date, YYYY-MM-DD, or "". */
@@ -276,7 +278,8 @@ export default function OfferCalendarModal({
 
   return (
     <ModalShell
-      open
+      variant="drawer"
+      open={open}
       onClose={onClose}
       title={title}
       subtitle="Public holidays and festivals for planning an offer"
@@ -294,15 +297,13 @@ export default function OfferCalendarModal({
       maxWidth="max-w-5xl"
       bodyMaxHeight="max-h-[80vh]"
     >
-      {/* Both columns stick to the top of the popup's scroll area, as the
-          API Keys page's form and guide do: scrolling a long holiday list
-          keeps the month in view beside it. */}
+      {/* The calendar spans the drawer width; holiday details follow below it. */}
       <div
         style={ACCENT[system]}
-        className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
+        className="-mx-6 -my-5 grid grid-cols-1 items-start"
       >
         {/* ── The month ─────────────────────────────────────────────── */}
-        <section className="overflow-hidden rounded-2xl border border-[#e8eaed] bg-white lg:sticky lg:top-0 dark:bg-[#161d2e] dark:border-white/10">
+        <section className="overflow-hidden border-y border-[#e8eaed] bg-white dark:border-white/10 dark:bg-[#161d2e]">
           <div className="flex items-center justify-between gap-3 bg-linear-to-br from-(color:--cal-500) to-(color:--cal-600) px-4 py-3.5 text-white">
             <div aria-live="polite" className="min-w-0">
               <p className="text-[18px] font-semibold leading-tight">
@@ -348,7 +349,7 @@ export default function OfferCalendarModal({
               <div
                 key={d}
                 className={`pb-1.5 text-[11px] font-semibold uppercase tracking-wide ${
-                  i === SATURDAY
+                  i === SATURDAY || i === SUNDAY
                     ? "text-red-500 dark:text-red-300"
                     : "text-[#9aa0a6] dark:text-[#9aa6bd]"
                 }`}
@@ -369,7 +370,10 @@ export default function OfferCalendarModal({
               const isToday = day.iso === today;
               const isSelected = day.iso === selected;
               const shaded = inRange(day.iso);
-              const red = national || day.weekday === SATURDAY;
+              const red =
+                national ||
+                day.weekday === SATURDAY ||
+                day.weekday === SUNDAY;
 
               return (
                 <button
@@ -459,7 +463,7 @@ export default function OfferCalendarModal({
         </section>
 
         {/* ── Side panel ────────────────────────────────────────────── */}
-        <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-0">
+        <aside className="flex min-w-0 flex-col gap-5 px-6 py-5">
           {/* The clicked day's holidays, on their own above the month's */}
           {selected ? (
             <div

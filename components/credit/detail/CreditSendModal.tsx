@@ -213,6 +213,7 @@ export default function CreditSendModal({
         icon={FileText}
         iconColor="text-blue-600 dark:text-[#7ba2e3]"
         iconBgColor="bg-blue-50 dark:bg-blue-400/10"
+        variant="drawer"
         footer={
           credit ? (
             <button

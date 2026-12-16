@@ -31,7 +31,7 @@ const ChartError = ({ resetErrorBoundary }: ChartErrorProps) => {
       </h3>
 
       <p className="mt-1.5 max-w-[240px] text-xs leading-relaxed text-[#89909c] dark:text-[#9ca9bc]">
-        We couldn&lsquo;t load this chart. Please try again.
+        We couldn&rsquo;t load this chart. Please try again.
       </p>
 
       {resetErrorBoundary && (

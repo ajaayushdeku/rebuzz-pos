@@ -24,6 +24,7 @@ import type {
 } from "@/services/apiCustomerRetentionFeedback.client";
 
 type Props = {
+  open: boolean;
   onClose: () => void;
 };
 
@@ -66,6 +67,7 @@ function DecisionBadge({ decision }: { decision: RetentionFeedbackDecision }) {
 }
 
 export default function CustomerRetentionFeedbackHistoryModal({
+  open,
   onClose,
 }: Props) {
   const [decision, setDecision] = useState<DecisionFilter>("all");
@@ -80,11 +82,9 @@ export default function CustomerRetentionFeedbackHistoryModal({
 
   const [items, setItems] = useState<CustomerRetentionFeedback[]>([]);
 
-  // Lock background scrolling and support Escape.
+  // This is a non-modal drawer: keep the page behind it scrollable and clickable.
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
+    if (!open) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -93,10 +93,9 @@ export default function CustomerRetentionFeedbackHistoryModal({
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [open, onClose]);
 
   // Only decision and search are sent to the backend.
   // Style filtering is intentionally handled locally.
@@ -258,30 +257,19 @@ export default function CustomerRetentionFeedbackHistoryModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5"
+      className="pointer-events-none fixed inset-0 z-[100] flex justify-end"
       role="presentation"
     >
-      {/* Overlay */}
-      <button
-        type="button"
-        aria-label="Close feedback history"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/50 "
-      />
-
-      {/* Modal */}
+      {/* Drawer */}
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="retention-history-title"
-        className="
-          relative z-10 flex w-full max-w-3xl
-          max-h-[90vh] flex-col overflow-hidden
-          rounded-2xl border border-[#e8eaed]
-          bg-white shadow-2xl shadow-black/20
-          dark:border-[#293750]
-          dark:bg-[#182338]
-        "
+        className={`pointer-events-auto relative z-10 flex h-full w-full flex-col overflow-hidden border-l border-[#e8eaed] bg-white shadow-2xl shadow-black/20 dark:border-[#293750] dark:bg-[#182338] sm:w-[min(88vw,34rem)] lg:w-[min(42vw,36rem)] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        }`}
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf0f3] px-5 py-4 dark:border-white/10 sm:px-6">
@@ -545,7 +533,7 @@ export default function CustomerRetentionFeedbackHistoryModal({
           ) : isError ? (
             <div className="flex min-h-[240px] flex-col items-center justify-center text-center">
               <p className="text-[13px] font-semibold text-[#424955] dark:text-[#e8ecf4]">
-                Couldn&lsquo;t load feedback history
+                Couldn&rsquo;t load feedback history
               </p>
 
               <p className="mt-1 text-[11px] text-[#89909c] dark:text-[#9ca9bc]">

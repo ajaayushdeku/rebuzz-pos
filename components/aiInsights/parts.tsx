@@ -1183,7 +1183,7 @@ export function CardAction({
     ? `
         group/button flex w-full items-center
         justify-between gap-3 rounded-xl
-        bg-[#244074] px-4 py-3
+        bg-[#244074] px-4 py-3 cursor-pointer
         text-[12px] font-semibold text-white
         transition-all duration-200
         hover:bg-[#1b3158]
@@ -1201,7 +1201,7 @@ export function CardAction({
         group/button flex w-full items-center
         justify-between gap-3 rounded-xl
         border border-[#dadce0]
-        bg-white px-4 py-3
+        bg-white px-4 py-3 cursor-pointer
         text-[12px] font-semibold text-[#3c4043]
         transition-all duration-200
         hover:bg-[#f8f9fa]

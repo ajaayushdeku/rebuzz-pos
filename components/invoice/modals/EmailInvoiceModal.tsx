@@ -177,6 +177,7 @@ export default function EmailInvoiceModal({
         icon={Mail}
         iconColor="text-blue-600 dark:text-[#7ba2e3]"
         iconBgColor="bg-blue-50 dark:bg-blue-400/10"
+        variant="drawer"
         footer={
           invoice ? (
             <div className="flex items-center gap-2.5">

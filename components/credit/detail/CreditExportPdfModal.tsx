@@ -104,6 +104,7 @@ export default function CreditExportPdfModal({
         icon={FileText}
         iconColor="text-blue-600 dark:text-[#7ba2e3]"
         iconBgColor="bg-blue-50 dark:bg-blue-400/10"
+        variant="drawer"
       >
         {!credit ? (
           <div className="flex items-center justify-center gap-2 py-14 text-[13px] text-gray-400 dark:text-[#9aa6bd]">
@@ -145,7 +146,7 @@ export default function CreditExportPdfModal({
             })}
 
             <p className="pt-1 text-[10px] sm:text-[11px] leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
-              Each file is A4 and ready to print, with the credit&lsquo;s
+              Each file is A4 and ready to print, with the credit&rsquo;s
               payments and outstanding due.
             </p>
           </div>

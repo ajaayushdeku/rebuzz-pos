@@ -69,7 +69,7 @@ export default function VATUnclaimedBack() {
         <p className="text-[11px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
           When you buy supplies, the VAT you pay can be claimed back to lower
           your bill — but only if the purchase is logged with a valid PAN bill.
-          This is money you&lsquo;re owed but haven&lsquo;t collected. Find
+          This is money you&rsquo;re owed but haven&rsquo;t collected. Find
           these invoices to recover it.
         </p>
       </div>

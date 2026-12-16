@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import ModalShell from "@/components/ui/ModalShell";
+import { OFFER_CREATION_STEP_TONES } from "./offerCreationStepStyles";
 import { OfferFormProvider, useOfferForm } from "@/providers/OfferFormContext";
 import OfferDeal from "@/components/offers/OfferDeal";
 import OfferConditions from "@/components/offers/OfferConditions";
@@ -199,6 +200,7 @@ function SalesRecommendationOfferForm({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={onClose}
       title="Create promotional offer"
@@ -310,7 +312,7 @@ function SalesRecommendationOfferForm({
             aria-valuenow={activeStep + 1}
           >
             <div
-              className="h-full rounded-full bg-cyan-500 transition-all duration-300"
+              className="h-full rounded-full bg-blue-500 transition-all duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -319,6 +321,7 @@ function SalesRecommendationOfferForm({
             {STEPS.map((step, index) => {
               const isActive = activeStep === index;
               const isComplete = activeStep > index;
+              const tone = OFFER_CREATION_STEP_TONES[index];
 
               return (
                 <button
@@ -329,24 +332,22 @@ function SalesRecommendationOfferForm({
                   className="group flex min-w-0 items-center gap-2 text-left disabled:cursor-default"
                 >
                   <span
-                    className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                       isComplete
-                        ? "bg-cyan-500 text-white"
+                        ? tone.complete
                         : isActive
-                          ? "bg-cyan-600 text-white ring-4 ring-cyan-500/10"
-                          : "bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-[#8996aa]"
+                          ? tone.active
+                          : tone.upcoming
                     }`}
                   >
                     {isComplete ? <CheckCircle2 size={15} /> : index + 1}
                   </span>
 
                   <span
-                    className={`truncate text-xs font-semibold ${
-                      isActive
-                        ? "text-cyan-700 dark:text-cyan-300"
-                        : isComplete
-                          ? "text-gray-700 dark:text-gray-300"
-                          : "text-gray-400 dark:text-[#748197]"
+                    className={`truncate text-xs font-semibold transition ${
+                      isActive || isComplete
+                        ? tone.label
+                        : "text-gray-400 dark:text-[#748197]"
                     }`}
                   >
                     {step.title}

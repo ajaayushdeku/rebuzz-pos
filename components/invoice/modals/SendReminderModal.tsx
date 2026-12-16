@@ -41,6 +41,7 @@ export default function SendReminderModal({
       icon={Bell}
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
+      variant="drawer"
       maxWidth="max-w-lg"
     >
       <div className="space-y-4">

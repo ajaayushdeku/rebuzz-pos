@@ -157,7 +157,7 @@ export default function PlanCard({
       ) : null}
 
       <span className="mb-2 text-[13px] font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
-        What&lsquo;s included
+        What&rsquo;s included
       </span>
 
       <ul className="mb-4 flex-1 space-y-2.5">

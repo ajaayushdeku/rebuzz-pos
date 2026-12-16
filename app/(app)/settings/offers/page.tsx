@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 // `Gift`, matching this page's entry in the settings nav.
 import { Gift, Search } from "lucide-react";
 
@@ -14,6 +14,7 @@ import EditOfferModal, {
   toUpdatePayload,
   type OfferEditForm,
 } from "@/components/settingsComponents/offers/EditOfferModal";
+import OfferDetailModal from "@/components/settingsComponents/offers/OfferDetailModal";
 import {
   useDeleteOffer,
   useEnableDisableOffer,
@@ -23,7 +24,8 @@ import {
 import type { Offer } from "@/services/apiOffers.client";
 
 /**
- * The offers a business has made, with the two things you do to an existing one.
+ * The offers a business has made, with the things you do to an existing one:
+ * look at it, edit it, switch it on or off, delete it.
  *
  * Creating is not here. An offer is built over four steps beside a live customer
  * preview, which is a page of its own — this header links to it rather than
@@ -41,7 +43,22 @@ export default function OffersSettingsPage() {
   // modal is open because something is being edited, and two booleans can
   // disagree.
   const [editTarget, setEditTarget] = useState<Offer | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState<OfferEditForm>(EMPTY_EDIT_FORM);
+  const editCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (editCloseTimer.current) clearTimeout(editCloseTimer.current);
+    },
+    [],
+  );
+
+  // Detail modal. Its own state, apart from the edit modal's: it never touches
+  // the edit form, and closing one can no longer clear or reset the other. The
+  // modal is open exactly when there is an offer to show — and keeps hold of
+  // the last one itself, so the close animation needs no timer here.
+  const [detailOffer, setDetailOffer] = useState<Offer | null>(null);
 
   // The row whose switch is in flight, so the spinner sits on that row rather
   // than on every switch at once.
@@ -50,13 +67,20 @@ export default function OffersSettingsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Offer | null>(null);
 
   const openEdit = (offer: Offer) => {
+    if (editCloseTimer.current) clearTimeout(editCloseTimer.current);
     setEditTarget(offer);
     setForm(toEditForm(offer));
+    setEditOpen(true);
   };
 
   const closeEdit = () => {
-    setEditTarget(null);
-    setForm(EMPTY_EDIT_FORM);
+    setEditOpen(false);
+    if (editCloseTimer.current) clearTimeout(editCloseTimer.current);
+    editCloseTimer.current = setTimeout(() => {
+      setEditTarget(null);
+      setForm(EMPTY_EDIT_FORM);
+      editCloseTimer.current = null;
+    }, 300);
   };
 
   const saveEdit = () => {
@@ -71,6 +95,16 @@ export default function OffersSettingsPage() {
     );
   };
 
+  const openDetail = (offer: Offer) => setDetailOffer(offer);
+  const closeDetail = () => setDetailOffer(null);
+
+  // The offer shown in the detail modal is a snapshot taken when it opened. If
+  // the list refetches while it is open (a toggle, an edit elsewhere), show the
+  // fresh copy; if the offer was deleted, close.
+  const liveDetailOffer = detailOffer
+    ? (offers.find((o) => o._id === detailOffer._id) ?? null)
+    : null;
+
   const toggle = (offer: Offer) => {
     setTogglingId(offer._id);
     toggleOffer(
@@ -83,7 +117,13 @@ export default function OffersSettingsPage() {
 
   const confirmDelete = () => {
     if (!deleteTarget) return;
-    deleteOffer(deleteTarget._id, { onSuccess: () => setDeleteTarget(null) });
+    deleteOffer(deleteTarget._id, {
+      onSuccess: () => {
+        // Deleting the offer being looked at must not leave its detail open.
+        if (detailOffer?._id === deleteTarget._id) closeDetail();
+        setDeleteTarget(null);
+      },
+    });
   };
 
   const liveCount = offers.filter((offer) => offer.enabled).length;
@@ -129,6 +169,7 @@ export default function OffersSettingsPage() {
             offers={offers}
             search={search}
             onEdit={openEdit}
+            onDetail={openDetail}
             onDelete={(id) =>
               setDeleteTarget(offers.find((o) => o._id === id) ?? null)
             }
@@ -140,7 +181,7 @@ export default function OffersSettingsPage() {
       </div>
 
       <EditOfferModal
-        open={editTarget !== null}
+        open={editOpen}
         onOpenChange={(open) => {
           if (!open) closeEdit();
         }}
@@ -149,6 +190,14 @@ export default function OffersSettingsPage() {
         onFormChange={setForm}
         onSave={saveEdit}
         isPending={updating}
+      />
+
+      <OfferDetailModal
+        open={liveDetailOffer !== null}
+        onOpenChange={(open) => {
+          if (!open) closeDetail();
+        }}
+        offer={liveDetailOffer}
       />
 
       <DeleteConfirmDialog

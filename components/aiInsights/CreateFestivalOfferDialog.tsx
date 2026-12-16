@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import ModalShell from "@/components/ui/ModalShell";
+import { OFFER_CREATION_STEP_TONES } from "./offerCreationStepStyles";
 import { OfferFormProvider, useOfferForm } from "@/providers/OfferFormContext";
 import OfferDeal from "@/components/offers/OfferDeal";
 import OfferConditions from "@/components/offers/OfferConditions";
@@ -341,6 +342,7 @@ function FestivalOfferForm({
   };
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={() => {
         if (!busy) onClose();
@@ -466,7 +468,7 @@ function FestivalOfferForm({
             aria-valuenow={activeStep + 1}
           >
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-300 ease-out"
+              className="h-full rounded-full bg-blue-500 transition-all duration-300 ease-out"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -475,6 +477,7 @@ function FestivalOfferForm({
             {STEPS.map((step, index) => {
               const isActive = activeStep === index;
               const isComplete = activeStep > index;
+              const tone = OFFER_CREATION_STEP_TONES[index];
 
               return (
                 <button
@@ -487,10 +490,10 @@ function FestivalOfferForm({
                   <span
                     className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                       isComplete
-                        ? "bg-emerald-500 text-white"
+                        ? tone.complete
                         : isActive
-                          ? "bg-emerald-600 text-white ring-4 ring-emerald-500/10"
-                          : "bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-[#8996aa]"
+                          ? tone.active
+                          : tone.upcoming
                     }`}
                   >
                     {isComplete ? <CheckCircle2 size={15} /> : index + 1}
@@ -498,11 +501,9 @@ function FestivalOfferForm({
 
                   <span
                     className={`truncate text-xs font-semibold transition ${
-                      isActive
-                        ? "text-emerald-700 dark:text-emerald-300"
-                        : isComplete
-                          ? "text-gray-700 dark:text-gray-300"
-                          : "text-gray-400 dark:text-[#748197]"
+                      isActive || isComplete
+                        ? tone.label
+                        : "text-gray-400 dark:text-[#748197]"
                     }`}
                   >
                     {step.title}

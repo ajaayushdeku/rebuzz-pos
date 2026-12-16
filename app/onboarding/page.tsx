@@ -181,7 +181,7 @@ const OnBoarding = () => {
                   </>
                 ) : (
                   <>
-                    Let&lsquo;s get to it
+                    Let&rsquo;s get to it
                     <Rocket className="h-5 w-5" />
                   </>
                 )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   CalendarClock,
@@ -140,12 +140,64 @@ export default function FestivalPrepSection({
   const [selectedFestival, setSelectedFestival] = useState<FestivalPrep | null>(
     null,
   );
+  const [stockDialogOpen, setStockDialogOpen] = useState(false);
+  const stockDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   // Offer creation selection.
   const [selectedOffer, setSelectedOffer] = useState<{
     item: FestivalPrep;
     offerIdea: string;
   } | null>(null);
+  const [offerDialogOpen, setOfferDialogOpen] = useState(false);
+  const offerDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (stockDialogCloseTimer.current)
+        clearTimeout(stockDialogCloseTimer.current);
+      if (offerDialogCloseTimer.current)
+        clearTimeout(offerDialogCloseTimer.current);
+    },
+    [],
+  );
+
+  const openStockDialog = (festival: FestivalPrep) => {
+    if (stockDialogCloseTimer.current)
+      clearTimeout(stockDialogCloseTimer.current);
+    setSelectedFestival(festival);
+    setStockDialogOpen(true);
+  };
+
+  const closeStockDialog = () => {
+    setStockDialogOpen(false);
+    if (stockDialogCloseTimer.current)
+      clearTimeout(stockDialogCloseTimer.current);
+    stockDialogCloseTimer.current = setTimeout(() => {
+      setSelectedFestival(null);
+      stockDialogCloseTimer.current = null;
+    }, 350);
+  };
+
+  const openFestivalOffer = (item: FestivalPrep, offerIdea: string) => {
+    if (offerDialogCloseTimer.current)
+      clearTimeout(offerDialogCloseTimer.current);
+    setSelectedOffer({ item, offerIdea });
+    setOfferDialogOpen(true);
+  };
+
+  const closeFestivalOffer = () => {
+    setOfferDialogOpen(false);
+    if (offerDialogCloseTimer.current)
+      clearTimeout(offerDialogCloseTimer.current);
+    offerDialogCloseTimer.current = setTimeout(() => {
+      setSelectedOffer(null);
+      offerDialogCloseTimer.current = null;
+    }, 350);
+  };
 
   // Keeps an already-created offer available if completion recording fails.
   const [pendingOfferIds, setPendingOfferIds] = useState<
@@ -238,7 +290,7 @@ export default function FestivalPrepSection({
 
     // An existing pending offer must be retried, never recreated.
     if (pendingOfferIds[item.id]) {
-      setSelectedOffer({ item, offerIdea });
+      openFestivalOffer(item, offerIdea);
       return;
     }
 
@@ -248,7 +300,7 @@ export default function FestivalPrepSection({
     // The backend already has a completed offer.
     if (savedActions[item.id]) return;
 
-    setSelectedOffer({ item, offerIdea });
+    openFestivalOffer(item, offerIdea);
   };
 
   const handleOfferCreated = (recommendationId: string, offerId: string) => {
@@ -291,7 +343,7 @@ export default function FestivalPrepSection({
       return next;
     });
 
-    setSelectedOffer(null);
+    closeFestivalOffer();
   };
 
   /**
@@ -553,7 +605,7 @@ export default function FestivalPrepSection({
 
                             <button
                               type="button"
-                              onClick={() => setSelectedFestival(item)}
+                              onClick={() => openStockDialog(item)}
                               disabled={productsLoading}
                               aria-label={`Edit stock-up for ${item.label}`}
                               className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-teal-200 bg-white/70 px-2.5 py-1.5 text-[10px] font-semibold text-teal-700 transition-all duration-200 hover:border-teal-300 hover:bg-teal-50 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-400/20 dark:bg-white/[0.035] dark:text-teal-300 dark:hover:border-teal-400/40 dark:hover:bg-teal-400/10"
@@ -702,12 +754,13 @@ export default function FestivalPrepSection({
       {/* Stock-up dialog */}
       {selectedFestival && (
         <FestivalStockUpDialog
+          key={selectedFestival.id}
           festival={selectedFestival}
           products={products}
           productsLoading={productsLoading}
-          open={Boolean(selectedFestival)}
+          open={stockDialogOpen}
           onOpenChange={(open) => {
-            if (!open) setSelectedFestival(null);
+            if (!open) closeStockDialog();
           }}
         />
       )}
@@ -716,8 +769,8 @@ export default function FestivalPrepSection({
       {selectedOffer && (
         <CreateFestivalOfferDialog
           key={selectedOffer.item.id}
-          open={Boolean(selectedOffer)}
-          onClose={() => setSelectedOffer(null)}
+          open={offerDialogOpen}
+          onClose={closeFestivalOffer}
           item={selectedOffer.item}
           offerIdea={selectedOffer.offerIdea}
           date={date}

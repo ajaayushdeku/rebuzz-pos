@@ -64,9 +64,9 @@ export default function NoVATPurchases() {
         />
         <p className="text-[11px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
           Tax-free items (like basic foods) have no VAT — which sounds good, but
-          it means there&lsquo;s nothing to claim back on them. If you sell them
+          it means there&rsquo;s nothing to claim back on them. If you sell them
           prepared at 13%, your real cost is a bit higher than it looks, since
-          you could&lsquo;t recover VAT on the ingredients.
+          you could&rsquo;t recover VAT on the ingredients.
         </p>
       </div>
     </ChartCard>

@@ -217,56 +217,81 @@ export default function ChangeTableModal({
     >
       <div className="flex min-h-full flex-col gap-5">
         {/* From → To */}
-        <div className="flex items-stretch gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2 dark:border-white/10 dark:bg-white/[0.025] sm:gap-2 sm:p-2.5">
           {/* Source table */}
-          <div className="min-w-0 flex-1 rounded-xl border border-[#e3e3e3] bg-white px-3.5 py-3 dark:border-white/10 dark:bg-[#161d2e]">
-            <p className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
-              From
-            </p>
+          <div className="flex min-h-[106px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm shadow-slate-900/[0.025] dark:border-white/10 dark:bg-[#161d2e] sm:p-3">
+            <div className="mb-2 flex items-center gap-1.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-[#a9b4c7]">
+                <Armchair size={13} />
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-[#8f9bb0]">
+                From
+              </span>
+            </div>
 
-            <p className="mt-1 truncate text-[13px] font-medium text-[#3c4043] dark:text-[#e8ecf4]">
+            <p className="truncate text-[12px] font-semibold leading-snug text-slate-800 dark:text-[#e8ecf4] sm:text-[13px]">
               {tableLabel(currentTable)}
             </p>
 
-            {ticketNumber != null && (
-              <span className="mt-1.5 inline-block rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] tabular-nums text-blue-700 dark:border-blue-400/25 dark:bg-blue-400/10 dark:text-[#a8c4ee]">
+            {ticketNumber != null ? (
+              <span className="mt-auto inline-flex w-fit max-w-full items-center truncate rounded-md bg-blue-50 px-1.5 py-1 text-[9px] font-semibold tabular-nums text-blue-700 dark:bg-blue-400/10 dark:text-[#a8c4ee] sm:text-[10px]">
                 Ticket #{ticketNumber}
+              </span>
+            ) : (
+              <span className="mt-auto pt-2 text-[10px] text-slate-400 dark:text-[#7b869b]">
+                Active ticket
               </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center">
-            <ArrowRight
-              size={16}
-              className="text-gray-300 dark:text-[#6b7588]"
-            />
+          <div className="flex justify-center">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-blue-100 bg-white text-blue-600 shadow-sm dark:border-blue-400/20 dark:bg-[#1b2638] dark:text-[#8eb3f0]">
+              <ArrowRight size={15} />
+            </span>
           </div>
 
           {/* Destination table */}
           <div
-            className={`min-w-0 flex-1 rounded-xl border px-3.5 py-3 transition-colors ${
+            className={`flex min-h-[106px] min-w-0 flex-col rounded-xl border p-2.5 transition-colors sm:p-3 ${
               selectedTable
-                ? "border-blue-200 bg-blue-50 dark:border-blue-400/25 dark:bg-blue-400/10"
-                : "border-dashed border-[#dadce0] bg-white dark:border-white/15 dark:bg-white/5"
+                ? "border-blue-200 bg-blue-50/80 shadow-sm shadow-blue-900/[0.03] dark:border-blue-400/25 dark:bg-blue-400/[0.08]"
+                : "border-dashed border-slate-300 bg-white/70 dark:border-white/15 dark:bg-white/[0.02]"
             }`}
           >
-            <p className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">To</p>
-
-            <p
-              className={`mt-1 truncate text-[13px] font-medium ${
-                selectedTable
-                  ? "text-[#3c4043] dark:text-[#e8ecf4]"
-                  : "text-[#9aa0a6] dark:text-[#9aa6bd]"
-              }`}
-            >
-              {selectedTable ? tableLabel(selectedTable) : "Not selected"}
-            </p>
-
-            {selectedTable && (
-              <span className="mt-1.5 inline-block text-[11px] tabular-nums text-blue-600 dark:text-[#7ba2e3]">
-                {selectedTable.capacity}{" "}
-                {selectedTable.capacity === 1 ? "seat" : "seats"}
+            <div className="mb-2 flex items-center gap-1.5">
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+                  selectedTable
+                    ? "bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-[#a8c4ee]"
+                    : "bg-slate-100 text-slate-400 dark:bg-white/10 dark:text-[#7b869b]"
+                }`}
+              >
+                {selectedTable ? <Check size={13} /> : <Armchair size={13} />}
               </span>
+              <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-[#8f9bb0]">
+                To
+              </span>
+            </div>
+
+            {selectedTable ? (
+              <>
+                <p className="truncate text-[12px] font-semibold leading-snug text-blue-900 dark:text-[#e8ecf4] sm:text-[13px]">
+                  {tableLabel(selectedTable)}
+                </p>
+                <span className="mt-auto pt-2 text-[10px] font-medium tabular-nums text-blue-700 dark:text-[#8eb3f0]">
+                  {selectedTable.capacity}{" "}
+                  {selectedTable.capacity === 1 ? "seat" : "seats"}
+                </span>
+              </>
+            ) : (
+              <>
+                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-[#a9b4c7] sm:text-[12px]">
+                  Choose a table
+                </p>
+                <span className="mt-auto pt-2 text-[10px] text-slate-400 dark:text-[#7b869b]">
+                  Select from below
+                </span>
+              </>
             )}
           </div>
         </div>

@@ -1466,7 +1466,7 @@ const InvoiceDetailPage = () => {
                     </span>
                   ) : isCreditArchived ? (
                     <span className="text-gray-700 font-semibold dark:text-[#c3ccdc]">
-                      This invoice&lsquo;s credit has been archived
+                      This invoice&rsquo;s credit has been archived
                     </span>
                   ) : isCredited ? (
                     <span className="text-violet-700 font-semibold dark:text-violet-300">

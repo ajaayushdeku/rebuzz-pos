@@ -75,7 +75,7 @@ export const columns: ColumnDef<AtRiskCustomer>[] = [
     header: "Alert Reason",
     cell: () => (
       <p className="border text-sm text-gray-600 border-gray-500 dark:border-white/20 p-1 rounded-2xl w-40 flex items-center justify-center dark:text-[#a9b4c7]">
-        Haven&lsquo;t been active for about 2 weeks
+        Haven&rsquo;t been active for about 2 weeks
       </p>
     ),
   },

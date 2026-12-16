@@ -219,6 +219,7 @@ export default function FestivalStockUpDialog({
 
   return (
     <ModalShell
+      variant="drawer"
       open={open}
       onClose={() => onOpenChange(false)}
       title={`Stock up for ${festival.label}`}
@@ -326,7 +327,7 @@ export default function FestivalStockUpDialog({
                 className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300"
               />
               <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
-                Enter how many additional units you want. We&lsquo;ll add them
+                Enter how many additional units you want. We&rsquo;ll add them
                 to the current stock when updating your inventory.
               </p>
             </div>
@@ -452,7 +453,7 @@ export default function FestivalStockUpDialog({
                   Products not available for stock adjustment
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
-                  These products don&lsquo;t currently have eligible stock
+                  These products don&rsquo;t currently have eligible stock
                   tracking: {notTracked.join(", ")}
                 </p>
               </div>

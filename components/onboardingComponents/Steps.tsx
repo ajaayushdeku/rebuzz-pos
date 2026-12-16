@@ -35,7 +35,7 @@ export const StepOne = ({ form, update }: StepOneProps) => {
         Welcome aboard!
       </h1>
       <p className="text-slate-500 mb-8 text-sm dark:text-[#9aa6bd]">
-        Let&lsquo;s start with the basics.
+        Let&rsquo;s start with the basics.
       </p>
       <div className="grid grid-cols-2 gap-x-4">
         <FormInput

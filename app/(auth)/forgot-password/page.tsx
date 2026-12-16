@@ -296,7 +296,7 @@ export default function ForgotPasswordPage() {
                   Forgot Pasword?
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
-                  Enter your email address and we&lsquo;ll send you a reset
+                  Enter your email address and we&rsquo;ll send you a reset
                   token.
                 </p>
               </div>
@@ -437,7 +437,7 @@ export default function ForgotPasswordPage() {
 
                 {/* Spam folder notice */}
                 <p className="text-xs text-gray-400 text-center dark:text-[#7b869b]">
-                  Didn&lsquo;t receive the code? Check your{" "}
+                  Didn&rsquo;t receive the code? Check your{" "}
                   <span className="font-medium text-gray-500 dark:text-[#9aa6bd]">
                     spam folder
                   </span>{" "}

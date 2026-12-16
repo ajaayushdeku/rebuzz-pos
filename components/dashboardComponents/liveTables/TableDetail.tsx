@@ -5,9 +5,10 @@ import {
   DollarSign,
   Clock,
   Users,
-  Sparkles,
+  Ticket,
   Loader2,
   Armchair,
+  ClipboardList,
 } from "lucide-react";
 import ModalShell from "@/components/ui/ModalShell";
 import type { LiveTable } from "@/lib/mockData/mock-live-tables";
@@ -84,6 +85,7 @@ export default function TableDetail({
   const orders: OrderRow[] = ticket ? ticketOrders : (table.orders ?? []);
 
   const currentBill = ticket?.grandTotal ?? table.bill ?? 0;
+  const ticketNumber = ticket?.invoice ?? table.currentTicket?.invoice;
   const lineTotal = orders.reduce((s, o) => s + o.price * o.qty, 0);
   const total = ticket ? currentBill : lineTotal;
   // Total number of products across the order (sum of quantities, not types).
@@ -114,7 +116,7 @@ export default function TableDetail({
       onClose={onClose}
       variant="drawer"
       title={table.name || `Table ${table.id}`}
-      subtitle={`${table.shape} · ${table.zone} · ${table.capacity} seats`}
+      subtitle={`${table.zone.charAt(0).toUpperCase()}${table.zone.slice(1)} · ${table.capacity} seats`}
       icon={Armchair}
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
@@ -122,12 +124,15 @@ export default function TableDetail({
     >
       {/* ── 4 stat cards ── */}
       {isActive && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
           {[
             {
-              icon: <DollarSign size={15} />,
+              icon: DollarSign,
               iconClass:
                 "bg-green-50 text-green-600 dark:bg-emerald-400/10 dark:text-emerald-400",
+              accentClass: "bg-emerald-500",
+              surfaceClass:
+                "from-emerald-50/60 via-white to-white dark:from-emerald-400/[0.08] dark:via-[#161d2e] dark:to-[#161d2e]",
               label: "Current bill",
               value: formatCurrencySymbol(
                 currentBill,
@@ -136,46 +141,61 @@ export default function TableDetail({
               ),
             },
             {
-              icon: <Clock size={15} />,
+              icon: Clock,
               iconClass:
                 "bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-[#7ba2e3]",
+              accentClass: "bg-blue-500",
+              surfaceClass:
+                "from-blue-50/60 via-white to-white dark:from-blue-400/[0.08] dark:via-[#161d2e] dark:to-[#161d2e]",
               label: "Time seated",
               value: fmtMinutes(seatedMinutes ?? 0),
             },
             {
-              icon: <Users size={15} />,
+              icon: Users,
               iconClass:
                 "bg-violet-50 text-violet-600 dark:bg-violet-400/10 dark:text-violet-400",
+              accentClass: "bg-violet-500",
+              surfaceClass:
+                "from-violet-50/60 via-white to-white dark:from-violet-400/[0.08] dark:via-[#161d2e] dark:to-[#161d2e]",
               label: "Seats",
               value: `${table.capacity}`,
             },
             {
-              icon: <Sparkles size={15} />,
+              icon: Ticket,
               iconClass:
                 "bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-400",
+              accentClass: "bg-amber-500",
+              surfaceClass:
+                "from-amber-50/60 via-white to-white dark:from-amber-400/[0.08] dark:via-[#161d2e] dark:to-[#161d2e]",
               label: "Ticket",
-              value: `ORD-${ticket?.invoice}` || "—",
+              value: ticketNumber ? `ORD-${ticketNumber}` : "—",
             },
-          ].map(({ icon, iconClass, label, value }) => (
-            <div
-              key={label}
-              className="flex items-center gap-3 rounded-xl border px-3.5 py-3 border-[#e3e3e3] dark:border-white/10"
-            >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/20 ${iconClass}`}
+          ].map(
+            ({ icon: Icon, iconClass, accentClass, surfaceClass, label, value }) => (
+              <div
+                key={label}
+                className={`relative min-w-0 overflow-hidden rounded-xl border border-[#e3e8ef] bg-gradient-to-br ${surfaceClass} px-3.5 py-3.5 shadow-sm shadow-slate-900/[0.025] dark:border-white/10`}
               >
-                {icon}
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] text-[#9aa0a6] dark:text-[#9aa6bd]">
-                  {label}
-                </p>
-                <p className="mt-0.5 truncate text-[13px] font-medium tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                <span
+                  className={`absolute inset-y-3 left-0 w-[3px] rounded-r-full ${accentClass}`}
+                  aria-hidden="true"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8791a1] dark:text-[#9aa6bd]">
+                    {label}
+                  </p>
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/15 ${iconClass}`}
+                  >
+                    <Icon size={15} strokeWidth={2} />
+                  </span>
+                </div>
+                <p className="mt-2 truncate text-[15px] font-semibold tracking-tight tabular-nums text-[#303b4c] dark:text-[#e8ecf4] sm:text-base">
                   {value}
                 </p>
               </div>
-            </div>
-          ))}
+            ),
+          )}
         </div>
       )}
 
@@ -191,8 +211,10 @@ export default function TableDetail({
         <div>
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <span className="text-sm">📋</span>
-              <p className="text-[13px] text-[#3c4043] dark:text-[#e8ecf4]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-[#7ba2e3]">
+                <ClipboardList size={16} />
+              </span>
+              <p className="text-[13px] font-semibold text-[#3c4043] dark:text-[#e8ecf4]">
                 Order details
               </p>
             </div>

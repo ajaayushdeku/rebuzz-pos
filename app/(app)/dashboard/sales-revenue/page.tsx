@@ -50,7 +50,7 @@ export default async function Page({
       <PageHeader
         title="Sales & Revenue"
         subtitle={
-          <>Detailed breakdown of your store&lsquo;s financial performance</>
+          <>Detailed breakdown of your store&rsquo;s financial performance</>
         }
         actions={
           <div className="flex flex-row items-center gap-2">

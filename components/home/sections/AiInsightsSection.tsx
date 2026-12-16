@@ -342,7 +342,7 @@ const AiInsightsSection = ({ isAPIKeySet }: AiInsightsSectionProps) => {
                 </h3>
 
                 <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
-                  Connect your AI Provider&lsquo;s API key to start generating
+                  Connect your AI Provider&rsquo;s API key to start generating
                   insights based on your sales, inventory, pricing, and staffing
                   data.
                 </p>
@@ -402,7 +402,7 @@ const AiInsightsSection = ({ isAPIKeySet }: AiInsightsSectionProps) => {
                     />
                     <p className="text-left text-xs leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
                       Your API key is managed through your business AI settings.
-                      Usage is subject to Google&lsquo;s API limits and pricing.
+                      Usage is subject to Google&rsquo;s API limits and pricing.
                     </p>
                   </div>
                 </div>

@@ -532,7 +532,7 @@ export default function StaffManagementPage() {
 
         {/* ── Search + Filter ── */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6 mt-6">
-          <div className="relative  w-full sm:w-fit">
+          <div className="relative  w-full ">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-[#7b869b]"

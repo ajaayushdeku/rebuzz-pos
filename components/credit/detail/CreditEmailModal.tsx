@@ -137,6 +137,7 @@ export default function CreditEmailModal({
           credit ? `Credit #${credit.invoiceNo}` : "Send a PDF to the customer"
         }
         icon={Mail}
+        variant="drawer"
         footer={
           credit ? (
             <div className="flex items-center gap-2.5">

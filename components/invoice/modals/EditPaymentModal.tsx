@@ -110,7 +110,7 @@ function EditPaymentForm({
       icon={PencilLine}
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
-      maxWidth="max-w-xl"
+      variant="drawer"
     >
       <div className="space-y-6">
         {/* Amount */}

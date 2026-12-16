@@ -670,7 +670,7 @@ export function AISettingsTab() {
             <div className="mt-5 border-t border-border pt-4">
               <p className="text-xs leading-relaxed text-muted-foreground">
                 AI Design uses the Cloudflare account connected by your
-                business. Workers AI usage is subject to Cloudflare&lsquo;s
+                business. Workers AI usage is subject to Cloudflare&rsquo;s
                 pricing, limits, and account terms. This connection is separate
                 from your AI Insights provider settings.
               </p>

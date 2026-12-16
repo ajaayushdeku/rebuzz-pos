@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDownRight,
@@ -23,6 +23,7 @@ import { normalizeColor } from "@/services/category.client";
 import { formatCurrencySymbol } from "@/utils/helper";
 import { useAddons } from "@/hooks/useAddons";
 import { useDiscounts } from "@/hooks/useDiscounts";
+import { modalGhostButton } from "../ui/ModalShell";
 
 /**
  * Colour is a code here, not decoration: each data domain owns one hue, and it
@@ -143,10 +144,13 @@ export default function ProductDetailModal({
   const { data: discounts = [] } = useDiscounts();
   const [mounted, setMounted] = useState(false);
   const [isRendered, setIsRendered] = useState(false);
-  const retainedProduct = useRef<Product | null>(incomingProduct);
+  const [retainedProduct, setRetainedProduct] =
+    useState<Product | null>(incomingProduct);
+  const product = incomingProduct ?? retainedProduct;
 
-  if (incomingProduct) retainedProduct.current = incomingProduct;
-  const product = incomingProduct ?? retainedProduct.current;
+  useEffect(() => {
+    if (incomingProduct) setRetainedProduct(incomingProduct);
+  }, [incomingProduct]);
 
   useEffect(() => setMounted(true), []);
 
@@ -273,9 +277,7 @@ export default function ProductDetailModal({
     v.optionValues.length > 0 ? v.optionValues.join(" · ") : "Default";
 
   return createPortal(
-    <div
-      className="pointer-events-none fixed inset-0 z-50 flex justify-end"
-    >
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end">
       {/* Right-side drawer; the body scrolls while the header and footer stay put. */}
       <div
         role="dialog"
@@ -722,9 +724,9 @@ export default function ProductDetailModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-fit px-4 py-2 bg-white dark:bg-white/5 text-gray-700 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed font-bold rounded-xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer border border-gray-300 hover:text-white hover:border-red-500 hover:shadow-lg dark:border-white/20 dark:text-[#c3ccdc]"
+            className={`${modalGhostButton} w-full rounded-xl border border-gray-200 bg-white py-2.5 text-center text-[12px] hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
           >
-            Done
+            Close
           </button>
         </footer>
       </div>

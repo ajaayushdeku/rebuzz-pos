@@ -19,6 +19,7 @@ import type {
 } from "@/lib/types/addons";
 
 import AddonTable from "@/components/settingsComponents/addons/AddonTable";
+import AddonDetailModal from "@/components/settingsComponents/addons/AddonDetailModal";
 import EditAddonModal, {
   type AddonFormValues,
 } from "@/components/settingsComponents/addons/EditAddonModal";
@@ -42,6 +43,7 @@ export default function AddonSettingsPage() {
   const { mutate: deleteAddon, isPending: deleting } = useDeleteAddon();
 
   const [search, setSearch] = useState("");
+  const [detailTarget, setDetailTarget] = useState<Addon | null>(null);
 
   // Create/Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -196,11 +198,20 @@ export default function AddonSettingsPage() {
             addons={addons}
             search={search}
             onEdit={openEdit}
+            onDetail={setDetailTarget}
             onDelete={openDelete}
             loading={isLoading}
           />
         </div>
       </div>
+
+      <AddonDetailModal
+        addon={detailTarget}
+        open={detailTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailTarget(null);
+        }}
+      />
 
       {/* Create/Edit Modal */}
       <EditAddonModal

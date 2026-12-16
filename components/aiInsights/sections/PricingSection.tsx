@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type ReactNode, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type FormEvent,
+} from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -601,7 +607,7 @@ function PricingCard({
               type="button"
               onClick={() => onApplyPrice(item)}
               disabled={isUpdatingPrice}
-              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432]"
+              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432] cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <Tags size={15} aria-hidden />
@@ -618,7 +624,7 @@ function PricingCard({
               type="button"
               onClick={() => onManageDiscounts(item)}
               disabled={isLoadingDiscounts}
-              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-[12px] font-semibold text-[#244074] transition-all hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-400/20 dark:bg-blue-400/[0.08] dark:text-blue-300 dark:hover:bg-blue-400/15"
+              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432] cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <BadgePercent size={15} aria-hidden />
@@ -643,6 +649,7 @@ function PricingCard({
 
 /** Modal for reviewing and updating a product's selling price. */
 function UpdateSellingPriceModal({
+  open,
   item,
   value,
   isSaving,
@@ -650,6 +657,7 @@ function UpdateSellingPriceModal({
   onClose,
   onSubmit,
 }: {
+  open: boolean;
   item: PricingInsight;
   value: string;
   isSaving: boolean;
@@ -657,6 +665,15 @@ function UpdateSellingPriceModal({
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   const money = useMoney();
 
   const currentPrice = item.facts.price;
@@ -672,16 +689,16 @@ function UpdateSellingPriceModal({
   const canSave = isValid && Math.abs(difference) > 0.000001 && !isSaving;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 "
-      onClick={onClose}
-    >
+    <div className="pointer-events-none fixed inset-0 z-[100] flex justify-end">
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="update-selling-price-title"
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#171e2c]"
-        onClick={(event) => event.stopPropagation()}
+        className={`pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-l border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#171e2c] sm:w-[min(88vw,34rem)] lg:w-[min(42vw,36rem)] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        }`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-white/10">
           <div className="flex min-w-0 items-start gap-3">
@@ -714,8 +731,8 @@ function UpdateSellingPriceModal({
           </button>
         </div>
 
-        <form onSubmit={onSubmit}>
-          <div className="space-y-4 px-5 py-5">
+        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
             <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
               <div>
                 <p className="text-xs font-medium text-gray-500 dark:text-[#9aa6bd]">
@@ -805,7 +822,7 @@ function UpdateSellingPriceModal({
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-5 py-4 dark:border-white/10">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-gray-100 px-5 py-4 dark:border-white/10">
             <button
               type="button"
               onClick={onClose}
@@ -838,6 +855,7 @@ function UpdateSellingPriceModal({
 
 /** Modal for reviewing and removing an assigned product discount. */
 function ManageDiscountModal({
+  open,
   item,
   discounts,
   isLoading,
@@ -845,6 +863,7 @@ function ManageDiscountModal({
   onClose,
   onRemove,
 }: {
+  open: boolean;
   item: PricingInsight;
   discounts: Discount[];
   isLoading: boolean;
@@ -855,17 +874,26 @@ function ManageDiscountModal({
   const money = useMoney();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 "
-      onClick={onClose}
-    >
+    <div className="pointer-events-none fixed inset-0 z-[100] flex justify-end">
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="manage-discount-title"
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#171e2c]"
-        onClick={(event) => event.stopPropagation()}
+        className={`pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-l border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#171e2c] sm:w-[min(88vw,34rem)] lg:w-[min(42vw,36rem)] ${
+          open
+            ? "animate-in slide-in-from-right duration-300"
+            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
+        }`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-white/10">
           <div className="flex min-w-0 items-start gap-3">
@@ -897,7 +925,7 @@ function ManageDiscountModal({
           </button>
         </div>
 
-        <div className="space-y-3 px-5 py-5">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5">
           <div>
             <p className="text-xs font-semibold text-gray-800 dark:text-[#e8ecf4]">
               Assigned discounts
@@ -1014,7 +1042,7 @@ function ManageDiscountModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-gray-100 px-5 py-4 dark:border-white/10">
+        <div className="flex shrink-0 justify-end border-t border-gray-100 px-5 py-4 dark:border-white/10">
           <button
             type="button"
             onClick={onClose}
@@ -1061,6 +1089,10 @@ export default function PricingSection({
   const applyPricing = useApplyPricingSuggestion();
 
   const [selectedItem, setSelectedItem] = useState<PricingInsight | null>(null);
+  const [priceModalOpen, setPriceModalOpen] = useState(false);
+  const priceModalCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const [priceDraft, setPriceDraft] = useState("");
   const [isUpdatingPrice, setIsUpdatingPrice] = useState(false);
@@ -1069,17 +1101,34 @@ export default function PricingSection({
 
   const [selectedDiscountItem, setSelectedDiscountItem] =
     useState<PricingInsight | null>(null);
+  const [discountModalOpen, setDiscountModalOpen] = useState(false);
+  const discountModalCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const [assignedDiscounts, setAssignedDiscounts] = useState<Discount[]>([]);
   const [isLoadingAssignedDiscounts, setIsLoadingAssignedDiscounts] =
     useState(false);
   const [isRemovingDiscount, setIsRemovingDiscount] = useState(false);
 
+  useEffect(
+    () => () => {
+      if (priceModalCloseTimer.current)
+        clearTimeout(priceModalCloseTimer.current);
+      if (discountModalCloseTimer.current)
+        clearTimeout(discountModalCloseTimer.current);
+    },
+    [],
+  );
+
   const handleOpenPriceModal = (item: PricingInsight) => {
     if (!item.facts.productId || item.suggestedPrice === null) return;
 
+    if (priceModalCloseTimer.current)
+      clearTimeout(priceModalCloseTimer.current);
     setSelectedItem(item);
     setPriceDraft(String(item.suggestedPrice));
+    setPriceModalOpen(true);
   };
 
   const handleDismiss = async (suggestionId: string) => {
@@ -1140,11 +1189,17 @@ export default function PricingSection({
     }
   };
 
-  const handleClosePriceModal = () => {
-    if (isUpdatingPrice) return;
+  const handleClosePriceModal = (force = false) => {
+    if (isUpdatingPrice && !force) return;
 
-    setSelectedItem(null);
-    setPriceDraft("");
+    setPriceModalOpen(false);
+    if (priceModalCloseTimer.current)
+      clearTimeout(priceModalCloseTimer.current);
+    priceModalCloseTimer.current = setTimeout(() => {
+      setSelectedItem(null);
+      setPriceDraft("");
+      priceModalCloseTimer.current = null;
+    }, 350);
   };
 
   const handleUpdatePrice = async (event: FormEvent<HTMLFormElement>) => {
@@ -1233,8 +1288,7 @@ export default function PricingSection({
         );
       }
 
-      setSelectedItem(null);
-      setPriceDraft("");
+      handleClosePriceModal(true);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to update price.",
@@ -1242,6 +1296,19 @@ export default function PricingSection({
     } finally {
       setIsUpdatingPrice(false);
     }
+  };
+
+  const handleCloseDiscountModal = (force = false) => {
+    if ((isRemovingDiscount || isLoadingAssignedDiscounts) && !force) return;
+
+    setDiscountModalOpen(false);
+    if (discountModalCloseTimer.current)
+      clearTimeout(discountModalCloseTimer.current);
+    discountModalCloseTimer.current = setTimeout(() => {
+      setSelectedDiscountItem(null);
+      setAssignedDiscounts([]);
+      discountModalCloseTimer.current = null;
+    }, 350);
   };
 
   const handleOpenDiscountModal = async (item: PricingInsight) => {
@@ -1253,6 +1320,9 @@ export default function PricingSection({
     }
 
     setSelectedDiscountItem(item);
+    if (discountModalCloseTimer.current)
+      clearTimeout(discountModalCloseTimer.current);
+    setDiscountModalOpen(true);
     setAssignedDiscounts([]);
     setIsLoadingAssignedDiscounts(true);
 
@@ -1283,17 +1353,10 @@ export default function PricingSection({
           ? error.message
           : "Failed to load product discounts.",
       );
-      setSelectedDiscountItem(null);
+      handleCloseDiscountModal(true);
     } finally {
       setIsLoadingAssignedDiscounts(false);
     }
-  };
-
-  const handleCloseDiscountModal = () => {
-    if (isRemovingDiscount || isLoadingAssignedDiscounts) return;
-
-    setSelectedDiscountItem(null);
-    setAssignedDiscounts([]);
   };
 
   const handleRemoveDiscount = async (discountId: string) => {
@@ -1487,6 +1550,7 @@ export default function PricingSection({
 
       {selectedItem && (
         <UpdateSellingPriceModal
+          open={priceModalOpen}
           item={selectedItem}
           value={priceDraft}
           isSaving={isUpdatingPrice}
@@ -1498,6 +1562,7 @@ export default function PricingSection({
 
       {selectedDiscountItem && (
         <ManageDiscountModal
+          open={discountModalOpen}
           item={selectedDiscountItem}
           discounts={assignedDiscounts}
           isLoading={isLoadingAssignedDiscounts}
