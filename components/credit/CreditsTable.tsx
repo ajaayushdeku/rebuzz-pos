@@ -164,7 +164,7 @@ export default function CreditsTable({
   };
   const [page, setPage] = useState(0);
   const [paymentTarget, setPaymentTarget] = useState<Credit | null>(null);
-  /**
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false); /**
    * Which rows have their payment history open.
    *
    * One set rather than a global flag plus a single open row: those were two
@@ -176,6 +176,8 @@ export default function CreditsTable({
   const [archiveTarget, setArchiveTarget] = useState<Credit | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [dueDateTarget, setDueDateTarget] = useState<Credit | null>(null);
+  const [isDueDateModalOpen, setIsDueDateModalOpen] = useState(false);
+  const [dueDateModalSession, setDueDateModalSession] = useState(0);
   const [savingDueDate, setSavingDueDate] = useState(false);
   // Document actions are keyed by the credit itself â€” every one of them builds
   // the credit's own document, so no invoice number is needed to open them.
@@ -183,6 +185,8 @@ export default function CreditsTable({
     creditId: string;
     action: CreditDocumentAction;
   } | null>(null);
+
+  const [isDocumentModalOpen, setIsDocumentModalOpen] = useState(false);
   const pageSize = 10;
 
   const handleArchive = async () => {
@@ -213,6 +217,7 @@ export default function CreditsTable({
       await updateCreditReminderSettings(dueDateTarget._id, settings);
       toast.success("Due date saved");
       setDueDateTarget(null);
+      setIsDueDateModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ["credits"] });
     } catch (err) {
       toast.error(
@@ -801,7 +806,13 @@ export default function CreditsTable({
                                     {showDueDate && !cleared && (
                                       <DropdownMenuItem
                                         className="rounded-lg cursor-pointer"
-                                        onSelect={() => setDueDateTarget(c)}
+                                        onSelect={() => {
+                                          setDueDateTarget(c);
+                                          setDueDateModalSession(
+                                            (prev) => prev + 1,
+                                          );
+                                          setIsDueDateModalOpen(true);
+                                        }}
                                       >
                                         {c.dueDate
                                           ? "Edit due date"
@@ -814,7 +825,10 @@ export default function CreditsTable({
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem
                                           className="rounded-lg cursor-pointer"
-                                          onSelect={() => setPaymentTarget(c)}
+                                          onSelect={() => {
+                                            setPaymentTarget(c);
+                                            setIsPaymentModalOpen(true);
+                                          }}
                                         >
                                           Record payment
                                         </DropdownMenuItem>
@@ -824,12 +838,13 @@ export default function CreditsTable({
                                     {/* Send / email the credit invoice */}
                                     <DropdownMenuItem
                                       className="rounded-lg cursor-pointer"
-                                      onSelect={() =>
+                                      onSelect={() => {
                                         setDocTarget({
                                           creditId: c._id,
                                           action: "send",
-                                        })
-                                      }
+                                        });
+                                        setIsDocumentModalOpen(true);
+                                      }}
                                     >
                                       Send credit invoice
                                     </DropdownMenuItem>
@@ -839,12 +854,13 @@ export default function CreditsTable({
                                     {/* Export as PDF */}
                                     <DropdownMenuItem
                                       className="rounded-lg cursor-pointer"
-                                      onSelect={() =>
+                                      onSelect={() => {
                                         setDocTarget({
                                           creditId: c._id,
                                           action: "export",
-                                        })
-                                      }
+                                        });
+                                        setIsDocumentModalOpen(true);
+                                      }}
                                     >
                                       Export as PDF
                                     </DropdownMenuItem>
@@ -852,12 +868,13 @@ export default function CreditsTable({
                                     {/* Print */}
                                     <DropdownMenuItem
                                       className="rounded-lg cursor-pointer"
-                                      onSelect={() =>
+                                      onSelect={() => {
                                         setDocTarget({
                                           creditId: c._id,
                                           action: "print",
-                                        })
-                                      }
+                                        });
+                                        setIsDocumentModalOpen(true);
+                                      }}
                                     >
                                       Print
                                     </DropdownMenuItem>
@@ -930,17 +947,17 @@ export default function CreditsTable({
 
       {/* Record Payment Modal */}
       <CreditPaymentModal
-        open={!!paymentTarget}
-        onClose={() => setPaymentTarget(null)}
+        open={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
         credit={paymentTarget}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ["credits"] });
-          // Invalidate the payment history query so the expanded row
-          // refreshes immediately without needing a page reload.
+
           if (paymentTarget?._id) {
             queryClient.invalidateQueries({
               queryKey: ["credit-payment-history", paymentTarget._id],
             });
+
             queryClient.invalidateQueries({
               queryKey: ["credit-detail-by-id", paymentTarget._id],
             });
@@ -953,6 +970,7 @@ export default function CreditsTable({
       <CreditDocumentModals
         creditId={docTarget?.creditId ?? null}
         action={docTarget?.action ?? null}
+        open={isDocumentModalOpen}
         onClose={() => setDocTarget(null)}
       />
 
@@ -967,16 +985,18 @@ export default function CreditsTable({
 
       {/* Mounted on demand so the form always opens on the row's own saved
           values — see the note in the modal. */}
-      {dueDateTarget && (
-        <DueDateModal
-          onClose={() => setDueDateTarget(null)}
-          invoiceNo={dueDateTarget.invoiceNo}
-          dueDate={nepalDateString(dueDateTarget.dueDate)}
-          reminderSchedule={dueDateTarget.reminderSchedule ?? []}
-          isSaving={savingDueDate}
-          onSubmit={handleSaveDueDate}
-        />
-      )}
+      {/* {dueDateTarget && ( */}
+      <DueDateModal
+        key={dueDateModalSession}
+        open={isDueDateModalOpen}
+        onClose={() => setIsDueDateModalOpen(false)}
+        invoiceNo={dueDateTarget?.invoiceNo}
+        dueDate={dueDateTarget ? nepalDateString(dueDateTarget.dueDate) : null}
+        reminderSchedule={dueDateTarget?.reminderSchedule ?? []}
+        isSaving={savingDueDate}
+        onSubmit={handleSaveDueDate}
+      />
+      {/* )} */}
     </>
   );
 }

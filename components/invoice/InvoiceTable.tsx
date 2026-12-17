@@ -139,6 +139,8 @@ export default function InvoiceTable({
   const [moveTarget, setMoveTarget] = useState<Invoice | null>(null);
   const [moving, setMoving] = useState(false);
   const [dueDateTarget, setDueDateTarget] = useState<Invoice | null>(null);
+  const [isDueDateModalOpen, setIsDueDateModalOpen] = useState(false);
+  const [dueDateModalSession, setDueDateModalSession] = useState(0);
   const [savingDueDate, setSavingDueDate] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const setDuplicate = useDuplicateInvoiceStore((s) => s.setDuplicate);
@@ -191,7 +193,11 @@ export default function InvoiceTable({
     }
   };
 
-  const openDueDate = (invoice: Invoice) => setDueDateTarget(invoice);
+  const openDueDate = (invoice: Invoice) => {
+    setDueDateTarget(invoice);
+    setDueDateModalSession((prev) => prev + 1);
+    setIsDueDateModalOpen(true);
+  };
 
   const handleSaveDueDate = async (settings: {
     dueDate: string;
@@ -205,6 +211,7 @@ export default function InvoiceTable({
       await updateReminderSettings(invoiceNo, settings);
       toast.success("Due date saved");
       setDueDateTarget(null);
+      setIsDueDateModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ["invoice"] });
     } catch (err) {
       toast.error(
@@ -1016,16 +1023,18 @@ export default function InvoiceTable({
 
       {/* Mounted on demand so the form always opens on the row's own saved
           values — see the note in the modal. */}
-      {dueDateTarget && (
-        <DueDateModal
-          onClose={() => setDueDateTarget(null)}
-          invoiceNo={dueDateTarget.invoice}
-          dueDate={nepalDateString(dueDateTarget.due_date)}
-          reminderSchedule={dueDateTarget.reminder_schedule ?? []}
-          isSaving={savingDueDate}
-          onSubmit={handleSaveDueDate}
-        />
-      )}
+      {/* {dueDateTarget && ( */}
+      <DueDateModal
+        key={dueDateModalSession}
+        open={isDueDateModalOpen}
+        onClose={() => setIsDueDateModalOpen(false)}
+        invoiceNo={dueDateTarget?.invoice}
+        dueDate={dueDateTarget ? nepalDateString(dueDateTarget.due_date) : null}
+        reminderSchedule={dueDateTarget?.reminder_schedule ?? []}
+        isSaving={savingDueDate}
+        onSubmit={handleSaveDueDate}
+      />
+      {/* // )} */}
     </>
   );
 }

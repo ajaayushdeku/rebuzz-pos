@@ -207,29 +207,38 @@ function StepBar({
 function Section({
   title,
   note,
+  button,
   children,
 }: {
   title: string;
   note?: React.ReactNode;
+  button?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="space-y-3">
-      <div className="flex items-baseline justify-between">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-600  dark:text-[#9aa6bd]">
-          {title}
-        </h3>
+      {/* Section header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 justify-between w-full">
+          <h3 className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-600 dark:text-[#9aa6bd]">
+            {title}
+          </h3>
+
+          {button && <div className="flex items-center">{button}</div>}
+        </div>
+
         {note && (
-          <span className="text-[11px] text-slate-400 dark:text-[#9aa6bd]">
+          <span className="shrink-0 text-[11px] font-medium text-slate-400 dark:text-[#9aa6bd]">
             {note}
           </span>
         )}
       </div>
+
+      {/* Section content */}
       {children}
     </section>
   );
 }
-
 /** Label + control + error, with an optional domain rail on the label. */
 function Field({
   label,
@@ -823,14 +832,15 @@ export default function ProductFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="shrink-0 rounded-xl px-5 py-3 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:hover:bg-white/10 dark:text-[#a9b4c7]"
+              // className="shrink-0 rounded-xl px-5 py-3 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:hover:bg-white/10 dark:text-[#a9b4c7]"
+              className={modalGhostButton}
             >
               Close
             </button>
             <Link
               href="/subscriptions"
               onClick={onClose}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-[13px] font-bold text-white shadow-md transition hover:bg-blue-700"
+              className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
             >
               View plans
             </Link>
@@ -908,7 +918,8 @@ export default function ProductFormModal({
                 type="button"
                 onClick={handleClose}
                 disabled={isPending}
-                className={`${modalGhostButton} rounded-xl border border-gray-200 bg-white py-2.5 hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
+                // className={`${modalGhostButton} rounded-xl border border-gray-200 bg-white py-2.5 hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10`}
+                className={modalGhostButton}
               >
                 Cancel
               </button>
@@ -916,7 +927,7 @@ export default function ProductFormModal({
                 type="button"
                 onClick={handleSave}
                 disabled={isPending}
-                className={`${modalPrimaryButton} flex-1 rounded-xl py-2.5 bg-blue-600 hover:bg-blue-700`}
+                className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
               >
                 {isPending && <Loader2 size={13} className="animate-spin" />}
                 {isPending
@@ -1594,34 +1605,41 @@ export default function ProductFormModal({
               ? `${form.discounts.length} selected`
               : undefined
           }
+          button={
+            <div className="flex justify-end">
+              <CreateDiscountDialog />
+            </div>
+          }
         >
-          {discounts.length === 0 ? (
-            <p className="text-[13px] text-slate-400 dark:text-[#9aa6bd]">
-              No discounts yet. Create one below.
-            </p>
-          ) : (
-            <div className="max-h-44 space-y-1.5 overflow-y-auto -mr-1 pr-1">
-              {discounts.map((d) => {
-                const isSelected = form.discounts.includes(d._id);
-                return (
-                  <button
-                    key={d._id}
-                    type="button"
-                    onClick={() =>
-                      set(
-                        "discounts",
+          <div className="space-y-3">
+            {discounts.length === 0 ? (
+              <p className="text-[13px] text-slate-400 dark:text-[#9aa6bd]">
+                No discounts yet. Create one to get started.
+              </p>
+            ) : (
+              <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
+                {discounts.map((d) => {
+                  const isSelected = form.discounts.includes(d._id);
+
+                  return (
+                    <button
+                      key={d._id}
+                      type="button"
+                      onClick={() =>
+                        set(
+                          "discounts",
+                          isSelected
+                            ? form.discounts.filter((x) => x !== d._id)
+                            : [...form.discounts, d._id],
+                        )
+                      }
+                      className={`inline-flex w-fit max-w-full items-center gap-2 rounded-full border px-3 py-2 text-[12px] font-medium transition-all duration-150 ${
                         isSelected
-                          ? form.discounts.filter((x) => x !== d._id)
-                          : [...form.discounts, d._id],
-                      )
-                    }
-                    className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-[13px] transition ${
-                      isSelected
-                        ? "border-blue-300 bg-blue-50/60 dark:border-blue-400/40 dark:bg-blue-400/10"
-                        : "border-slate-100 hover:border-slate-200 hover:bg-slate-50 dark:hover:border-white/20 dark:hover:bg-white/5 dark:border-white/10"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
+                          ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/40 dark:bg-blue-400/10 dark:text-blue-300"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.02] dark:text-[#c2cada] dark:hover:border-white/20 dark:hover:bg-white/5"
+                      }`}
+                    >
+                      {/* Discount rail */}
                       <span
                         className={`h-3.5 w-1 shrink-0 rounded-full ${
                           isSelected
@@ -1630,33 +1648,40 @@ export default function ProductFormModal({
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="truncate font-medium text-slate-800 dark:text-[#e8ecf4]">
-                        {d.name}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-slate-400 tabular-nums dark:text-[#9aa6bd]">
+
+                      {/* Discount name */}
+                      <span className="min-w-0 truncate">{d.name}</span>
+
+                      {/* Discount value */}
+                      <span
+                        className={`shrink-0 text-[11px] tabular-nums ${
+                          isSelected
+                            ? "text-blue-600/80 dark:text-blue-300/80"
+                            : "text-slate-400 dark:text-[#9aa6bd]"
+                        }`}
+                      >
                         {d.type === "percentage"
                           ? `${d.rate}% off`
                           : `${symbol}${d.rate} off`}
                       </span>
-                    </span>
 
-                    <span
-                      className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 ${
-                        isSelected
-                          ? "border-blue-500 bg-blue-500"
-                          : "border-slate-300 dark:border-white/20"
-                      }`}
-                    >
-                      {isSelected && <Check className="h-3 w-3 text-white" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="border-t border-slate-100 pt-3 dark:border-white/10">
-            <CreateDiscountDialog />
+                      {/* Checked indicator */}
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                          isSelected
+                            ? "border-blue-500 bg-blue-500"
+                            : "border-slate-300 dark:border-white/20"
+                        }`}
+                      >
+                        {isSelected && (
+                          <Check className="h-2.5 w-2.5 text-white" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </Section>
 

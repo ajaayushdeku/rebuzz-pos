@@ -6,9 +6,9 @@ import { useBusiness } from "@/hooks/useBusiness";
 import { fetchCreditDetail } from "@/services/apiCredit.client";
 import { getTransactionDetail } from "@/services/dashboardServices/apiTransactionClient";
 import { creditState } from "./creditDetailHelpers";
-import CreditSendModal from "./CreditSendModal";
 import CreditExportPdfModal from "./CreditExportPdfModal";
 import CreditPrintModal from "./CreditPrintModal";
+import CreditEmailModal from "./CreditEmailModal";
 
 export type CreditDocumentAction = "send" | "export" | "print";
 
@@ -24,10 +24,12 @@ export type CreditDocumentAction = "send" | "export" | "print";
 export default function CreditDocumentModals({
   creditId,
   action,
+  open,
   onClose,
 }: {
   creditId: string | null;
   action: CreditDocumentAction | null;
+  open: boolean;
   onClose: () => void;
 }) {
   const enabled = !!creditId && !!action;
@@ -67,7 +69,7 @@ export default function CreditDocumentModals({
     enabled: enabled && !!credit?.user?.email,
   });
 
-  if (!enabled) return null;
+  // if (!enabled) return null;
 
   // Each modal renders nothing while closed, and shows its own loading state
   // until the detail arrives.
@@ -82,14 +84,20 @@ export default function CreditDocumentModals({
 
   return (
     <>
-      <CreditSendModal open={action === "send"} onClose={onClose} {...shared} />
-      <CreditExportPdfModal
-        open={action === "export"}
+      <CreditEmailModal
+        open={open && action === "send"}
         onClose={onClose}
         {...shared}
       />
+
+      <CreditExportPdfModal
+        open={open && action === "export"}
+        onClose={onClose}
+        {...shared}
+      />
+
       <CreditPrintModal
-        open={action === "print"}
+        open={open && action === "print"}
         onClose={onClose}
         {...shared}
       />

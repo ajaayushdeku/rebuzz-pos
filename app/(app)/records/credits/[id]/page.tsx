@@ -99,6 +99,8 @@ export default function CreditDetailPage() {
     null,
   );
 
+  const [isEditPaymentOpen, setIsEditPaymentOpen] = useState(false);
+
   // ── Data ────────────────────────────────────────────────────────────────
   const {
     data: detail,
@@ -375,7 +377,10 @@ export default function CreditDetailPage() {
             onSetDueDate={() => setIsDueDateOpen(true)}
             onRecordPayment={() => setIsCreditPaymentOpen(true)}
             onSendReceipt={(p) => setReceiptPayment(p)}
-            onEditPayment={(p) => setPaymentToEdit(p)}
+            onEditPayment={(p) => {
+              setPaymentToEdit(p);
+              setIsEditPaymentOpen(true);
+            }}
             onRemovePayment={(p) =>
               setPaymentToRemove({
                 _id: p._id,
@@ -406,16 +411,17 @@ export default function CreditDetailPage() {
           opens on what is currently saved — see the note in the modal. Shared
           with the invoice page: the two documents describe the same debt, so
           the schedule should be set the same way from either side. */}
-      {isDueDateOpen && (
-        <DueDateModal
-          onClose={() => setIsDueDateOpen(false)}
-          invoiceNo={credit?.invoiceNo}
-          dueDate={nepalDateString(credit?.dueDate)}
-          reminderSchedule={credit?.reminderSchedule ?? []}
-          isSaving={savingDueDate}
-          onSubmit={handleSaveDueDate}
-        />
-      )}
+      {/* {isDueDateOpen && ( */}
+      <DueDateModal
+        open={isDueDateOpen}
+        onClose={() => setIsDueDateOpen(false)}
+        invoiceNo={credit?.invoiceNo}
+        dueDate={nepalDateString(credit?.dueDate)}
+        reminderSchedule={credit?.reminderSchedule ?? []}
+        isSaving={savingDueDate}
+        onSubmit={handleSaveDueDate}
+      />
+      {/* )} */}
 
       {/* Copy / download / email — all three carry the credit's document, not
           the ticket the credit was raised from. */}
@@ -500,12 +506,10 @@ export default function CreditDetailPage() {
       />
 
       <EditPaymentModal
-        open={!!paymentToEdit}
-        onClose={() => setPaymentToEdit(null)}
+        open={isEditPaymentOpen}
+        onClose={() => setIsEditPaymentOpen(false)}
         creditId={credit._id}
         payment={paymentToEdit}
-        // The edited payment's own amount is already counted in the due, so it
-        // has to be added back to get the true ceiling.
         maxAmount={due + (paymentToEdit?.paymentAmount ?? 0)}
         onSuccess={invalidateCredit}
       />

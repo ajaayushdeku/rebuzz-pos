@@ -202,7 +202,7 @@ export default function SendInvoiceModal({
     setEmailingFor(null);
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   return (
     <>

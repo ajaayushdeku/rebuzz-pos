@@ -199,14 +199,14 @@ export async function fetchSalesRows(
     token,
     `/business/report/salesByItem?startDate=${startDate}&endDate=${endDate}`,
   );
-  console.log(
-    "[Sales Forecast] Sales by item response:",
-    JSON.stringify(json.data?.slice?.(0, 5), null, 2),
-  );
-  console.log(
-    "[Sales Forecast] Possible variant sales:",
-    json.data?.filter((row: SalesByItemRow) => row.itemName?.includes("[")),
-  );
+  // console.log(
+  //   "[Sales Forecast] Sales by item response:",
+  //   JSON.stringify(json.data?.slice?.(0, 5), null, 2),
+  // );
+  // console.log(
+  //   "[Sales Forecast] Possible variant sales:",
+  //   json.data?.filter((row: SalesByItemRow) => row.itemName?.includes("[")),
+  // );
   return Array.isArray(json?.data) ? json.data : [];
 }
 

@@ -24,6 +24,7 @@ import {
 } from "@/services/product/apiProduct.client";
 import { useInvalidateInventory } from "@/hooks/useInventory";
 import toast from "react-hot-toast";
+import { modalGhostButton } from "@/components/ui/ModalShell";
 
 type Props = {
   open: boolean;
@@ -80,7 +81,7 @@ const StockControls = ({
         <button
           type="button"
           onClick={() => onChange("inStock", inStock - 1)}
-          className="flex h-8 w-8 items-center justify-center rounded-l-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 dark:border-white/15 dark:text-[#9aa6bd]"
+          className="flex h-8 w-8 items-center justify-center rounded-l-lg border border-slate-200 bg-slate-50 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-[#9aa6bd] dark:hover:bg-white/[0.08] dark:hover:text-[#e8ecf4]"
           aria-label="Decrease stock"
         >
           <Minus className="h-3 w-3" />
@@ -105,7 +106,7 @@ const StockControls = ({
         <button
           type="button"
           onClick={() => onChange("inStock", inStock + 1)}
-          className="flex h-8 w-8 items-center justify-center rounded-r-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 dark:border-white/15 dark:text-[#9aa6bd]"
+          className="flex h-8 w-8 items-center justify-center rounded-r-lg border border-slate-200 bg-slate-50 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-[#9aa6bd] dark:hover:bg-white/[0.08] dark:hover:text-[#e8ecf4]"
           aria-label="Increase stock"
         >
           <Plus className="h-3 w-3" />
@@ -122,7 +123,7 @@ const StockControls = ({
         min={0}
         value={lowStock || ""}
         onChange={(e) => onChange("lowStock", Number(e.target.value))}
-        className="h-8 w-16 rounded-lg border border-slate-200 px-2 text-center text-[13px] tabular-nums text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:border-white/15 dark:text-[#e8ecf4]appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]"
+        className="h-8 w-16 rounded-lg border border-slate-200 px-2 text-center text-[13px] tabular-nums text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:border-white/15 dark:text-[#e8ecf4] appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [appearance:textfield]"
         onKeyDown={(e) => {
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
@@ -448,9 +449,7 @@ export default function ProductStockEditModal({
   };
 
   return createPortal(
-    <div
-      className="pointer-events-none fixed inset-0 z-50 flex justify-end"
-    >
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end">
       <div
         role="dialog"
         aria-modal="false"
@@ -780,8 +779,8 @@ export default function ProductStockEditModal({
         </div>
 
         {/* ── Footer ── */}
-        <footer className="flex flex-col sm:flex-row w-full   shrink-0 items-start sm:items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/5">
-          <span className="text-[12px] w-full text-slate-400 dark:text-[#7b869b]">
+        <footer className="flex flex-col sm:flex-row w-full   shrink-0 items-start sm:items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-2 dark:border-white/10 dark:bg-white/5">
+          <span className="text-[12px] min-w-35 text-slate-400 dark:text-[#7b869b]">
             {changedEntries.length === 0
               ? "No changes yet"
               : `${changedEntries.length} change${changedEntries.length > 1 ? "s" : ""} ready to save`}
@@ -792,7 +791,7 @@ export default function ProductStockEditModal({
               type="button"
               onClick={handleClose}
               disabled={bulkSaving}
-              className="rounded-lg border border-slate-200 bg-white dark:bg-white/5 px-4 py-2 text-[12px] sm:text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:text-[#c3ccdc]"
+              className={modalGhostButton}
             >
               Cancel
             </button>
@@ -800,7 +799,7 @@ export default function ProductStockEditModal({
               type="button"
               onClick={handleBulkSave}
               disabled={bulkSaving || changedCount === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-[12px] sm:text-[13px] font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
             >
               {bulkSaving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

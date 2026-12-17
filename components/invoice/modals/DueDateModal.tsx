@@ -26,6 +26,7 @@ export function reminderLabel(offset: number): string {
 }
 
 interface DueDateModalProps {
+  open: boolean;
   onClose: () => void;
   invoiceNo: number | undefined;
   /** Current due date, YYYY-MM-DD, or null when none is set. */
@@ -49,6 +50,7 @@ interface DueDateModalProps {
  * exist when it is shut.
  */
 export default function DueDateModal({
+  open,
   onClose,
   invoiceNo,
   dueDate,
@@ -220,7 +222,7 @@ export default function DueDateModal({
 
   return (
     <ModalShell
-      open
+      open={open}
       onClose={onClose}
       busy={isSaving}
       title="Due date & reminders"
@@ -234,7 +236,7 @@ export default function DueDateModal({
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
       variant="drawer"
       footer={
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex shrink-0 items-center gap-2.5 ">
           <button
             type="button"
             onClick={onClose}
@@ -247,7 +249,7 @@ export default function DueDateModal({
             type="button"
             onClick={handleSubmit}
             disabled={isSaving}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-semibold text-white tracking-wide transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
           >
             {isSaving ? "Saving..." : "Save"}
           </button>
@@ -332,12 +334,12 @@ export default function DueDateModal({
           {ordered.length === 0 ? (
             "No reminders will be sent. The due date is still recorded and shown on the invoice."
           ) : (
-            <div className="flex flex-wrap items-center justify-start gap-1.5">
-              <p className=" text-[12px] font-semibold text-gray-700 dark:text-[#c3ccdc]">
+            <span className="flex flex-wrap items-center justify-start gap-1.5">
+              <span className=" text-[12px] font-semibold text-gray-700 dark:text-[#c3ccdc]">
                 {ordered.length} reminder{ordered.length === 1 ? "" : "s"}:
-              </p>{" "}
+              </span>{" "}
               {ordered.map((o) => reminderLabel(o).toLowerCase()).join(", ")}.
-            </div>
+            </span>
           )}
         </p>
       </div>

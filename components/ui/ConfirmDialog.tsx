@@ -69,6 +69,7 @@ interface ConfirmDialogProps {
   /** Icon on the confirm button. Defaults to the badge icon. */
   confirmIcon?: LucideIcon;
   tone?: ConfirmTone;
+  variant?: "drawer" | "modal";
   onConfirm: () => void;
   isPending?: boolean;
 }
@@ -96,6 +97,7 @@ export function ConfirmDialog({
   pendingLabel,
   confirmIcon,
   tone = "danger",
+  variant = "modal",
   onConfirm,
   isPending = false,
 }: ConfirmDialogProps) {
@@ -112,6 +114,7 @@ export function ConfirmDialog({
       // the dialog's aria-label.
       title={title}
       maxWidth="max-w-lg"
+      variant={variant}
       footer={
         <div className="flex items-center gap-2.5">
           <button
@@ -143,7 +146,7 @@ export function ConfirmDialog({
         </div>
       }
     >
-      <div className="flex flex-col items-center px-1 pt-2 text-center">
+      <div className="flex h-full  flex-col items-center justify-center px-1 pt-2 text-center">
         {badge ?? (
           <div
             className={`mb-3 flex h-12 w-12 items-center justify-center rounded-full ${iconBgColor}`}

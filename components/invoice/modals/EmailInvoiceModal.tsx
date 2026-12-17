@@ -123,7 +123,7 @@ export default function EmailInvoiceModal({
     setIsSendingEmail(false);
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   const canSend = !!recipient && !!invoice && !isSendingEmail;
 

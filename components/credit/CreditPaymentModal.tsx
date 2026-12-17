@@ -8,6 +8,7 @@ import { HandCoins, X, Banknote, QrCode } from "lucide-react";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol } from "@/utils/helper";
 import type { Credit } from "@/services/apiCredit.client";
+import { modalGhostButton } from "../ui/ModalShell";
 
 const PAYMENT_METHODS = [
   { value: "cash", label: "Cash", icon: Banknote },
@@ -183,8 +184,8 @@ export default function CreditPaymentModal({
 
   return createPortal(
     <div
-      className={`pointer-events-none fixed inset-0 z-50 flex justify-end ${
-        open ? "" : "invisible"
+      className={`fixed inset-0 z-50 flex justify-end ${
+        open ? "pointer-events-auto" : "pointer-events-none"
       }`}
       aria-hidden={!open}
     >
@@ -361,12 +362,12 @@ export default function CreditPaymentModal({
         </div>
 
         {/* Fixed footer */}
-        <footer className="flex shrink-0 items-center gap-2.5 border-t border-gray-100 bg-white px-6 py-4 dark:border-white/10 dark:bg-[#161d2e]">
+        <footer className="flex shrink-0 items-center gap-2.5 border-t border-gray-100  px-6 py-2 dark:border-white/10 bg-gray-50/60 dark:bg-white/5">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-xl px-5 py-3 text-[12px] font-semibold text-gray-600 transition hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-[#a9b4c7] dark:hover:bg-white/10 sm:text-[13px]"
+            className={modalGhostButton}
           >
             Cancel
           </button>

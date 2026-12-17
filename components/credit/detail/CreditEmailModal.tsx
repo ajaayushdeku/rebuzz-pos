@@ -111,7 +111,7 @@ export default function CreditEmailModal({
     setIsSending(false);
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   const canSend = !!recipient && !!credit && !isSending;
 

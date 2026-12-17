@@ -181,6 +181,7 @@ export default function CurrencyPage() {
         open={!!confirmTarget}
         onClose={() => !saving && setConfirmTarget(null)}
         tone="primary"
+        variant="drawer"
         // The flag stands in for the icon badge — the currency's identity is
         // the whole point of the prompt.
         badge={
@@ -188,7 +189,7 @@ export default function CurrencyPage() {
             <CountryFlag
               countryCode={confirmTarget.countryCode}
               label={confirmTarget.code}
-              className="mb-3 h-12 w-16"
+              className="mb-3 h-fit w-35"
             />
           ) : undefined
         }

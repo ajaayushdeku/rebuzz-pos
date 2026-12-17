@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Loader2, PencilLine, Banknote, QrCode } from "lucide-react";
 
@@ -44,10 +44,9 @@ interface EditPaymentModalProps {
   onSuccess?: () => void;
 }
 
-/** Inner component — mounted *after* `payment`/`open` are decided so its
- *  useState initial values always reflect the payment being edited. This
- *  avoids calling setState inside an effect (ESLint react-hooks). */
+/** Inner component — mounted while the modal is opening, open, and closing. */
 function EditPaymentForm({
+  open,
   onClose,
   creditId,
   payment,
@@ -102,7 +101,7 @@ function EditPaymentForm({
 
   return (
     <ModalShell
-      open
+      open={open}
       onClose={onClose}
       busy={saving}
       title="Edit payment"
@@ -111,6 +110,36 @@ function EditPaymentForm({
       iconColor="text-blue-600 dark:text-[#7ba2e3]"
       iconBgColor="bg-blue-50 dark:bg-blue-400/10"
       variant="drawer"
+      footer={
+        <div className="flex shrink-0 items-center gap-2.5 ">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded-xl px-5 py-3 text-[12px] sm:text-[13px] font-semibold text-gray-600 transition hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:hover:bg-white/10 dark:text-[#a9b4c7]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={saving || !isValid}
+            className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Updating Payment...
+              </>
+            ) : (
+              <>
+                Update Payment
+                {isValid && <span className="tabular-nums">{fmt(value)}</span>}
+              </>
+            )}
+          </button>
+        </div>
+      }
     >
       <div className="space-y-6">
         {/* Amount */}
@@ -201,45 +230,30 @@ function EditPaymentForm({
           />
         </div>
       </div>
-
-      {/* Footer */}
-      <div className="flex items-center gap-2.5 border-t border-gray-100 px-6 py-4 -mx-6 -mb-5 mt-6 dark:border-white/10">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={saving}
-          className="rounded-xl px-5 py-3 text-[12px] sm:text-[13px] font-semibold text-gray-600 transition hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:hover:bg-white/10 dark:text-[#a9b4c7]"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={saving || !isValid}
-          className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
-        >
-          {saving ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Updating Payment...
-            </>
-          ) : (
-            <>
-              Update Payment
-              {isValid && <span className="tabular-nums">{fmt(value)}</span>}
-            </>
-          )}
-        </button>
-      </div>
     </ModalShell>
   );
 }
 
 export default function EditPaymentModal(props: EditPaymentModalProps) {
   const { open, payment, creditId } = props;
-  if (!open || !payment || !creditId) return null;
+  const [isRendered, setIsRendered] = useState(open);
 
-  // Key the inner form by payment._id so it remounts (and re-inits its
-  // useState) whenever a different payment is being edited.
+  useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      return;
+    }
+
+    if (!isRendered) return;
+
+    const timeout = window.setTimeout(() => {
+      setIsRendered(false);
+    }, 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [open, isRendered]);
+
+  if (!isRendered || !payment || !creditId) return null;
+
   return <EditPaymentForm key={payment._id} {...props} />;
 }

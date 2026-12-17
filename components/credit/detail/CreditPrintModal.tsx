@@ -84,7 +84,7 @@ export default function CreditPrintModal({
     };
   }, [printType, credit]);
 
-  if (!open) return null;
+  // if (!open) return null;
 
   return (
     <>

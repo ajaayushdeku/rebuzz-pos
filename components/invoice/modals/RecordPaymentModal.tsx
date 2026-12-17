@@ -748,8 +748,8 @@ export default function RecordPaymentModal({
         </div>
 
         {/* ── Footer ── */}
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/5">
-          <div className="min-w-0">
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-2 dark:border-white/10 dark:bg-white/5">
+          <div className="min-w-28">
             <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-gray-400 dark:text-[#7b869b]">
               Total payable
             </p>
@@ -763,7 +763,7 @@ export default function RecordPaymentModal({
             type="button"
             onClick={handleRecordPayment}
             disabled={disabled}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-[12px] font-bold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[13px]"
+            className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
           >
             {isRecordingPayment ? (
               <>

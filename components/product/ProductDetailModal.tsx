@@ -144,8 +144,9 @@ export default function ProductDetailModal({
   const { data: discounts = [] } = useDiscounts();
   const [mounted, setMounted] = useState(false);
   const [isRendered, setIsRendered] = useState(false);
-  const [retainedProduct, setRetainedProduct] =
-    useState<Product | null>(incomingProduct);
+  const [retainedProduct, setRetainedProduct] = useState<Product | null>(
+    incomingProduct,
+  );
   const product = incomingProduct ?? retainedProduct;
 
   useEffect(() => {

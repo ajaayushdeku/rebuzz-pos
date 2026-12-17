@@ -273,7 +273,7 @@ export default function ManagePurposesModal({
           <button
             type="button"
             onClick={openCreate}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-300 py-3 text-[13px] font-semibold text-blue-600 transition-colors hover:border-blue-400 hover:bg-blue-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/20 dark:text-[#7ba2e3]"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-300 bg-white py-3 text-[13px] font-semibold text-blue-600 transition-colors hover:border-blue-400 hover:bg-blue-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/15 dark:bg-white/[0.03] dark:text-[#7ba2e3] dark:hover:border-blue-400/40 dark:hover:bg-blue-400/[0.06]"
           >
             <Plus size={14} /> Add new purpose
           </button>

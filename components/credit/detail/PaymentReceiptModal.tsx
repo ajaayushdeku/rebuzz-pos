@@ -177,7 +177,7 @@ export default function PaymentReceiptModal({
     }
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   return (
     <>

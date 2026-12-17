@@ -185,7 +185,7 @@ export default function CreditSendModal({
     setEmailingFor(null);
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   return (
     <>

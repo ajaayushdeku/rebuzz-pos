@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Search, Check, Loader2, Layers } from "lucide-react";
 import { Tax, GroupedTax } from "@/services/apiTaxes.client";
-import ModalShell from "@/components/ui/ModalShell";
+import ModalShell, { modalGhostButton } from "@/components/ui/ModalShell";
 
 const inputClass =
   "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:placeholder:text-[#7b869b]";
@@ -71,7 +71,7 @@ const EditGroupTaxModal = ({
             type="button"
             onClick={() => onOpenChange(false)}
             disabled={isPending}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10"
+            className={modalGhostButton}
           >
             Cancel
           </button>
@@ -79,7 +79,7 @@ const EditGroupTaxModal = ({
             type="button"
             onClick={handleSave}
             disabled={isPending || !name.trim() || selectedTaxIds.length === 0}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+            className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
           >
             {isPending ? (
               <>

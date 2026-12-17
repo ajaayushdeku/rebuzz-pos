@@ -133,6 +133,7 @@ const InvoiceDetailPage = () => {
   const [paymentToEdit, setPaymentToEdit] = useState<CreditPayment | null>(
     null,
   );
+  const [isEditPaymentOpen, setIsEditPaymentOpen] = useState(false);
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -1512,7 +1513,10 @@ const InvoiceDetailPage = () => {
                                 ·
                               </span>
                               <button
-                                onClick={() => setPaymentToEdit(p)}
+                                onClick={() => {
+                                  setPaymentToEdit(p);
+                                  setIsEditPaymentOpen(true);
+                                }}
                                 className="hover:underline"
                               >
                                 Edit payment
@@ -1798,8 +1802,8 @@ const InvoiceDetailPage = () => {
 
       {/* Edit Payment Modal */}
       <EditPaymentModal
-        open={!!paymentToEdit}
-        onClose={() => setPaymentToEdit(null)}
+        open={isEditPaymentOpen}
+        onClose={() => setIsEditPaymentOpen(false)}
         creditId={creditForInvoice?._id ?? null}
         payment={paymentToEdit}
         maxAmount={(creditDue ?? 0) + (paymentToEdit?.paymentAmount ?? 0)}
@@ -1848,16 +1852,15 @@ const InvoiceDetailPage = () => {
 
       {/* Due date & reminder schedule. Mounted on demand so the form always
           opens on what is currently saved — see the note in the modal. */}
-      {isDueDateOpen && (
-        <DueDateModal
-          onClose={() => setIsDueDateOpen(false)}
-          invoiceNo={invoice?.invoice}
-          dueDate={dueDateRaw}
-          reminderSchedule={reminderSchedule}
-          isSaving={savingDueDate}
-          onSubmit={handleSaveDueDate}
-        />
-      )}
+      <DueDateModal
+        open={isDueDateOpen}
+        onClose={() => setIsDueDateOpen(false)}
+        invoiceNo={invoice?.invoice}
+        dueDate={dueDateRaw}
+        reminderSchedule={reminderSchedule}
+        isSaving={savingDueDate}
+        onSubmit={handleSaveDueDate}
+      />
 
       {/* Move to Credit Confirmation Modal */}
       <MoveToCreditModal

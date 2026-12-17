@@ -76,7 +76,7 @@ export default function CreditExportPdfModal({
     }
   };
 
-  if (!open) return null;
+  // if (!open) return null;
 
   return (
     <>

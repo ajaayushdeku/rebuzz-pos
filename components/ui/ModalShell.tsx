@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLockAppScroll } from "@/hooks/useLockAppScroll";
 
@@ -204,9 +204,7 @@ export default function ModalShell({
 
         <div
           className={`${
-            isDrawer
-              ? "min-h-0 flex-1"
-              : `${bodyMaxHeight} ${bodyMinHeight}`
+            isDrawer ? "min-h-0 flex-1" : `${bodyMaxHeight} ${bodyMinHeight}`
           } overflow-y-auto px-6 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
         >
           {children}
@@ -214,7 +212,7 @@ export default function ModalShell({
 
         {footer && (
           <div
-            className={`shrink-0 border-t border-gray-100 px-6 py-4 z-1 dark:border-white/10 ${
+            className={`shrink-0 border-t border-gray-100 px-6 py-2 z-1 dark:border-white/10 ${
               isDrawer ? "bg-gray-50/60 dark:bg-white/5" : ""
             }`}
           >
@@ -253,56 +251,62 @@ export function DocumentRow({
   const selectable = typeof onSelect === "function";
 
   const body = (
-    <div className="flex flex-wrap items-center  gap-2 w-full ">
-      <div className="flex min-w-0 flex-1 flex-row items-center  gap-3">
-        <div
-          className={`flex h-8 sm:h-9 w-8 sm:w-9 shrink-0 items-center justify-center rounded-lg transition ${
-            selected
-              ? "bg-blue-100 dark:bg-blue-400/20"
-              : "bg-gray-100 dark:bg-white/10"
-          }`}
-        >
-          <Icon
-            strokeWidth={1.8}
-            className={`h-3.5 sm:h-4 w-3.5 sm:w-4
-              ${
-                selected
-                  ? "text-blue-600 dark:text-[#a8c4ee]"
-                  : "text-gray-500 dark:text-[#9aa6bd]"
-              }`}
-          />
-        </div>
-        <div className="min-w-0 flex-1 text-left">
-          <p className="text-[12px] sm:text-[13px] font-medium leading-tight text-gray-900 dark:text-[#e8ecf4]">
-            {label}
-          </p>
-          <p className="mt-0.5 text-[9.5px] sm:text-[11px] text-gray-400 dark:text-[#9aa6bd]">
-            {description}
-          </p>
-        </div>
+    <div className="flex w-full items-center gap-3">
+      {/* Icon */}
+      <div
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+          selected
+            ? "bg-blue-100 text-blue-600 dark:bg-blue-400/15 dark:text-[#a8c4ee]"
+            : "bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-[#9aa6bd]"
+        }`}
+      >
+        <Icon className="h-4 w-4" strokeWidth={1.8} />
       </div>
 
-      {selectable ? (
-        <span
-          className={`ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+      {/* Details */}
+      <div className="min-w-0 flex-1 text-left">
+        <p
+          className={`text-[12px] font-semibold leading-tight sm:text-[13px] ${
             selected
-              ? "border-blue-600 bg-blue-600"
-              : "border-gray-300 dark:border-white/25"
+              ? "text-blue-700 dark:text-[#a8c4ee]"
+              : "text-slate-800 dark:text-[#e8ecf4]"
           }`}
         >
-          {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+          {label}
+        </p>
+
+        {description && (
+          <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-[#9aa6bd] sm:text-[11px]">
+            {description}
+          </p>
+        )}
+      </div>
+
+      {/* Selection indicator / trailing content */}
+      {selectable ? (
+        <span
+          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors ${
+            selected
+              ? "border-blue-500 bg-blue-500"
+              : "border-slate-300 bg-white dark:border-white/20 dark:bg-white/[0.03]"
+          }`}
+        >
+          {selected && (
+            <Check className="h-3 w-3 text-white" strokeWidth={2.5} />
+          )}
         </span>
       ) : (
-        <div className="flex w-full sm:w-fit bg items-end justify-end">
-          {" "}
-          {trailing}
-        </div>
+        trailing && (
+          <div className="ml-auto flex shrink-0 items-center justify-end">
+            {trailing}
+          </div>
+        )
       )}
     </div>
   );
 
   const base =
-    "flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 transition";
+    "flex w-full items-center rounded-xl border px-3 py-3 transition-all duration-150";
 
   if (selectable) {
     return (
@@ -312,10 +316,10 @@ export function DocumentRow({
         aria-checked={selected}
         disabled={disabled}
         onClick={onSelect}
-        className={`${base} focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 ${
+        className={`${base} focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 ${
           selected
-            ? "border-blue-600 bg-blue-50/60 dark:bg-blue-400/10"
-            : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-white/15 dark:bg-white/5 dark:hover:border-white/25 dark:hover:bg-white/10"
+            ? "border-blue-300 bg-blue-50/70 hover:border-blue-400 dark:border-blue-400/40 dark:bg-blue-400/[0.08] dark:hover:border-blue-400/60"
+            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-white/20 dark:hover:bg-white/[0.05]"
         }`}
       >
         {body}
@@ -325,7 +329,7 @@ export function DocumentRow({
 
   return (
     <div
-      className={`${base} border-gray-250 bg-white hover:border-gray-300 dark:border-white/15 dark:bg-white/5 dark:hover:border-white/25`}
+      className={`${base} border-slate-200 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/20`}
     >
       {body}
     </div>

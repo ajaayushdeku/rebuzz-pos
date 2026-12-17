@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Percent, Check, Search, Loader2, Receipt } from "lucide-react";
 import ModalShell, {
+  modalGhostButton,
   modalInput,
   SectionLabel,
 } from "@/components/ui/ModalShell";
@@ -109,9 +110,6 @@ export const CreateTaxDialog = () => {
     if (!o) reset();
   };
 
-  const inputClass =
-    "w-full h-10 rounded-lg border px-3 text-[13px] text-slate-800 placeholder:text-slate-300 dark:bg-white/5 focus:outline-none focus:ring-2 focus:border-transparent transition dark:placeholder:text-[#7b869b] dark:text-[#e8ecf4]";
-
   return (
     <>
       <HeaderActionButton
@@ -139,7 +137,7 @@ export const CreateTaxDialog = () => {
               type="button"
               onClick={() => handleOpenChange(false)}
               disabled={isPending}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed dark:border-white/15 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10"
+              className={modalGhostButton}
             >
               Cancel
             </button>
@@ -155,7 +153,7 @@ export const CreateTaxDialog = () => {
                 (tab === "group" &&
                   (!groupName.trim() || selectedTaxIds.length === 0))
               }
-              className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+              className="w-full bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-[12px] sm:text-sm"
             >
               {isPending ? (
                 <>

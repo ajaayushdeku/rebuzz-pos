@@ -335,9 +335,6 @@ export const WinningStatsWrapper = async ({
     ...winningStat[config.key],
   }));
 
-  console.log("Winning Stats:", winningStat);
-  console.log("All Winning Stats:", winningStats);
-
   return (
     <div className={STAT_ROW}>
       {winningStats.map(({ key, ...stat }) => (

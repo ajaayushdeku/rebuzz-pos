@@ -155,8 +155,8 @@ function EventRow({
   const secondary = system === "bs" ? adRangeLabel(event) : event.bsLabel;
 
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e8eaed] bg-white dark:bg-white/5 p-2.5 transition-colors hover:border-(color:--cal-200) hover:bg-[#f8f9fa] sm:flex-nowrap dark:hover:bg-white/5 dark:border-white/10">
-      <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-(color:--cal-50) text-(color:--cal-700)">
+    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e8eaed] bg-white p-2.5 transition-colors hover:border-(color:--cal-200) hover:bg-[#f8f9fa] sm:flex-nowrap dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-(color:--cal-400)/30 dark:hover:bg-white/[0.06]">
+      <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-(color:--cal-50) text-(color:--cal-700) dark:bg-(color:--cal-500)/10 dark:text-(color:--cal-400)">
         <span className="text-[16px] font-semibold leading-none">
           {badge.day}
         </span>
@@ -371,9 +371,7 @@ export default function OfferCalendarModal({
               const isSelected = day.iso === selected;
               const shaded = inRange(day.iso);
               const red =
-                national ||
-                day.weekday === SATURDAY ||
-                day.weekday === SUNDAY;
+                national || day.weekday === SATURDAY || day.weekday === SUNDAY;
 
               return (
                 <button
@@ -393,8 +391,8 @@ export default function OfferCalendarModal({
                     isSelected
                       ? "bg-(color:--cal-600)"
                       : shaded
-                        ? "bg-(color:--cal-50) hover:bg-(color:--cal-100)"
-                        : "hover:bg-[#f8f9fa] dark:hover:bg-white/5"
+                        ? "bg-(color:--cal-50) hover:bg-(color:--cal-100) dark:bg-(color:--cal-500)/10 dark:hover:bg-(color:--cal-500)/20"
+                        : "hover:bg-[#f8f9fa] dark:hover:bg-white/[0.06]"
                   } ${isToday && !isSelected ? "ring-2 ring-inset ring-(color:--cal-400)" : ""}`}
                 >
                   <span
@@ -452,7 +450,7 @@ export default function OfferCalendarModal({
               occasion
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded bg-(color:--cal-50) ring-1 ring-(color:--cal-200)" />
+              <span className="h-3 w-3 rounded bg-(color:--cal-50) ring-1 ring-(color:--cal-200) dark:bg-(color:--cal-500)/15 dark:ring-(color:--cal-400)/30" />
               Your offer&apos;s dates
             </span>
             <span className="flex items-center gap-1.5">
@@ -475,7 +473,7 @@ export default function OfferCalendarModal({
                   <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-(color:--cal-600)">
                     Selected day
                     {selected === today && (
-                      <span className="ml-2 rounded-full bg-(color:--cal-600) px-1.5 py-0.5 text-[9px] tracking-wide text-white">
+                      <span className="ml-2 rounded-full bg-(color:--cal-600) px-2 py-0.5 text-[9px] tracking-wide text-white">
                         Today
                       </span>
                     )}
@@ -495,7 +493,7 @@ export default function OfferCalendarModal({
                   type="button"
                   onClick={() => setSelected(null)}
                   aria-label="Clear selected day"
-                  className="cursor-pointer rounded-lg p-1.5 text-(color:--cal-400) transition hover:bg-(color:--cal-100) hover:text-(color:--cal-700)"
+                  className="cursor-pointer rounded-lg bg-white/60 p-1.5 text-(color:--cal-500) transition hover:bg-(color:--cal-100) hover:text-(color:--cal-700) dark:bg-white/[0.04] dark:text-(color:--cal-400) dark:hover:bg-(color:--cal-500)/15 dark:hover:text-(color:--cal-400)"
                 >
                   <X size={15} />
                 </button>
@@ -513,7 +511,7 @@ export default function OfferCalendarModal({
                   ))}
                 </ul>
               ) : (
-                <p className="rounded-xl dark:bg-white/5 px-3 py-3 text-center text-[12px] text-[#5f6368] ring-1 ring-[#e8eaed] dark:text-[#a9b4c7] dark:ring-white/10">
+                <p className="rounded-xl bg-[#f8f9fa] px-3 py-3 text-center text-[12px] text-[#5f6368] ring-1 ring-[#e8eaed] dark:bg-white/[0.03] dark:text-[#a9b4c7] dark:ring-white/10">
                   {outsideCoverage
                     ? "Holidays aren't listed this far ahead yet."
                     : "No public holidays or occasions on this day."}
@@ -522,7 +520,7 @@ export default function OfferCalendarModal({
             </div>
           ) : (
             <div className="flex items-center gap-3 rounded-2xl border border-dashed border-[#dadce0] px-4 py-3.5 dark:border-white/15">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(color:--cal-50) text-(color:--cal-500)">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(color:--cal-50) text-(color:--cal-500) dark:bg-(color:--cal-500)/10 dark:text-(color:--cal-400)">
                 <MousePointerClick size={16} />
               </span>
               <p className="text-[12px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
@@ -538,7 +536,7 @@ export default function OfferCalendarModal({
                 This month
               </p>
               {!outsideCoverage && monthEvents.length > 0 && (
-                <span className="rounded-full bg-(color:--cal-50) px-2 py-0.5 text-[11px] font-semibold text-(color:--cal-600)">
+                <span className="rounded-full bg-(color:--cal-50) px-2 py-0.5 text-[11px] font-semibold text-(color:--cal-600) dark:bg-white/[0.06] dark:text-[#a8c4f0]">
                   {monthEvents.length}{" "}
                   {monthEvents.length === 1 ? "holiday" : "holidays"}
                 </span>
