@@ -35,6 +35,7 @@ import InvoiceDiscountCreate from "./InvoiceDiscountCreate";
 import InvoiceTaxCreate from "./InvoiceTaxCreate";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol } from "@/utils/helper";
+import { getTicketByInvoice } from "@/services/apiTicket.client";
 
 interface InvoiceFormProps {
   initialData?: any;
@@ -101,17 +102,29 @@ function findProduct(
 }
 
 /**
- * Whether a catalogue entry is the "Custom" placeholder.
+ * The names the "Custom" placeholder products go by.
+ *
+ * A business can have more than one — "Custom" and "Custom Item" both exist
+ * in practice — and every one of them is priced 0 in inventory, because the
+ * real price is typed on the line. Anchored at both ends so a real product
+ * such as "Custom cake" is not mistaken for a placeholder. Add a name here if
+ * another placeholder turns up.
+ */
+const CUSTOM_PLACEHOLDER = /^custom(\s+items?)?$/i;
+
+/**
+ * Whether a catalogue entry is a "Custom" placeholder.
  *
  * A custom line is not an off-catalogue product — it points at a real
- * inventory item called "Custom" and carries its own name and price on the
- * line itself, typed in when the line was added (see `InvoiceItemsSelector`,
- * which spots it the same way). So the product resolves, and mapping straight
- * off it would replace what was typed with the placeholder's own name and
- * price. These lines take their stored values instead.
+ * inventory item called "Custom" (or "Custom Item") and carries its own name
+ * and price on the line itself, typed in when the line was added (see
+ * `InvoiceItemsSelector`, which spots it the same way). So the product
+ * resolves, and mapping straight off it would replace what was typed with the
+ * placeholder's own name and price. These lines take their stored values
+ * instead.
  */
 function isCustomProduct(product: Product | undefined | null): boolean {
-  return (product?.name ?? "").trim().toLowerCase() === "custom";
+  return CUSTOM_PLACEHOLDER.test((product?.name ?? "").trim());
 }
 
 /**
@@ -355,6 +368,33 @@ function listUnitPrice(
   return Number.isFinite(list) && list > 0 ? Math.round(list * 100) / 100 : net;
 }
 
+/**
+ * The live catalogue price, unless it is 0 and the invoice stored one.
+ *
+ * An inventory item priced at 0 — a placeholder such as "Custom Item", or a
+ * product nobody has priced yet — has nothing to offer the edit form, and
+ * taking its 0 would overwrite what the invoice actually charged (and send
+ * that 0 back on save). So a 0 live price falls back to the invoice's own
+ * figure.
+ *
+ * The stored figure is NET of discounts, so it goes through `listUnitPrice`
+ * first: the form's price column holds LIST prices and discounts them itself,
+ * and passing the net straight through would count the discount twice.
+ *
+ * Applied to the final resolved price (the variant's, or the product's), not
+ * to the product as a whole: a product with variants can have a top-level
+ * price of 0 while every variant carries a real one.
+ */
+function priceOrStored(
+  livePrice: number,
+  storedNet: number | undefined,
+  rawDiscounts: RawDiscountEntry[] | undefined,
+  masters: Array<{ _id: string; type?: string; rate?: number }>,
+): number {
+  if (livePrice > 0 || !storedNet) return livePrice;
+  return listUnitPrice(storedNet, rawDiscounts, masters);
+}
+
 /** `items` is an array of GROUPS, each holding an `item` array. Flatten all. */
 function flattenTicketItems(ticket: any): any[] {
   return (ticket?.items ?? []).flatMap((group: any) => group?.item ?? []);
@@ -392,17 +432,28 @@ function ticketProductIdOf(ticket: any): string | undefined {
  * product still exists — name, price, description, taxability and variant
  * details all reflect the product as it is today, not as it was invoiced.
  * Quantity, and the discounts the user actually applied, come from the ticket.
+ *
+ * The one exception is price: a live price of 0 gives way to the invoice's
+ * own (see `priceOrStored`).
  */
 function mapRawItem(
   raw: any,
   products: Product[],
   masters: Array<{ _id: string; type?: string; rate?: number }> = [],
+  isTaxInclusive = false,
 ): InvoiceItem {
   const quantity = raw.quantity ?? 1;
   const discounts = rawDiscountIds(raw.discounts);
   const product = findProduct(products, raw.product);
 
-  // Nothing to map off: the product is gone from the list, or it is the
+  // Reconstruct the tax-inclusive unit price from the stored pre-tax price.
+  // taxAmount is assumed to represent the tax for the entire line.
+  const storedUnitPrice = raw.variantItems?.unitPrice ?? raw.unitPrice ?? 0;
+
+  const storedPriceWithTax =
+    storedUnitPrice + (isTaxInclusive ? (raw.taxAmount ?? 0) : 0);
+
+  // Nothing to map off: the product is gone from the list, or it is a
   // "Custom" placeholder whose name and price live on the line. Either way the
   // stored values are the truth. `raw.product` is still carried through, so a
   // custom line keeps pointing at the placeholder when it saves.
@@ -415,7 +466,7 @@ function mapRawItem(
       description: raw.description ?? "",
       quantity,
       // The stored figure is net; the column shows list.
-      price: listUnitPrice(raw.unitPrice ?? 0, raw.discounts, masters),
+      price: listUnitPrice(storedPriceWithTax, raw.discounts, masters),
       discounts,
       taxes: [],
       isTaxable: raw.isTaxable ?? false,
@@ -426,7 +477,11 @@ function mapRawItem(
             variantItems: {
               _id: storedVariantId,
               name: raw.variantItems?.name ?? "",
-              unitPrice: raw.variantItems?.unitPrice ?? raw.unitPrice ?? 0,
+              unitPrice: listUnitPrice(
+                storedPriceWithTax,
+                raw.discounts,
+                masters,
+              ),
               quantity,
               costPrice: raw.variantItems?.costPrice ?? 0,
             },
@@ -456,7 +511,7 @@ function mapRawItem(
       name: raw.productName ?? product.name,
       description: label,
       quantity,
-      price: raw.variantItems?.unitPrice ?? raw.unitPrice ?? 0,
+      price: listUnitPrice(storedPriceWithTax, raw.discounts, masters),
       discounts,
       taxes: [],
       isTaxable: raw.isTaxable ?? false,
@@ -465,7 +520,7 @@ function mapRawItem(
       variantItems: {
         _id: variantId,
         name: label,
-        unitPrice: raw.variantItems?.unitPrice ?? raw.unitPrice ?? 0,
+        unitPrice: listUnitPrice(storedPriceWithTax, raw.discounts, masters),
         quantity,
         costPrice: raw.variantItems?.costPrice ?? 0,
       },
@@ -474,6 +529,13 @@ function mapRawItem(
 
   if (variant) {
     const label = variantLabel(variant);
+    // The variant's live price, or the invoice's own if that is 0.
+    const price = priceOrStored(
+      variant.price,
+      storedPriceWithTax,
+      raw.discounts,
+      masters,
+    );
     return {
       id: raw._id ?? crypto.randomUUID(),
       productId,
@@ -482,7 +544,7 @@ function mapRawItem(
       name: `${product.name} (${label})`,
       description: label,
       quantity,
-      price: variant.price,
+      price,
       discounts,
       taxes: [],
       isTaxable: product.isTaxable ?? raw.isTaxable ?? false,
@@ -491,7 +553,7 @@ function mapRawItem(
       variantItems: {
         _id: variant.id,
         name: label,
-        unitPrice: variant.price,
+        unitPrice: price,
         quantity,
         costPrice: variant.costPrice ?? 0,
       },
@@ -505,7 +567,13 @@ function mapRawItem(
     name: product.name,
     description: product.description ?? raw.description ?? "",
     quantity,
-    price: product.price,
+    // The product's live price, or the invoice's own if that is 0.
+    price: priceOrStored(
+      product.price,
+      storedPriceWithTax,
+      raw.discounts,
+      masters,
+    ),
     discounts,
     taxes: [],
     isTaxable: product.isTaxable ?? raw.isTaxable ?? false,
@@ -524,14 +592,19 @@ function mapRawItem(
  *
  * So price comes from the live product (or its variant) whenever the product
  * still exists; only quantity and the applied discounts come from the credit.
- * Same rule as `mapRawItem` on the ticket side.
+ * Same rule as `mapRawItem` on the ticket side — including its one exception:
+ * a live price of 0 gives way to the credit's own (see `priceOrStored`).
  */
 function mapCreditItem(
   item: CreditItem,
   products: Product[],
   masters: Array<{ _id: string; type?: string; rate?: number }> = [],
+  isTaxInclusive = false,
 ): InvoiceItem {
   const raw = item as any;
+  const storedNetUnitPrice =
+    (raw.variantItems?.unitPrice ?? item.unitPrice ?? 0) +
+    (isTaxInclusive ? (raw.taxAmount ?? 0) : 0);
   const storedVariantId = rawVariantId(raw.variantItems);
   const quantity = item.quantity ?? 1;
   const discounts = rawDiscountIds(item.discounts as any[]);
@@ -547,7 +620,7 @@ function mapCreditItem(
     // The credit API stores the DISCOUNTED unit price, and its update endpoint
     // expects LIST prices back — so this is not display-only here: sending the
     // stored net would have the backend discount it a second time.
-    price: listUnitPrice(item.unitPrice ?? 0, raw.discounts, masters),
+    price: listUnitPrice(storedNetUnitPrice, raw.discounts, masters),
     discounts,
     taxes: [],
     isTaxable: item.isTaxable ?? false,
@@ -567,12 +640,8 @@ function mapCreditItem(
       : {}),
   };
 
-  // Same rule as `mapRawItem`: a gone product and the "Custom" placeholder
+  // Same rule as `mapRawItem`: a gone product and a "Custom" placeholder
   // both leave the stored snapshot as the only description of the line.
-  //
-  // For a custom line this does mean showing the credit's stored unit price,
-  // which is net of discounts — but the alternative is the placeholder's own
-  // price, which has nothing to do with what was charged.
   if (!product || isCustomProduct(product)) return stored;
 
   const productId = product.id ?? (product as any)._id;
@@ -590,14 +659,20 @@ function mapCreditItem(
 
   if (variant) {
     const label = variantLabel(variant);
+    // The variant's LIST price, or the credit's own if that is 0.
+    const price = priceOrStored(
+      variant.price,
+      storedNetUnitPrice,
+      raw.discounts,
+      masters,
+    );
     return {
       id: stored.id,
       productId,
       name: `${product.name} (${label})`,
       description: label,
       quantity,
-      // The variant's LIST price, not the credit's stored net price.
-      price: variant.price,
+      price,
       discounts,
       taxes: [],
       isTaxable: product.isTaxable ?? item.isTaxable ?? false,
@@ -606,21 +681,26 @@ function mapCreditItem(
       variantItems: {
         _id: variant.id,
         name: label,
-        unitPrice: variant.price,
+        unitPrice: price,
         quantity,
         costPrice: variant.costPrice ?? 0,
       },
     };
   }
 
-  // Standard product — again the product's LIST price.
+  // Standard product — the product's LIST price, or the credit's own if 0.
   return {
     id: stored.id,
     productId,
     name: product.name,
     description: product.description ?? "",
     quantity,
-    price: product.price,
+    price: priceOrStored(
+      product.price,
+      storedNetUnitPrice,
+      raw.discounts,
+      masters,
+    ),
     discounts,
     taxes: [],
     isTaxable: product.isTaxable ?? item.isTaxable ?? false,
@@ -657,6 +737,58 @@ export default function InvoiceForm({
 
   const tickets = initialData?.Tickets;
 
+  const [originalInvoiceIsTaxInclusive, setOriginalInvoiceIsTaxInclusive] =
+    useState<boolean | undefined>(
+      isCreditInvoice
+        ? undefined
+        : (tickets?.isTaxInclusive ??
+            (typeof tickets?.isTaxExclusive === "boolean"
+              ? !tickets.isTaxExclusive
+              : undefined)),
+    );
+
+  useEffect(() => {
+    if (!isCreditInvoice || !credit?.invoiceNo) return;
+
+    let cancelled = false;
+
+    const fetchOriginalInvoiceTaxMode = async () => {
+      try {
+        const response = await getTicketByInvoice(String(credit.invoiceNo));
+
+        // Adapt to the response's possible nesting.
+        const originalTicket =
+          response?.data?.Tickets ??
+          response?.Tickets ??
+          response?.data?.data?.Tickets;
+
+        let isTaxInclusive: boolean | undefined;
+
+        if (typeof originalTicket?.isTaxInclusive === "boolean") {
+          isTaxInclusive = originalTicket.isTaxInclusive;
+        } else if (typeof originalTicket?.isTaxExclusive === "boolean") {
+          isTaxInclusive = !originalTicket.isTaxExclusive;
+        }
+
+        if (!cancelled) {
+          setOriginalInvoiceIsTaxInclusive(isTaxInclusive);
+        }
+      } catch (error) {
+        console.error("Failed to fetch original invoice tax mode:", error);
+
+        if (!cancelled) {
+          setOriginalInvoiceIsTaxInclusive(undefined);
+        }
+      }
+    };
+
+    fetchOriginalInvoiceTaxMode();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCreditInvoice, credit?.invoiceNo]);
+
   const profileName = customerProfile?.name;
 
   // ── State — pre-filled from initialData in edit mode ─────────────────────
@@ -692,11 +824,25 @@ export default function InvoiceForm({
   // effect below re-maps against the live product data once it arrives.
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (isCreditInvoice && creditItems.length > 0) {
-      return creditItems.map((c) => mapCreditItem(c, [], masterDiscounts));
+      return creditItems.map((c) =>
+        mapCreditItem(
+          c,
+          [],
+          masterDiscounts,
+          originalInvoiceIsTaxInclusive ?? false,
+        ),
+      );
     }
     const rawItems = flattenTicketItems(tickets);
     if (rawItems.length)
-      return rawItems.map((raw) => mapRawItem(raw, [], masterDiscounts));
+      return rawItems.map((raw) =>
+        mapRawItem(
+          raw,
+          [],
+          masterDiscounts,
+          originalInvoiceIsTaxInclusive ?? false,
+        ),
+      );
     return [{ id: crypto.randomUUID(), ...DEFAULT_ITEM }];
   });
 
@@ -744,9 +890,11 @@ export default function InvoiceForm({
     if (
       hasUpdatedItemsFromProducts.current ||
       !products.length ||
-      discountsLoading
-    )
+      discountsLoading ||
+      (isCreditInvoice && originalInvoiceIsTaxInclusive === undefined)
+    ) {
       return;
+    }
 
     if (isCreditInvoice) {
       // Credit invoices re-map from the CREDIT's items, never the ticket's.
@@ -754,7 +902,12 @@ export default function InvoiceForm({
       if (!rawCredit?.length) return;
 
       const mappedCredit = rawCredit.map((c) =>
-        mapCreditItem(c, products, masterDiscounts),
+        mapCreditItem(
+          c,
+          products,
+          masterDiscounts,
+          originalInvoiceIsTaxInclusive ?? false,
+        ),
       );
       setItems(mappedCredit);
       rememberOriginals(mappedCredit);
@@ -766,12 +919,23 @@ export default function InvoiceForm({
     if (!rawItems?.length) return;
 
     const mapped = rawItems.map((raw: any) =>
-      mapRawItem(raw, products, masterDiscounts),
+      mapRawItem(
+        raw,
+        products,
+        masterDiscounts,
+        originalInvoiceIsTaxInclusive ?? false,
+      ),
     );
     setItems(mapped);
     rememberOriginals(mapped);
     hasUpdatedItemsFromProducts.current = true;
-  }, [products, isCreditInvoice, masterDiscounts, discountsLoading]);
+  }, [
+    products,
+    isCreditInvoice,
+    masterDiscounts,
+    discountsLoading,
+    originalInvoiceIsTaxInclusive,
+  ]);
 
   const [selectedDiscountIds, setSelectedDiscountIds] = useState<string[]>([]);
   const [customDiscounts, setCustomDiscounts] = useState<CustomDiscount[]>(
@@ -1017,9 +1181,9 @@ export default function InvoiceForm({
    * product isn't in the list.
    *
    * A custom line is the other exception: its name was typed on the line, so
-   * sending the "Custom" placeholder's name instead would write the typed one
-   * away on the first save — the same loss this pair of fixes is about, only
-   * on the way out rather than the way in.
+   * sending the placeholder's name instead would write the typed one away on
+   * the first save — the same loss the mapping fixes are about, only on the
+   * way out rather than the way in.
    */
   const baseProductName = (item: InvoiceItem, product?: Product) => {
     if (product?.name && !isCustomProduct(product)) return product.name;
@@ -1105,12 +1269,6 @@ export default function InvoiceForm({
   };
 
   /**
-   * Discounts for the TICKET endpoint: the master discount's fields, plus
-   * `discount` holding the master id. When the discount was already on this
-   * ticket, its existing subdocument `_id` is reused so the backend updates
-   * that row instead of orphaning it.
-   */
-  /**
    * The "Custom" catalogue entry, if this business has one.
    *
    * A custom line still belongs to that product as far as the API is
@@ -1129,6 +1287,12 @@ export default function InvoiceForm({
   const outgoingProductId = (item: InvoiceItem) =>
     item.productId || (customProduct?.id ?? "");
 
+  /**
+   * Discounts for the TICKET endpoint: the master discount's fields, plus
+   * `discount` holding the master id. When the discount was already on this
+   * ticket, its existing subdocument `_id` is reused so the backend updates
+   * that row instead of orphaning it.
+   */
   const buildDiscountPayload = (item: InvoiceItem) => {
     const rawDiscounts: any[] = rawFor(item)?.discounts ?? [];
 
