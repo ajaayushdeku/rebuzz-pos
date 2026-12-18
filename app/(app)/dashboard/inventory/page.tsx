@@ -44,6 +44,26 @@ function getDefaultDateRange(): DateRangeValue {
   return { startDate: toStr(start), endDate: toStr(today) };
 }
 
+function CategoryToolbarSkeleton({ custom = false }: { custom?: boolean }) {
+  return (
+    <div
+      className={`flex items-center gap-2 ${
+        custom ? "flex-wrap" : "overflow-hidden"
+      }`}
+    >
+      {(custom ? [72, 88, 64, 104, 76, 92] : [48, 76, 64, 88]).map(
+        (width, index) => (
+          <div
+            key={index}
+            className="h-6 shrink-0 animate-pulse rounded-full bg-gray-200/80 dark:bg-white/[0.08]"
+            style={{ width }}
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
 export default function InventoryPage() {
   // Shared date range — applied ONLY to the revenue/profit metrics in the
   // Inventory Valuation summary and product cards. Most stock analysis is
@@ -66,7 +86,8 @@ export default function InventoryPage() {
   const stickyActionsRef = useRef<HTMLDivElement | null>(null);
   const [stickyActionsWidth, setStickyActionsWidth] = useState(0);
 
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [], isLoading: isCategoriesLoading } =
+    useCategories();
 
   useEffect(() => {
     const actions = stickyActionsRef.current;
@@ -249,73 +270,92 @@ export default function InventoryPage() {
                 : "100%",
           }}
         >
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-blue-500 via-cyan-400 to-violet-500" />
+          {/* <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-blue-500 via-cyan-400 to-violet-500" /> */}
 
           <div className="px-3 py-2">
             {activeView === "products" && (
-              <div className="flex min-w-0 items-center gap-1.5">
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setCategoryView("scroll")}
-                    title="Horizontal scroll"
-                    aria-label="Show categories in horizontal scroll"
-                    aria-pressed={categoryView === "scroll"}
-                    className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${
-                      categoryView === "scroll"
-                        ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                        : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-                    }`}
-                  >
-                    <List size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCategoryView("grid")}
-                    title="Grid view"
-                    aria-label="Show categories in grid"
-                    aria-pressed={categoryView === "grid"}
-                    className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${
-                      categoryView === "grid"
-                        ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                        : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-                    }`}
-                  >
-                    <LayoutGrid size={14} />
-                  </button>
+              <>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {/* Category view controls */}
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isCategoriesLoading ? (
+                      <>
+                        <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
+                        <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setCategoryView("scroll")}
+                          title="Horizontal scroll"
+                          aria-label="Show categories in horizontal scroll"
+                          aria-pressed={categoryView === "scroll"}
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            categoryView === "scroll"
+                              ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
+                              : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
+                          }`}
+                        >
+                          <List size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setCategoryView("grid")}
+                          title="Grid view"
+                          aria-label="Show categories in grid"
+                          aria-pressed={categoryView === "grid"}
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            categoryView === "grid"
+                              ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
+                              : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
+                          }`}
+                        >
+                          <LayoutGrid size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
+
+                  {/* Default category filters */}
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
+                    {isCategoriesLoading ? (
+                      <CategoryToolbarSkeleton />
+                    ) : (
+                      renderCategoryChips(defaultCategoryOptions)
+                    )}
+                  </div>
+
+                  {/* Date and stock actions */}
+                  {stickyActions}
                 </div>
 
-                <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
-
-                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
-                  {renderCategoryChips(defaultCategoryOptions)}
-                </div>
-                {stickyActions}
-              </div>
+                {/* Custom category filters */}
+                {(isCategoriesLoading || customCategoryOptions.length > 0) && (
+                  <div className="mt-1.5 border-t border-slate-100 pt-1.5 dark:border-white/[0.07]">
+                    {isCategoriesLoading ? (
+                      <CategoryToolbarSkeleton custom />
+                    ) : (
+                      <div
+                        className={
+                          categoryView === "scroll"
+                            ? "flex w-max items-center gap-2"
+                            : "flex flex-wrap items-center gap-2"
+                        }
+                      >
+                        {renderCategoryChips(customCategoryOptions)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
             {activeView === "analytics" && (
               <div className="flex justify-end">{stickyActions}</div>
-            )}
-
-            {activeView === "products" && customCategoryOptions.length > 0 && (
-              <div
-                className={`mt-1.5 border-t border-slate-100 pt-1.5 dark:border-white/[0.07] ${
-                  categoryView === "scroll"
-                    ? "overflow-x-auto overscroll-x-contain pb-1 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
-                    : "max-h-14 overflow-y-auto"
-                }`}
-              >
-                <div
-                  className={
-                    categoryView === "scroll"
-                      ? "flex w-max items-center gap-2"
-                      : "flex flex-wrap items-center gap-2"
-                  }
-                >
-                  {renderCategoryChips(customCategoryOptions)}
-                </div>
-              </div>
             )}
           </div>
         </div>

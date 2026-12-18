@@ -64,12 +64,13 @@ const PRODUCT_COLUMNS: TableColumn[] = [
   { key: "name", label: "Product" },
   { key: "description", label: "Description" },
   { key: "price", label: "Price" },
+  { key: "orderingPrice", label: "Ordering Price" },
+  { key: "orderingApp", label: "Ordering App" },
   { key: "category", label: "Category" },
   { key: "tax", label: "Tax" },
   { key: "addon", label: "Addons" },
   { key: "stock", label: "Stock" },
   { key: "lowstock", label: "Low Stock Limit" },
-
   { key: "actions", label: "Actions", locked: true },
 ];
 
@@ -83,6 +84,8 @@ const COLUMN_WIDTHS: Record<string, string> = {
   profile: "w-25",
   name: "w-65",
   price: "w-42",
+  orderingPrice: "w-42",
+  orderingApp: "w-36",
   category: "w-42",
   tax: "w-40",
   addon: "w-36",
@@ -264,6 +267,20 @@ export default function ProductTable({
     return min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`;
   };
 
+  const orderingPriceLabel = (product: Product) => {
+    const variants = product.variants ?? [];
+
+    if (variants.length === 0) {
+      return fmt(product.orderingPrice ?? 0);
+    }
+
+    const prices = variants.map((v) => v.orderingPrice ?? v.price);
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+
+    return min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`;
+  };
+
   /** Likewise stock: the base row reads 0, the variants hold the real counts. */
   // Initialiser, not an effect: reading storage in an effect renders one frame
   // with the wrong columns, and this repo's lint rules forbid it besides.
@@ -397,6 +414,18 @@ export default function ProductTable({
                     Price
                     {SortIcon({ colKey: "price" })}
                   </span>
+                </th>
+              )}
+
+              {showColumn("orderingPrice") && (
+                <th className="text-right pb-3 pt-3 px-4 font-normal">
+                  Ordering Price
+                </th>
+              )}
+
+              {showColumn("orderingApp") && (
+                <th className="text-center pb-3 pt-3 px-4 font-normal">
+                  Ordering App
                 </th>
               )}
 
@@ -617,6 +646,39 @@ export default function ProductTable({
                             </span>
                           )}
                         </div>
+                      </td>
+                    )}
+
+                    {showColumn("orderingPrice") && (
+                      <td className="px-4 py-3 text-right text-[13px] font-medium tabular-nums text-[#3c4043] dark:text-[#e8ecf4]">
+                        {product.showInOrdering ? (
+                          orderingPriceLabel(product)
+                        ) : (
+                          <span className="text-xs text-gray-400 dark:text-[#7b869b]">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    )}
+
+                    {showColumn("orderingApp") && (
+                      <td className="px-4 py-3 text-center">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                            product.showInOrdering
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-gray-400 dark:text-[#7b869b]"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              product.showInOrdering
+                                ? "bg-emerald-500"
+                                : "bg-gray-400 dark:bg-[#7b869b]"
+                            }`}
+                          />
+                          {product.showInOrdering ? "On" : "Off"}
+                        </span>
                       </td>
                     )}
 

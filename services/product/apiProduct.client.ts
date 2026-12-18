@@ -103,6 +103,7 @@ export async function createProduct(
   append("usesStocks", productData.usesStocks);
   append("soldBy", productData.soldBy);
   append("showInOrdering", productData.showInOrdering);
+  append("orderingPrice", productData.orderingPrice);
   append("isAiImageEnabled", productData.isAiImageEnabled);
   append("isUnsplashImageEnabled", productData.isUnsplashImageEnabled);
   append("discountType", productData.discountType);
@@ -141,6 +142,7 @@ export async function createProduct(
     "usesStocks",
     "soldBy",
     "showInOrdering",
+    "orderingPrice",
     "isAiImageEnabled",
     "isUnsplashImageEnabled",
     "discountType",
@@ -182,6 +184,8 @@ export async function updateProduct(
     isTaxable: boolean;
     usesStocks: boolean;
     lowStock: number;
+    showInOrdering: boolean;
+    orderingPrice: number;
     soldBy: string;
     inStock: number;
     image: File | null;
@@ -210,6 +214,12 @@ export async function updateProduct(
   if (fields.usesStocks !== undefined)
     formData.append("usesStocks", String(fields.usesStocks));
   if (fields.soldBy !== undefined) formData.append("soldBy", fields.soldBy);
+  if (fields.showInOrdering !== undefined) {
+    formData.append("showInOrdering", String(fields.showInOrdering));
+  }
+  if (fields.orderingPrice !== undefined) {
+    formData.append("orderingPrice", String(fields.orderingPrice));
+  }
   if (fields.inStock !== undefined)
     formData.append("inStock", String(fields.inStock));
   if (fields.lowStock !== undefined)
@@ -239,6 +249,8 @@ export async function updateProduct(
     "usesStocks",
     "lowStock",
     "soldBy",
+    "showInOrdering",
+    "orderingPrice",
     "inStock",
     "image",
     "discounts",

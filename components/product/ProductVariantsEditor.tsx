@@ -18,6 +18,7 @@ export interface VariantRow {
   isAvailable: boolean;
   costPrice: number | undefined;
   price: number | undefined;
+  orderingPrice: number;
   inStock: number | undefined;
   lowStock: number | undefined;
 }
@@ -66,6 +67,7 @@ export function buildVariantRows(
         isAvailable: true,
         costPrice: 0,
         price: 0,
+        orderingPrice: 0,
         inStock: 0,
         lowStock: 0,
       }
@@ -264,6 +266,7 @@ export function VariantRowsEditor({
   const [bulk, setBulk] = useState({
     costPrice: "",
     price: "",
+    orderingPrice: "",
     inStock: "",
     lowStock: "",
   });
@@ -275,13 +278,21 @@ export function VariantRowsEditor({
     const patch: Partial<VariantRow> = {};
     if (bulk.costPrice !== "") patch.costPrice = Number(bulk.costPrice);
     if (bulk.price !== "") patch.price = Number(bulk.price);
+    if (bulk.orderingPrice !== "")
+      patch.orderingPrice = Number(bulk.orderingPrice);
     if (showStock && bulk.inStock !== "") patch.inStock = Number(bulk.inStock);
     if (showStock && bulk.lowStock !== "")
       patch.lowStock = Number(bulk.lowStock);
     if (Object.keys(patch).length === 0) return;
 
     onRowsChange(rows.map((r) => ({ ...r, ...patch })));
-    setBulk({ costPrice: "", price: "", inStock: "", lowStock: "" });
+    setBulk({
+      costPrice: "",
+      price: "",
+      orderingPrice: "",
+      inStock: "",
+      lowStock: "",
+    });
   };
 
   const atRowCap = rows.length >= MAX_ROWS;
@@ -290,6 +301,12 @@ export function VariantRowsEditor({
   const FIELDS = [
     { field: "costPrice", label: "Cost", tone: "amber", money: true },
     { field: "price", label: "Price", tone: "emerald", money: true },
+    {
+      field: "orderingPrice",
+      label: "Ordering price",
+      tone: "cyan",
+      money: true,
+    },
     ...(showStock
       ? ([
           { field: "inStock", label: "In stock", tone: "blue", money: false },
@@ -343,7 +360,13 @@ export function VariantRowsEditor({
         <p className="mb-2 text-[11px] font-medium text-slate-500 dark:text-[#9aa6bd]">
           Set all rows
         </p>
-        <div className="flex flex-wrap items-end gap-2">
+        <div
+          className={`grid gap-2.5 items-end ${
+            showStock
+              ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+              : "grid-cols-2 sm:grid-cols-3"
+          }`}
+        >
           {FIELDS.map(({ field, label }) => (
             <div key={field} className="min-w-0 flex-1">
               <label className="mb-1 block text-[10px] font-medium uppercase tracking-[0.06em] text-slate-400 dark:text-[#9aa6bd]">
@@ -422,7 +445,9 @@ export function VariantRowsEditor({
 
             <div
               className={`grid gap-2.5 ${
-                showStock ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"
+                showStock
+                  ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+                  : "grid-cols-2 sm:grid-cols-3"
               }`}
             >
               {FIELDS.map(({ field, label, tone, money }) => (
@@ -433,7 +458,9 @@ export function VariantRowsEditor({
                         ? "text-amber-700 dark:text-amber-300"
                         : tone === "emerald"
                           ? "text-emerald-700 dark:text-emerald-300"
-                          : "text-blue-700 dark:text-[#a8c4ee]"
+                          : tone === "cyan"
+                            ? "text-cyan-700 dark:text-cyan-300"
+                            : "text-blue-700 dark:text-[#a8c4ee]"
                     }`}
                   >
                     {label}

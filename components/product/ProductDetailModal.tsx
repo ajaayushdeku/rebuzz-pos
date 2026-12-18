@@ -14,6 +14,8 @@ import {
   X,
   ImageOff,
   BadgePercent,
+  ShoppingBag,
+  Check,
 } from "lucide-react";
 import Image from "next/image";
 import { Product, ProductVariant } from "@/lib/types/product";
@@ -61,7 +63,7 @@ function Section({
 }) {
   return (
     <section>
-      <div className="flex items-baseline justify-between gap-3 mb-2.5">
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
         <h3 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400 dark:text-[#9aa6bd]">
           {title}
         </h3>
@@ -91,7 +93,7 @@ function Figure({
   return (
     <div className="flex gap-3">
       <span
-        className={`w-[3px] rounded-full shrink-0 ${DOMAIN[domain].rail}`}
+        className={`w-[3px] shrink-0 rounded-full ${DOMAIN[domain].rail}`}
         aria-hidden="true"
       />
       <div className="min-w-0">
@@ -100,11 +102,11 @@ function Figure({
         >
           {label}
         </p>
-        <p className="text-[20px] sm:text-[22px] font-semibold tracking-tight text-slate-900 tabular-nums leading-snug truncate dark:text-[#e8ecf4]">
+        <p className="truncate text-[20px] font-semibold leading-snug tracking-tight text-slate-900 tabular-nums sm:text-[22px] dark:text-[#e8ecf4]">
           {value}
         </p>
         {sub && (
-          <p className="text-[11px] text-slate-400 mt-0.5 dark:text-[#9aa6bd]">
+          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-[#9aa6bd]">
             {sub}
           </p>
         )}
@@ -123,10 +125,10 @@ function MetaRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5 sm:gap-4">
-      <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400 shrink-0 dark:text-[#9aa6bd]">
+      <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400 dark:text-[#9aa6bd]">
         {label}
       </span>
-      <span className="text-[13px] text-slate-700 text-right min-w-0 truncate dark:text-[#c3ccdc]">
+      <span className="min-w-0 truncate text-right text-[13px] text-slate-700 dark:text-[#c3ccdc]">
         {children}
       </span>
     </div>
@@ -201,6 +203,7 @@ export default function ProductDetailModal({
     [product?.variants],
   );
   const hasVariants = variants.length > 0;
+  const showInOrdering = product?.showInOrdering === true;
 
   /**
    * A product with variants carries price, cost and stock on the variants —
@@ -237,6 +240,25 @@ export default function ProductDetailModal({
   /** One figure when every variant agrees, a span when they don't. */
   const range = (min: number, max: number) =>
     min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`;
+
+  /**
+   * Ordering price belongs to each variant when variants exist.
+   * Fall back to the regular variant price if no separate ordering price
+   * has been configured for that variant.
+   */
+  const orderingPrices = variants.map(
+    (variant) => variant.orderingPrice ?? variant.price ?? 0,
+  );
+
+  const orderingPriceLabel =
+    hasVariants && orderingPrices.length > 0
+      ? range(Math.min(...orderingPrices), Math.max(...orderingPrices))
+      : fmt(product.orderingPrice ?? product.price ?? 0);
+
+  const orderingPriceVaries =
+    hasVariants &&
+    orderingPrices.length > 0 &&
+    Math.min(...orderingPrices) !== Math.max(...orderingPrices);
 
   const applyDiscounts = (price: number) => {
     return productDiscounts
@@ -293,34 +315,32 @@ export default function ProductDetailModal({
       >
         {/* ── Header ── */}
         <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5 dark:border-white/10">
-          <div className="flex gap-3 min-w-0 sm:gap-4">
+          <div className="flex min-w-0 gap-3 sm:gap-4">
             {/* Product Image */}
             {product.image ? (
-              <div className="shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 dark:border-white/15 dark:bg-white/5">
+              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-16 sm:w-16 dark:border-white/15 dark:bg-white/5">
                 <Image
                   src={product.image}
                   alt={product.name}
                   width={64}
                   height={64}
-                  className="w-full h-full object-cover"
+                  className="h-full w-full object-cover"
                 />
               </div>
             ) : (
-              <div className="shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center dark:border-white/15 dark:bg-white/5">
-                <ImageOff className="h-5 w-5 sm:h-6 sm:w-6 text-slate-300 dark:text-[#6b7588]" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-16 sm:w-16 dark:border-white/15 dark:bg-white/5">
+                <ImageOff className="h-5 w-5 text-slate-300 sm:h-6 sm:w-6 dark:text-[#6b7588]" />
               </div>
             )}
 
             <div className="min-w-0">
               <h2
                 id="product-detail-title"
-                className="text-base font-bold text-slate-800 break-words sm:text-lg dark:text-[#e8ecf4]"
+                className="break-words text-base font-bold text-slate-800 sm:text-lg dark:text-[#e8ecf4]"
               >
                 {product.name}
               </h2>
-              {/* Clamped on a phone: a long description would otherwise push
-                  the figures off the first screenful. */}
-              <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 sm:line-clamp-none dark:text-[#9aa6bd]">
+              <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 sm:line-clamp-none dark:text-[#9aa6bd]">
                 {product.description || "Product details"}
               </p>
             </div>
@@ -330,32 +350,65 @@ export default function ProductDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors shrink-0 dark:hover:text-[#e8ecf4] dark:hover:bg-white/10 dark:text-[#9aa6bd]"
+            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-[#9aa6bd] dark:hover:bg-white/10 dark:hover:text-[#e8ecf4]"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
         {/* ── Body ── */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-hide px-4 py-4 space-y-5 sm:px-6 sm:py-5 sm:space-y-7">
-          {/* Headline figures — stacked on a phone rather than squeezed into
-              three columns: a span like "Rs 500 – Rs 1,200" needs the full
-              width, and truncated to a third of it says nothing. */}
+        <div className="scrollbar-hide min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:space-y-7 sm:px-6 sm:py-5">
+          {/* Ordering app pricing — intentionally prominent when enabled. */}
+          {showInOrdering && (
+            <section className="overflow-hidden rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-slate-50 dark:border-blue-400/20 dark:from-blue-400/10 dark:via-[#1b2436] dark:to-[#1b2436]">
+              <div className="flex items-center justify-between gap-3 border-b border-blue-100/80 px-4 py-3 dark:border-blue-400/15">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-800 dark:text-[#e8ecf4]">
+                      Ordering app price
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-[#9aa6bd]">
+                      Customer-facing price
+                    </p>
+                  </div>
+                </div>
+
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  On
+                </span>
+              </div>
+
+              <div className="flex items-end justify-between gap-3 px-4 py-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-blue-700 dark:text-blue-300">
+                    {hasVariants ? "Price range" : "Selling price"}
+                  </p>
+                  <p className="mt-1 break-words text-[25px] font-bold leading-tight tracking-tight text-slate-900 tabular-nums sm:text-[29px] dark:text-[#e8ecf4]">
+                    {orderingPriceLabel}
+                  </p>
+                  {orderingPriceVaries && (
+                    <p className="mt-1 text-[10px] text-slate-500 dark:text-[#9aa6bd]">
+                      Varies by variant
+                    </p>
+                  )}
+                </div>
+
+                {hasVariants && (
+                  <span className="mb-0.5 inline-flex shrink-0 items-center gap-1 rounded-md bg-blue-100/80 px-2 py-1 text-[10px] font-medium text-blue-700 dark:bg-blue-400/10 dark:text-blue-300">
+                    <Layers className="h-3 w-3" />
+                    {variants.length} variants
+                  </span>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Headline figures */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
-            {/* <Figure
-              domain="price"
-              label="Price"
-              value={
-                hasVariants && rollup
-                  ? range(rollup.minPrice, rollup.maxPrice)
-                  : fmt(product.price)
-              }
-              sub={
-                hasVariants && rollup && rollup.minPrice !== rollup.maxPrice
-                  ? "varies by variant"
-                  : undefined
-              }
-            /> */}
             <Figure
               domain="price"
               label="Price"
@@ -426,7 +479,7 @@ export default function ProductDetailModal({
               sub={
                 hasVariants && rollup ? (
                   rollup.lowCount > 0 ? (
-                    <span className="text-amber-600 font-medium dark:text-amber-300">
+                    <span className="font-medium text-amber-600 dark:text-amber-300">
                       {rollup.lowCount} variant
                       {rollup.lowCount > 1 ? "s" : ""} low
                     </span>
@@ -436,7 +489,7 @@ export default function ProductDetailModal({
                 ) : !product.usesStocks ? (
                   "not tracked"
                 ) : flatLow ? (
-                  <span className="text-amber-600 font-medium dark:text-amber-300">
+                  <span className="font-medium text-amber-600 dark:text-amber-300">
                     at or below {product.lowStock}
                   </span>
                 ) : (
@@ -487,7 +540,6 @@ export default function ProductDetailModal({
             >
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/15">
                 <table className="w-full text-[12px]">
-                  {/* Sticks to the modal body's scroll container */}
                   <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#1b2436]">
                     <tr className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-[#9aa6bd]">
                       <th className="px-2.5 py-2 text-left font-semibold sm:px-3">
@@ -496,9 +548,11 @@ export default function ProductDetailModal({
                       <th className="px-2.5 py-2 text-right font-semibold sm:px-3">
                         Price
                       </th>
-                      {/* Cost and margin fold into the variant cell below sm.
-                          Five columns on a phone means a sideways scroll, and
-                          a table you scroll hides the numbers it is for. */}
+                      {showInOrdering && (
+                        <th className="bg-blue-50/70 px-2.5 py-2 text-right font-semibold text-blue-700 sm:px-3 dark:bg-blue-400/10 dark:text-blue-300">
+                          Ordering
+                        </th>
+                      )}
                       <th className="hidden px-3 py-2 text-right font-semibold sm:table-cell">
                         Cost
                       </th>
@@ -527,7 +581,7 @@ export default function ProductDetailModal({
                           <td className="px-2.5 py-2.5 sm:px-3">
                             <div className="flex min-w-0 items-center gap-2">
                               <span
-                                className={`h-3.5 w-1 rounded-full shrink-0 ${DOMAIN.variant.rail}`}
+                                className={`h-3.5 w-1 shrink-0 rounded-full ${DOMAIN.variant.rail}`}
                                 aria-hidden="true"
                               />
                               <span className="truncate font-medium capitalize text-slate-800 dark:text-[#e8ecf4]">
@@ -537,8 +591,6 @@ export default function ProductDetailModal({
                                 <Ban className="h-3 w-3 shrink-0 text-slate-400 dark:text-[#9aa6bd]" />
                               )}
                             </div>
-                            {/* The two dropped columns, as a second line under
-                                the variant name. */}
                             <p className="mt-1 pl-3 text-[10px] tabular-nums text-slate-400 sm:hidden dark:text-[#9aa6bd]">
                               Cost{" "}
                               {(v.costPrice ?? 0) > 0
@@ -562,11 +614,15 @@ export default function ProductDetailModal({
                             </p>
                           </td>
 
-                          {/* Top-aligned below sm so the figures sit level with
-                              the variant name, not with its second line. */}
                           <td className="px-2.5 py-2.5 text-right align-top font-semibold tabular-nums text-slate-900 sm:px-3 sm:align-middle dark:text-[#e8ecf4]">
                             {fmt(v.price)}
                           </td>
+
+                          {showInOrdering && (
+                            <td className="bg-blue-50/40 px-2.5 py-2.5 text-right align-top font-semibold tabular-nums text-blue-700 sm:px-3 sm:align-middle dark:bg-blue-400/5 dark:text-blue-300">
+                              {fmt(v.orderingPrice ?? v.price ?? 0)}
+                            </td>
+                          )}
 
                           <td className="hidden px-3 py-2.5 text-right tabular-nums text-slate-500 sm:table-cell dark:text-[#9aa6bd]">
                             {(v.costPrice ?? 0) > 0
@@ -609,7 +665,7 @@ export default function ProductDetailModal({
 
           {/* Details */}
           <Section title="Details">
-            <div className="divide-y divide-slate-100 border-t border-slate-100 dark:border-white/10 dark:divide-white/10">
+            <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/10 dark:border-white/10">
               <MetaRow label="Category">
                 {product.categories ? (
                   <span className="inline-flex items-center gap-2">
@@ -625,6 +681,17 @@ export default function ProductDetailModal({
                   </span>
                 )}
               </MetaRow>
+
+              {/* When enabled, status is already highlighted in the ordering
+                  price panel. When disabled, show the status here instead. */}
+              {!showInOrdering && (
+                <MetaRow label="Ordering app">
+                  <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-[#9aa6bd]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400 dark:bg-[#7b869b]" />
+                    Off
+                  </span>
+                </MetaRow>
+              )}
 
               {product.addons?.length !== 0 && (
                 <MetaRow label="Addons">
@@ -690,7 +757,7 @@ export default function ProductDetailModal({
                   className={
                     product.usesStocks
                       ? "inline-flex items-center gap-1.5 font-medium text-blue-700 dark:text-[#a8c4ee]"
-                      : "text-slate-400 flex flex-row gap-1.5 items-center  dark:text-[#9aa6bd]"
+                      : "flex flex-row items-center gap-1.5 text-slate-400 dark:text-[#9aa6bd]"
                   }
                 >
                   <Package className="h-3 w-3" />
@@ -720,7 +787,6 @@ export default function ProductDetailModal({
         </div>
 
         {/* ── Footer ── */}
-        {/* Keep the footer clear of the mobile home indicator. */}
         <footer className="flex justify-end border-t border-slate-100 bg-slate-50/60 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-2 dark:border-white/10 dark:bg-white/5">
           <button
             type="button"

@@ -21,6 +21,8 @@ export type InventoryItem = {
   orderedCount: number;
   costPrice: number;
   price: number;
+  showInOrdering?: boolean;
+  orderingPrice?: number;
   categories?: string;
   /** Ids of the master discounts applied to this product. */
   discounts?: string[];
@@ -35,6 +37,8 @@ export type InventoryItem = {
 export type InventoryVariant = {
   id: string;
   optionValues: string[];
+  orderingPrice?: number;
+
   price: number;
   costPrice: number;
   inStock: number;

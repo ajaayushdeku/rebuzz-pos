@@ -3,6 +3,7 @@ export interface ProductVariant {
   /** e.g. ["buff"] or ["large", "spicy"] — one value per option group. */
   optionValues: string[];
   price: number;
+  orderingPrice?: number;
   costPrice?: number;
   inStock?: number;
   lowStock?: number;
@@ -28,6 +29,8 @@ export interface Product {
   usesStocks: boolean;
   inStock?: number;
   lowStock?: number;
+  showInOrdering?: boolean;
+  orderingPrice?: number;
   soldBy?: "each" | "volume" | "";
   /** Present when the product is sold in variances (e.g. Momo → buff/chicken/veg). */
   variants?: ProductVariant[];
@@ -63,6 +66,7 @@ export type RawProduct = {
   usesCompositeItems: boolean;
   compositeItems: null;
   showInOrdering: boolean;
+  orderingPrice: number;
   discounts: string[];
   discountType: string;
   isLocked: boolean;
@@ -73,6 +77,7 @@ export type RawVariantItem = {
   isAvailable: boolean;
   optionValues: string[];
   price: number;
+  orderingPrice?: number;
   costPrice: number;
   _id: string;
   inStock: number;
@@ -105,10 +110,19 @@ export function mapRawProductToProduct(raw: RawProduct): Product {
     lowStock: raw.lowStock ?? 0,
     soldBy: (raw.soldBy as "each" | "volume" | "") ?? "",
     addons: raw.addons ?? [],
+    showInOrdering: raw.showInOrdering ?? false,
+    orderingPrice:
+      raw.orderingPrice != null
+        ? Number(raw.orderingPrice)
+        : Number(raw.price ?? 0),
     variants: raw.variants?.variantItems?.map((v) => ({
       id: v._id,
       optionValues: v.optionValues ?? [],
       price: v.price ?? 0,
+      orderingPrice:
+        v.orderingPrice != null
+          ? Number(v.orderingPrice)
+          : Number(v.price ?? 0),
       costPrice: v.costPrice ?? 0,
       inStock: v.inStock ?? 0,
       lowStock: v.lowStock ?? 0,

@@ -73,6 +73,8 @@ type ProductFormData = {
   usesStocks: boolean;
   inStock: number | undefined;
   lowStock: number | undefined;
+  showInOrdering: boolean;
+  orderingPrice: number | undefined;
   categoryId: string;
   addons: string[];
   discounts: string[];
@@ -100,6 +102,8 @@ const INITIAL_FORM: ProductFormData = {
   usesStocks: false,
   inStock: 0,
   lowStock: 0,
+  showInOrdering: false,
+  orderingPrice: 0,
   categoryId: "",
   addons: [],
   discounts: [],
@@ -315,6 +319,8 @@ export default function ProductFormModal({
 }: ProductFormModalProps) {
   const { currency } = useCurrency();
 
+  console.log("Product detail:", product);
+
   const isEditMode = !!product;
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
@@ -388,6 +394,8 @@ export default function ProductFormModal({
         usesStocks: product.usesStocks,
         inStock: product.inStock ?? 0,
         lowStock: product.lowStock ?? 0,
+        showInOrdering: product.showInOrdering ?? true,
+        orderingPrice: product.orderingPrice ?? product.price ?? 0,
         categoryId: product.categories ?? "",
         addons: product.addons ?? [],
         discounts: product.discounts ?? [],
@@ -408,6 +416,7 @@ export default function ProductFormModal({
         isAvailable: v.isAvailable ?? true,
         costPrice: v.costPrice ?? 0,
         price: v.price ?? 0,
+        orderingPrice: v.orderingPrice ?? v.price ?? 0,
         inStock: v.inStock ?? 0,
         lowStock: v.lowStock ?? 0,
       }));
@@ -507,8 +516,12 @@ export default function ProductFormModal({
       }
 
       for (const row of variantRows) {
-        if ((row.price ?? 0) < 0 || (row.costPrice ?? 0) < 0) {
-          ve[row.key] = "Price and cost cannot be negative.";
+        if (
+          (row.price ?? 0) < 0 ||
+          (row.costPrice ?? 0) < 0 ||
+          (row.orderingPrice ?? 0) < 0
+        ) {
+          ve[row.key] = "Price, cost and ordering price cannot be negative.";
         } else if (form.usesStocks) {
           // Stock is only in play while the product tracks it.
           if ((row.inStock ?? 0) < 0 || (row.lowStock ?? 0) < 0) {
@@ -624,6 +637,9 @@ export default function ProductFormModal({
           row.isAvailable,
         );
         variantFields[`variantItems[${i}][price]`] = String(row.price);
+        variantFields[`variantItems[${i}][orderingPrice]`] = String(
+          row.orderingPrice ?? row.price,
+        );
         variantFields[`variantItems[${i}][costPrice]`] = String(row.costPrice);
 
         // Stock only while the product tracks it.
@@ -691,6 +707,8 @@ export default function ProductFormModal({
             usesStocks: form.usesStocks,
             inStock: parentInStock,
             lowStock: parentLowStock,
+            showInOrdering: form.showInOrdering,
+            orderingPrice: hasVariants ? 0 : (form.orderingPrice ?? 0),
             soldBy: "each",
             categories: categoryId,
             image: imageFile,
@@ -733,6 +751,8 @@ export default function ProductFormModal({
           description: form.description,
           isTaxable: form.isTaxable,
           usesStocks: form.usesStocks,
+          showInOrdering: form.showInOrdering,
+          orderingPrice: hasVariants ? 0 : (form.orderingPrice ?? 0),
           soldBy: "each",
           categories: categoryId,
           addons: selectedAddonIds,
@@ -981,7 +1001,9 @@ export default function ProductFormModal({
     >
       {step !== "details" && (
         <div className="space-y-5">
-          <StepBar step={step} onStep={setStep} canPrice={canPrice} />
+          <div className="sticky -top-5 z-30 -mx-4 -mt-4 bg-white/95 px-4 py-3 backdrop-blur-md dark:bg-[#111827]/95">
+            <StepBar step={step} onStep={setStep} canPrice={canPrice} />
+          </div>
 
           {step === "options" ? (
             <VariantOptionsEditor
@@ -1005,7 +1027,9 @@ export default function ProductFormModal({
 
       <div className={`space-y-7 ${step === "details" ? "" : "hidden"}`}>
         {hasVariants && (
-          <StepBar step={step} onStep={setStep} canPrice={canPrice} />
+          <div className="sticky -top-5 z-30 -mt-4   bg-white/95 py-3 backdrop-blur-md dark:bg-[#111827]/95">
+            <StepBar step={step} onStep={setStep} canPrice={canPrice} />
+          </div>
         )}
 
         {/* ── Image ── */}
@@ -1729,12 +1753,82 @@ export default function ProductFormModal({
               />
             </div>
 
+            {/* Show in Ordering App */}
+            <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div>
+                <p className="text-[13px] font-medium text-slate-800 dark:text-[#e8ecf4]">
+                  Show in Ordering App
+                </p>
+                <p className="text-[11px] text-slate-400 dark:text-[#9aa6bd]">
+                  Make this product available for online ordering
+                </p>
+              </div>
+
+              <Toggle
+                checked={form.showInOrdering}
+                onChange={(v) => {
+                  set("showInOrdering", v);
+
+                  if (!v) {
+                    setErrors((prev) => ({
+                      ...prev,
+                      orderingPrice: undefined,
+                    }));
+                  }
+                }}
+              />
+            </div>
+
+            {/* Ordering Price */}
+            {form.showInOrdering && !hasVariants && (
+              <div className="space-y-2 px-4 py-4">
+                <Field label="Ordering Price" domain="price">
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-slate-400 dark:text-[#9aa6bd]">
+                      {symbol}
+                    </span>
+
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.orderingPrice ?? ""}
+                      onChange={(e) => {
+                        const value =
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value);
+
+                        set("orderingPrice", value);
+                      }}
+                      placeholder="0.00"
+                      className={`${inputClass} pl-8`}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                          e.preventDefault();
+                        }
+                      }}
+                      onWheelCapture={(e) => {
+                        e.currentTarget.blur();
+                      }}
+                    />
+                  </div>
+                </Field>
+
+                <p className="text-[11px] leading-relaxed text-slate-400 dark:text-[#9aa6bd]">
+                  The price customers will see when ordering through the
+                  Ordering App.
+                </p>
+              </div>
+            )}
+
             {/* Stock fields live inside the same card, so turning the toggle
                   on extends it rather than opening a detached block. */}
             {form.usesStocks && hasVariants && (
               <div className="px-4 py-3">
-                <p className="rounded-lg bg-blue-50 px-3 py-2 text-[11px] leading-relaxed text-cyan-700 dark:text-cyan-300 dark:bg-blue-400/10">
-                  Stock is counted per variant, in the section below.
+                <p className="rounded-lg bg-blue-50 px-3 py-2 text-[11px] leading-relaxed text-cyan-700 dark:bg-blue-400/10 dark:text-cyan-300">
+                  {form.showInOrdering
+                    ? "Stock and ordering price are managed separately for each variant in the section below."
+                    : "Stock is counted per variant, in the section below."}
                 </p>
               </div>
             )}

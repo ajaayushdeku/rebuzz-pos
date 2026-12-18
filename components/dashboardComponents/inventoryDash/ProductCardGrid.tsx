@@ -196,12 +196,15 @@ const ProductCardGrid = ({
                 : item.name,
             price: v.price,
             costPrice: v.costPrice,
+            orderingPrice: v.orderingPrice ?? v.price,
             inStock: v.inStock,
             lowStock: v.lowStock,
             // Inherited, not assumed: a variant's stock figure only means
             // something when the product it belongs to is counted, and
             // hardcoding this put untracked variants in the "tracked" tab.
             usesStocks: item.usesStocks,
+            showInOrdering: item.showInOrdering,
+
             isAvailable: v.isAvailable,
             variants: undefined,
           });

@@ -36,6 +36,7 @@ import InvoiceTaxCreate from "./InvoiceTaxCreate";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatCurrencySymbol } from "@/utils/helper";
 import { getTicketByInvoice } from "@/services/apiTicket.client";
+import InvoiceItemsLoading from "./InvoiceItemsLoading";
 
 interface InvoiceFormProps {
   initialData?: any;
@@ -725,7 +726,7 @@ export default function InvoiceForm({
   const { currency } = useCurrency();
   const { mutate: saveTicket, isPending: isCreating } = useCreateTicket();
   const { mutate: updateTicket, isPending: isUpdating } = useUpdateTicket();
-  const { data: products = [] } = useProductsList();
+  const { data: products = [], isLoading: productsLoading } = useProductsList();
   const { data: masterDiscounts = [], isLoading: discountsLoading } =
     useDiscounts();
   const { data: taxData } = useTaxes();
@@ -820,6 +821,13 @@ export default function InvoiceForm({
     initialData?.ticket?.note?.split("|Invoice:")[0]?.trim() ?? "",
   );
 
+  const hasInitialItems = isCreditInvoice
+    ? creditItems.length > 0
+    : flattenTicketItems(tickets).length > 0;
+
+  const [isInitialItemMappingComplete, setIsInitialItemMappingComplete] =
+    useState(() => !isEditMode || !hasInitialItems);
+
   // Seed from the ticket immediately (products may not have loaded yet); the
   // effect below re-maps against the live product data once it arrives.
   const [items, setItems] = useState<InvoiceItem[]>(() => {
@@ -885,11 +893,9 @@ export default function InvoiceForm({
   // This matters most for credits: their stored unitPrice is the DISCOUNTED
   // figure, so without this pass the price column shows a net amount.
   useEffect(() => {
-    // Waits for the discounts query too: the re-map runs once, and without
-    // the rates a line's list price cannot be recovered from its stored net.
     if (
       hasUpdatedItemsFromProducts.current ||
-      !products.length ||
+      productsLoading ||
       discountsLoading ||
       (isCreditInvoice && originalInvoiceIsTaxInclusive === undefined)
     ) {
@@ -897,9 +903,13 @@ export default function InvoiceForm({
     }
 
     if (isCreditInvoice) {
-      // Credit invoices re-map from the CREDIT's items, never the ticket's.
       const rawCredit = rawCreditItemsRef.current;
-      if (!rawCredit?.length) return;
+
+      if (!rawCredit?.length) {
+        hasUpdatedItemsFromProducts.current = true;
+        setIsInitialItemMappingComplete(true);
+        return;
+      }
 
       const mappedCredit = rawCredit.map((c) =>
         mapCreditItem(
@@ -909,14 +919,23 @@ export default function InvoiceForm({
           originalInvoiceIsTaxInclusive ?? false,
         ),
       );
+
       setItems(mappedCredit);
       rememberOriginals(mappedCredit);
+
       hasUpdatedItemsFromProducts.current = true;
+      setIsInitialItemMappingComplete(true);
+
       return;
     }
 
     const rawItems = rawTicketItemsRef.current;
-    if (!rawItems?.length) return;
+
+    if (!rawItems?.length) {
+      hasUpdatedItemsFromProducts.current = true;
+      setIsInitialItemMappingComplete(true);
+      return;
+    }
 
     const mapped = rawItems.map((raw: any) =>
       mapRawItem(
@@ -926,11 +945,15 @@ export default function InvoiceForm({
         originalInvoiceIsTaxInclusive ?? false,
       ),
     );
+
     setItems(mapped);
     rememberOriginals(mapped);
+
     hasUpdatedItemsFromProducts.current = true;
+    setIsInitialItemMappingComplete(true);
   }, [
     products,
+    productsLoading,
     isCreditInvoice,
     masterDiscounts,
     discountsLoading,
@@ -1680,7 +1703,7 @@ export default function InvoiceForm({
             item rows and the "Add an item" row all live inside that container,
             so hiding it covers the whole block. Wheel, touch, keyboard and
             drag-select still scroll; only the bar is gone. */}
-        <div className="scrollbar-hide table-scroll-hidden overflow-x-auto">
+        {/* <div className="scrollbar-hide table-scroll-hidden overflow-x-auto">
           <Table>
             <AddInvoiceHeader />
             <TableBody>
@@ -1702,6 +1725,36 @@ export default function InvoiceForm({
                 }
               />
             </TableBody>
+          </Table>
+        </div> */}
+
+        {/* ── Items table ── */}
+        <div className="scrollbar-hide table-scroll-hidden overflow-x-auto">
+          <Table>
+            <AddInvoiceHeader />
+            {isInitialItemMappingComplete ? (
+              <TableBody>
+                <InvoiceItemsSelector
+                  products={products}
+                  items={items}
+                  onItemsChange={setItems}
+                  masterDiscounts={masterDiscounts}
+                  onAddDiscount={handleItemDiscountAdd}
+                  onRemoveDiscount={handleItemDiscountRemove}
+                  activeTax={
+                    activeTaxId && activeTaxDetails
+                      ? {
+                          id: activeTaxId,
+                          name: activeTaxDetails.name,
+                          rate: activeTaxRate,
+                        }
+                      : null
+                  }
+                />
+              </TableBody>
+            ) : (
+              <InvoiceItemsLoading items={items} />
+            )}
           </Table>
         </div>
 

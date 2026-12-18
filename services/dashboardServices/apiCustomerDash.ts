@@ -9,13 +9,13 @@ import { authHeaders } from "../authServices/session";
 import { fetchLoyaltyTiersServer, toTierBands } from "../apiLoyaltyTier.server";
 import { FALLBACK_TIER_STYLE } from "@/components/settingsComponents/loyaltyPoints/loyaltyStatusConfig";
 
-import {
-  mockAtRiskCustomers,
-  mockCustomerSegmentationData,
-  mockCustomerStats,
-  mockCustomerTrendData,
-  mockTopCustomers,
-} from "@/lib/mockData/mock-customer-data";
+// import {
+//   mockAtRiskCustomers,
+//   mockCustomerSegmentationData,
+//   mockCustomerStats,
+//   mockCustomerTrendData,
+//   mockTopCustomers,
+// } from "@/lib/mockData/mock-customer-data";
 // import { fetchLoyaltyTiers } from "../apiLoyaltyTier.client";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL;
@@ -181,7 +181,13 @@ export async function getCustomerStats(
     };
   } catch (err) {
     console.error("getCustomerStats error:", err);
-    return mockCustomerStats;
+    // return mockCustomerStats;
+    return {
+      totalMembers: { value: 0 },
+      activeCustomers: { value: 0 },
+      pointsRedeemed: { value: 0 },
+      pointsPerMember: { value: 0 },
+    };
   }
 }
 
@@ -273,7 +279,8 @@ export async function getCustomerSegmentation(): Promise<SegmentData[]> {
     ];
   } catch (err) {
     console.error("getCustomerSegmentation error:", err);
-    return mockCustomerSegmentationData;
+    // return mockCustomerSegmentationData;
+    return [];
   }
 }
 
@@ -403,7 +410,8 @@ export async function getCustomerTrendData(): Promise<CustomerTrendData[]> {
     });
   } catch (err) {
     console.error("getCustomerTrendData error:", err);
-    return mockCustomerTrendData;
+    // return mockCustomerTrendData;
+    return [];
   }
 }
 
@@ -519,7 +527,8 @@ export async function getAtRiskCustomers(): Promise<AtRiskCustomer[]> {
     return atRisk;
   } catch (err) {
     console.error("getAtRiskCustomers error:", err);
-    return mockAtRiskCustomers;
+    // return mockAtRiskCustomers;
+    return [];
   }
 }
 
@@ -647,6 +656,7 @@ export async function getTopCustomers(): Promise<TopCustomer[]> {
     return ranked;
   } catch (err) {
     console.error("getTopCustomers error:", err);
-    return mockTopCustomers;
+    // return mockTopCustomers;
+    return [];
   }
 }
