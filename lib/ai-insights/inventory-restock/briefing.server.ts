@@ -6,8 +6,7 @@ type BuildRestockBriefingInput = {
 };
 
 /**
- * Builds a factual briefing for AI-based inventory restocking.
- * All inventory and sales figures come from the POS data.
+ * Builds a compact, factual briefing for AI-based inventory restocking.
  */
 export function buildRestockBriefing({
   today,
@@ -15,51 +14,42 @@ export function buildRestockBriefing({
 }: BuildRestockBriefingInput): string {
   if (stockUnits.length === 0) {
     return [
-      `Analysis date: ${today}`,
-      "",
-      "No eligible stock-tracked products or variants were found.",
+      `Date: ${today}`,
+      "No eligible stock-tracked products or variants.",
       "Return an empty suggestions array.",
     ].join("\n");
   }
 
   const lines = [
-    `Analysis date: ${today}`,
+    `Date: ${today}`,
+    `Stock units: ${stockUnits.length}`,
     "",
-    "INVENTORY AND SALES DATA",
+    "SALES FORMAT: [7d, 14d, 30d].",
+    "Windows overlap; never add their quantities.",
+    "Seasonal = sales during the equivalent upcoming 30-day period last year.",
+    "Seasonal is historical comparison data, never additional current sales.",
+    "Min = warning threshold, not an order quantity.",
+    "Analyze every stock unit independently.",
     "",
-    "CURRENT SALES WINDOWS:",
-    "The 7-day, 14-day, and 30-day sales windows overlap.",
-    "They represent different observation periods and must not be added together.",
-    "",
-    "HISTORICAL SEASONAL SALES:",
-    "The seasonal sales figure represents the equivalent upcoming 30-day calendar period from the previous year.",
-    "It is historical comparison data, not additional recent sales.",
-    "Do not add historical sales to the current 30-day sales total.",
-    "Use it only to identify possible recurring seasonal demand patterns.",
-    "",
-    "All quantities represent units sold or currently in stock.",
+    "INVENTORY:",
     "",
   ];
 
   for (const unit of stockUnits) {
     lines.push(
       [
-        `Stock unit ID: ${unit.id}`,
+        `ID: ${unit.id}`,
         `Product: ${unit.name}`,
         `Category: ${unit.category.length ? unit.category.join(", ") : "Not specified"}`,
-        `Stock unit: ${unit.displayName}`,
-        `Current stock: ${unit.inStock}`,
-        `Minimum stock threshold: ${unit.lowStock}`,
+        `Unit: ${unit.displayName}`,
+        `Stock: ${unit.inStock}`,
+        `Min: ${unit.lowStock}`,
+        `Sales: [${unit.sales.days7},${unit.sales.days14},${unit.sales.days30}]`,
+        `Seasonal: ${unit.sales.seasonalLastYear}`,
+        `Price: ${unit.price}`,
+        `Cost: ${unit.costPrice}`,
         "",
-        `Sales (last 7 days): ${unit.sales.days7}`,
-        `Sales (last 14 days): ${unit.sales.days14}`,
-        `Sales (last 30 days): ${unit.sales.days30}`,
-        `Sales (equivalent 30-day period last year): ${unit.sales.seasonalLastYear}`,
-        "",
-        `Selling price: ${unit.price}`,
-        `Cost price: ${unit.costPrice}`,
       ].join("\n"),
-      "",
     );
   }
 

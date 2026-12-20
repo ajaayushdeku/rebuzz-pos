@@ -532,7 +532,7 @@ export default function PredictiveRestockingSuggestions(_: {
               size={12}
               className={isRefreshing ? "animate-spin" : ""}
             />
-            {isRefreshing ? "Regenerating..." : "Regenerate"}
+            {isRefreshing ? "Analyzing inventory..." : "Regenerate"}
           </button>
         }
       >
@@ -581,6 +581,35 @@ export default function PredictiveRestockingSuggestions(_: {
               Try again
             </button>
           </div>
+        ) : suggestions.length === 0 && data?.batchSummary?.partial ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/50 px-5 py-10 text-center dark:border-amber-400/20 dark:bg-amber-400/[0.04]">
+            <AlertTriangle
+              size={22}
+              className="mx-auto mb-3 text-amber-600 dark:text-amber-400"
+            />
+
+            <p className="text-sm font-semibold text-[#303746] dark:text-[#e8ecf4]">
+              Analysis was partially completed
+            </p>
+
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-[#89909c] dark:text-[#9aa6bd]">
+              Some inventory batches could not be analyzed, so recommendations
+              may be incomplete. Try regenerating to complete the analysis.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => refresh()}
+              disabled={isRefreshing}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#244074] px-4 py-2 text-xs font-medium text-white hover:bg-[#1c345f] disabled:opacity-50"
+            >
+              <RefreshCw
+                size={12}
+                className={isRefreshing ? "animate-spin" : ""}
+              />
+              Try again
+            </button>
+          </div>
         ) : suggestions.length === 0 ? (
           /* Empty state */
           <div className="rounded-2xl border border-dashed border-[#dfe4ed] bg-[#fafbfc] px-5 py-12 text-center dark:border-white/15 dark:bg-white/[0.02]">
@@ -602,6 +631,32 @@ export default function PredictiveRestockingSuggestions(_: {
           </div>
         ) : (
           <>
+            {/* Partial generation notice */}
+            {data?.batchSummary?.partial && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 dark:border-amber-400/20 dark:bg-amber-400/[0.05]">
+                <AlertTriangle
+                  size={15}
+                  className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+                />
+
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    Some recommendations may be missing
+                  </p>
+
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-amber-700/80 dark:text-amber-400/80">
+                    Successfully analyzed {data.batchSummary.completed} of{" "}
+                    {data.batchSummary.total} inventory batches.{" "}
+                    {data.batchSummary.failed}{" "}
+                    {data.batchSummary.failed === 1
+                      ? "batch was"
+                      : "batches were"}{" "}
+                    unsuccessful. Regenerate to try again.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Summary */}
             <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[#edf0f4] pb-3 dark:border-white/10">
               <span className="text-[11px] text-[#89909c] dark:text-[#9aa6bd]">

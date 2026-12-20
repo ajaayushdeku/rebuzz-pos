@@ -1,7 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Box, ChartPie, List, LayoutGrid, Package } from "lucide-react";
+import {
+  Box,
+  ChartPie,
+  List,
+  LayoutGrid,
+  Package,
+  PanelsTopLeft,
+  Grid3X3,
+} from "lucide-react";
 
 import ChartErrorBoundary from "@/components/ui/charterrorboundary";
 import {
@@ -41,7 +49,11 @@ function getDefaultDateRange(): DateRangeValue {
   const toStr = (d: Date) => d.toISOString().split("T")[0];
   const start = new Date(today);
   start.setDate(today.getDate() - 29);
-  return { startDate: toStr(start), endDate: toStr(today) };
+
+  return {
+    startDate: toStr(start),
+    endDate: toStr(today),
+  };
 }
 
 function CategoryToolbarSkeleton({ custom = false }: { custom?: boolean }) {
@@ -65,24 +77,30 @@ function CategoryToolbarSkeleton({ custom = false }: { custom?: boolean }) {
 }
 
 export default function InventoryPage() {
-  // Shared date range — applied ONLY to the revenue/profit metrics in the
-  // Inventory Valuation summary and product cards. Most stock analysis is
-  // date-independent.
   const [dateRange, setDateRange] = useState<DateRangeValue>(
     getDefaultDateRange(),
   );
 
   const [modalOpen, setModalOpen] = useState(false);
+
   const [activeView, setActiveView] = useState<"products" | "analytics">(
     "products",
   );
+
+  // Product display mode
+  const [productView, setProductView] = useState<"grid" | "list">("grid");
+
+  // Category display mode
+  const [categoryView, setCategoryView] = useState<"scroll" | "grid">("scroll");
+
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<ProductGridSortKey>("default");
   const [stockTab, setStockTab] = useState<ProductGridStockTab>("all");
+
   const [selectedCategory, setSelectedCategory] = useState<
     string | undefined
   >();
-  const [categoryView, setCategoryView] = useState<"scroll" | "grid">("scroll");
+
   const stickyActionsRef = useRef<HTMLDivElement | null>(null);
   const [stickyActionsWidth, setStickyActionsWidth] = useState(0);
 
@@ -100,8 +118,10 @@ export default function InventoryPage() {
     };
 
     updateWidth();
+
     const observer = new ResizeObserver(updateWidth);
     observer.observe(actions);
+
     return () => observer.disconnect();
   }, [activeView]);
 
@@ -116,6 +136,7 @@ export default function InventoryPage() {
   const selectedCategoryData = categories.find(
     (category) => category._id === selectedCategory,
   );
+
   const selectedCategoryColor = selectedCategoryData
     ? normalizeColor(selectedCategoryData.color)
     : "#3b82f6";
@@ -127,14 +148,22 @@ export default function InventoryPage() {
         ...category,
         label: category.name === "None" ? "Uncategorized" : category.name,
       })),
+
     ...categories
       .filter((category) => category.name !== "All" && category.name !== "None")
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((category) => ({ ...category, label: category.name })),
+      .map((category) => ({
+        ...category,
+        label: category.name,
+      })),
   ];
+
   const defaultCategoryOptions = categoryOptions.filter(
-    (category) => category.name === "All" || category.name === "None",
+    (category) => category.name === "All",
+    // Uncategorized intentionally hidden:
+    // category.name === "All" || category.name === "None",
   );
+
   const customCategoryOptions = categoryOptions.filter(
     (category) => category.name !== "All" && category.name !== "None",
   );
@@ -154,7 +183,7 @@ export default function InventoryPage() {
   );
 
   /* ------------------------------------------------------------------ */
-  /*  Header view switch and sticky category filters                    */
+  /* Header view switch                                                  */
   /* ------------------------------------------------------------------ */
 
   const viewTabButton = (
@@ -163,6 +192,7 @@ export default function InventoryPage() {
     Icon: typeof Package,
   ) => {
     const selected = activeView === view;
+
     return (
       <button
         id={`inventory-${view}-tab`}
@@ -185,19 +215,24 @@ export default function InventoryPage() {
     );
   };
 
+  /* ------------------------------------------------------------------ */
+  /* Category chips                                                      */
+  /* ------------------------------------------------------------------ */
+
   const renderCategoryChips = (options: typeof categoryOptions) =>
     options.map((category) => {
       const selected = selectedCategory === category._id;
+
       return (
         <button
           key={category._id ?? category.name}
           type="button"
           onClick={() => setSelectedCategory(category._id)}
           aria-pressed={selected}
-          className={`shrink-0 cursor-pointer rounded-full border bg-white px-1.5 py-1 text-[10px] transition-colors hover:bg-[#f8f9fa] dark:bg-white/5 dark:hover:bg-white/10 sm:px-3.5 sm:text-[11px] ${
+          className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-medium transition-all duration-200 sm:px-3.5 sm:text-[11px] ${
             selected
               ? "text-[var(--category-ink)] dark:text-[var(--category-ink-dark)]"
-              : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
+              : "border-[#dadce0] bg-white text-[#3c4043] hover:bg-[#f8f9fa] dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:hover:bg-white/10"
           }`}
           style={
             selected
@@ -215,6 +250,10 @@ export default function InventoryPage() {
       );
     });
 
+  /* ------------------------------------------------------------------ */
+  /* Sticky actions                                                      */
+  /* ------------------------------------------------------------------ */
+
   const stickyActions = (
     <div ref={stickyActionsRef} className="flex shrink-0 items-center gap-1.5">
       <DateRangeFilter
@@ -222,6 +261,7 @@ export default function InventoryPage() {
         onChange={setDateRange}
         storageKey="rebuzz-inventory-date-filter"
       />
+
       <button
         type="button"
         onClick={() => setModalOpen(true)}
@@ -234,6 +274,47 @@ export default function InventoryPage() {
       </button>
     </div>
   );
+
+  /* ------------------------------------------------------------------ */
+  /* Toggle button styles                                                */
+  /* ------------------------------------------------------------------ */
+
+  const toggleButtonClass = (selected: boolean) =>
+    `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+      selected
+        ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
+        : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
+    }`;
+
+  /* ------------------------------------------------------------------ */
+  /* Product view segmented control                                      */
+  /* ------------------------------------------------------------------ */
+
+  const productViewButton = (
+    view: "grid" | "list",
+    label: string,
+    Icon: typeof LayoutGrid,
+  ) => {
+    const selected = productView === view;
+
+    return (
+      <button
+        type="button"
+        onClick={() => setProductView(view)}
+        aria-label={`Show products in ${view} view`}
+        aria-pressed={selected}
+        title={`${label} view`}
+        className={`relative inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/30 focus-visible:ring-offset-1 ${
+          selected
+            ? "bg-[#244074] text-white shadow-sm dark:bg-[#5386E4] dark:text-white"
+            : "text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-[#9aa6bd] dark:hover:bg-white/[0.07] dark:hover:text-white"
+        }`}
+      >
+        <Icon size={14} strokeWidth={2.2} />
+        <span>{label}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
@@ -252,14 +333,12 @@ export default function InventoryPage() {
         }
       />
 
-      {/* Modal renders immediately (non-suspense) so it can open on demand. */}
       <ProductStockEditModalWrapper
         open={modalOpen}
         onOpenChange={setModalOpen}
       />
 
-      {/* Sticky toolbar: date and stock actions, plus category filters for the
-          product view. The analytics view keeps this as a compact action row. */}
+      {/* Sticky toolbar */}
       <div className="sticky top-0 z-30 -mx-6 flex justify-end bg-transparent px-6 py-1.5 md:-mx-10 md:px-10">
         <div
           className="relative max-w-full overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_6px_10px_-14px_rgba(15,23,42,0.45)] transition-[width] duration-300 ease-in-out motion-reduce:transition-none dark:border-white/10 dark:bg-[#161d2e]/95"
@@ -270,13 +349,30 @@ export default function InventoryPage() {
                 : "100%",
           }}
         >
-          {/* <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-blue-500 via-cyan-400 to-violet-500" /> */}
-
           <div className="px-3 py-2">
+            {/* Products toolbar */}
             {activeView === "products" && (
-              <>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {/* Category view controls */}
+              <div className="space-y-2">
+                {/* Row 1: Product view + date + stock */}
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  {/* Product view control */}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:inline dark:text-[#71809a]">
+                      View
+                    </span>
+
+                    <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-white/10 dark:bg-white/[0.05]">
+                      {productViewButton("grid", "Grid", LayoutGrid)}
+                      {productViewButton("list", "List", List)}
+                    </div>
+                  </div>
+
+                  {stickyActions}
+                </div>
+
+                {/* Row 2: Category layout toggles + All + custom categories */}
+                <div className="flex min-w-0 items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-white/[0.07]">
+                  {/* Category layout controls */}
                   <div className="flex shrink-0 items-center gap-1">
                     {isCategoriesLoading ? (
                       <>
@@ -288,31 +384,25 @@ export default function InventoryPage() {
                         <button
                           type="button"
                           onClick={() => setCategoryView("scroll")}
-                          title="Horizontal scroll"
+                          title="Horizontal category layout"
                           aria-label="Show categories in horizontal scroll"
                           aria-pressed={categoryView === "scroll"}
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                            categoryView === "scroll"
-                              ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                              : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-                          }`}
+                          className={toggleButtonClass(
+                            categoryView === "scroll",
+                          )}
                         >
-                          <List size={14} />
+                          <PanelsTopLeft size={14} />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setCategoryView("grid")}
-                          title="Grid view"
+                          title="Category grid layout"
                           aria-label="Show categories in grid"
                           aria-pressed={categoryView === "grid"}
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                            categoryView === "grid"
-                              ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                              : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-                          }`}
+                          className={toggleButtonClass(categoryView === "grid")}
                         >
-                          <LayoutGrid size={14} />
+                          <Grid3X3 size={14} />
                         </button>
                       </>
                     )}
@@ -320,40 +410,32 @@ export default function InventoryPage() {
 
                   <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
 
-                  {/* Default category filters */}
-                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
+                  {/* All + custom categories in one horizontal row */}
+                  <div
+                    className={`flex min-w-0 flex-1 items-center gap-2 scrollbar-none ${
+                      categoryView === "scroll"
+                        ? "overflow-x-auto"
+                        : "flex-wrap"
+                    }`}
+                  >
                     {isCategoriesLoading ? (
                       <CategoryToolbarSkeleton />
                     ) : (
-                      renderCategoryChips(defaultCategoryOptions)
+                      <>
+                        {renderCategoryChips(defaultCategoryOptions)}
+                        {renderCategoryChips(customCategoryOptions)}
+                      </>
                     )}
                   </div>
-
-                  {/* Date and stock actions */}
-                  {stickyActions}
                 </div>
 
-                {/* Custom category filters */}
-                {(isCategoriesLoading || customCategoryOptions.length > 0) && (
-                  <div className="mt-1.5 border-t border-slate-100 pt-1.5 dark:border-white/[0.07]">
-                    {isCategoriesLoading ? (
-                      <CategoryToolbarSkeleton custom />
-                    ) : (
-                      <div
-                        className={
-                          categoryView === "scroll"
-                            ? "flex w-max items-center gap-2"
-                            : "flex flex-wrap items-center gap-2"
-                        }
-                      >
-                        {renderCategoryChips(customCategoryOptions)}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
+                {/* Uncategorized intentionally hidden.
+                    To restore it, add category.name === "None"
+                    back to defaultCategoryOptions above. */}
+              </div>
             )}
 
+            {/* Analytics toolbar */}
             {activeView === "analytics" && (
               <div className="flex justify-end">{stickyActions}</div>
             )}
@@ -361,6 +443,7 @@ export default function InventoryPage() {
         </div>
       </div>
 
+      {/* Products panel */}
       <div
         id="inventory-products-panel"
         role="tabpanel"
@@ -374,11 +457,13 @@ export default function InventoryPage() {
               startDate={dateRange.startDate}
               endDate={dateRange.endDate}
               filters={productFilters}
+              view={productView}
             />
           </Suspense>
         </ChartErrorBoundary>
       </div>
 
+      {/* Analytics panel */}
       {activeView === "analytics" && (
         <div
           id="inventory-analytics-panel"
@@ -386,7 +471,6 @@ export default function InventoryPage() {
           aria-labelledby="inventory-analytics-tab"
           className="space-y-6"
         >
-          {/* Inventory valuation — manages its own loading/empty state. */}
           <InventoryValueSummaryWrapper
             startDate={dateRange.startDate}
             endDate={dateRange.endDate}

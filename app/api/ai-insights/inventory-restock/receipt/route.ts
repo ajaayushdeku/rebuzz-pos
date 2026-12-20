@@ -12,32 +12,48 @@ import { aiApiUrl } from "@/lib/ai-insights/posAiApi.server";
 export async function POST(req: NextRequest) {
   const request = await readSectionRequest(req);
 
-  if (!request.ok) return request.response;
+  if (!request.ok) {
+    return request.response;
+  }
 
   const { token } = request;
 
-  let body;
+  let body: unknown;
 
   try {
     body = await req.json();
   } catch {
     return NextResponse.json(
       { error: "INVALID_RECEIPT_DATA" },
-      { status: 400 },
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
-  const { stockUnitId, receiptId, receivedQuantity } = body || {};
+  const { stockUnitId, receiptId, receivedQuantity } =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
 
   if (
     typeof stockUnitId !== "string" ||
+    !stockUnitId.trim() ||
     typeof receiptId !== "string" ||
+    !receiptId.trim() ||
+    typeof receivedQuantity !== "number" ||
     !Number.isSafeInteger(receivedQuantity) ||
     receivedQuantity <= 0
   ) {
     return NextResponse.json(
       { error: "INVALID_RECEIPT_DATA" },
-      { status: 400 },
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -46,7 +62,12 @@ export async function POST(req: NextRequest) {
   if (!url) {
     return NextResponse.json(
       { error: "AI_SERVICE_UNAVAILABLE" },
-      { status: 503 },
+      {
+        status: 503,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -68,7 +89,11 @@ export async function POST(req: NextRequest) {
     const data = await response.json().catch(() => null);
 
     return NextResponse.json(
-      data || { error: "INVENTORY_RESTOCK_RECEIPT_FAILED" },
+      data && typeof data === "object"
+        ? data
+        : {
+            error: "INVENTORY_RESTOCK_RECEIPT_FAILED",
+          },
       {
         status: response.status,
         headers: {
@@ -79,12 +104,17 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error(
       "[ai-insights/inventory-restock/receipt] Request failed:",
-      (error as Error)?.message,
+      error instanceof Error ? error.message : error,
     );
 
     return NextResponse.json(
       { error: "INVENTORY_RESTOCK_RECEIPT_FAILED" },
-      { status: 502 },
+      {
+        status: 502,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 }

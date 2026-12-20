@@ -26,6 +26,10 @@ export async function collectRestockData(token: string) {
     seasonalLastYear,
   });
 
+  // console.log(
+  //   "[inventory-restock] sales matching diagnostics:",
+  //   JSON.stringify(diagnostics, null, 2),
+  // );
   return {
     today,
     stockUnits,

@@ -13,37 +13,46 @@ import { readSectionRequest } from "@/lib/ai-insights/sections/posData.server";
 export async function POST(req: NextRequest) {
   const request = await readSectionRequest(req);
 
-  if (!request.ok) return request.response;
+  if (!request.ok) {
+    return request.response;
+  }
 
   const { token, refresh } = request;
 
-  let result;
-
   try {
-    result = await generateInventoryRestock({
+    const result = await generateInventoryRestock({
       token,
       refresh,
     });
+
+    if (!result.ok) {
+      return result.response;
+    }
+
+    return NextResponse.json(
+      { data: result.data },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
+    );
   } catch (error) {
     console.error(
       "[ai-insights/inventory-restock] Generation failed:",
-      (error as Error)?.message,
+      error instanceof Error ? error.message : error,
     );
 
     return NextResponse.json(
-      { error: "INVENTORY_RESTOCK_FAILED" },
-      { status: 502 },
+      {
+        error: "INVENTORY_RESTOCK_FAILED",
+      },
+      {
+        status: 502,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
-
-  if (!result.ok) return result.response;
-
-  return NextResponse.json(
-    { data: result.data },
-    {
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    },
-  );
 }

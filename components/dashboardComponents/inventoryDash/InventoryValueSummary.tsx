@@ -249,12 +249,12 @@ export default function InventoryValueSummary({
           </div>
 
           {/* Date-ranged metrics */}
-          <div>
+          {/* <div>
             <p className="mb-2 tracking-wide font-semibold text-[10px] text-gray-400 uppercase dark:text-[#7b869b]">
               For selected range
             </p>
             <div className={STAT_ROW}>{rangedCards.map(renderCard)}</div>
-          </div>
+          </div> */}
         </div>
       )}
     </div>

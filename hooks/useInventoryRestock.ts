@@ -63,10 +63,13 @@ export function useInventoryRestock() {
     },
   });
 
+  const batchSummary = query.data?.batchSummary;
+
   return {
     ...query,
 
     refresh: refreshMutation.mutate,
+    refreshAsync: refreshMutation.mutateAsync,
     isRefreshing: refreshMutation.isPending,
     refreshError: refreshMutation.error,
 
@@ -74,5 +77,10 @@ export function useInventoryRestock() {
     recordReceiptAsync: receiptMutation.mutateAsync,
     isRecordingReceipt: receiptMutation.isPending,
     receiptError: receiptMutation.error,
+
+    // Batch-generation status.
+    batchSummary,
+    hasPartialResults: batchSummary?.partial === true,
+    hasFailedBatches: (batchSummary?.failed ?? 0) > 0,
   };
 }

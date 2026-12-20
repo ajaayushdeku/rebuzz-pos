@@ -18,17 +18,17 @@ import PredictiveRestockingSuggestions from "@/components/dashboardComponents/in
 import ProductStockEditModal from "@/components/dashboardComponents/inventoryDash/ProductStockEditModal";
 
 /**
- * Wrappers for the inventory dashboard components. The data-driven wrappers use
- * the *suspense* query hooks (deduped by query key), so each one suspends while
- * loading and throws on error — the page drives loading via <Suspense> and
- * errors via <ChartErrorBoundary>. The modal keeps the non-suspense hook since
- * it must render immediately regardless of fetch state.
+ * Wrappers for the inventory dashboard components.
+ * Data-driven wrappers use suspense query hooks.
+ * The modal uses the non-suspense hook to render immediately.
  */
 
 interface DateRangeProps {
   startDate: string;
   endDate: string;
 }
+
+export type ProductGridView = "grid" | "list";
 
 export const InventoryValueSummaryWrapper = ({
   startDate,
@@ -46,7 +46,11 @@ export const ProductCardGridWrapper = ({
   startDate,
   endDate,
   filters,
-}: DateRangeProps & { filters: ProductGridFilters }) => {
+  view = "grid",
+}: DateRangeProps & {
+  filters: ProductGridFilters;
+  view?: ProductGridView;
+}) => {
   const { data: inventory } = useInventorySuspenseQuery();
 
   return (
@@ -55,6 +59,7 @@ export const ProductCardGridWrapper = ({
       startDate={startDate}
       endDate={endDate}
       filters={filters}
+      view={view}
     />
   );
 };
@@ -79,6 +84,7 @@ export const InventoryMovementAnalysisWrapper = () => {
 export const PredictiveRestockingSuggestionsWrapper = () => {
   const { data: inventory } = useInventorySuspenseQuery();
   const { data: sales } = useSalesByItemSuspenseQuery();
+
   return (
     <PredictiveRestockingSuggestions inventory={inventory} sales={sales} />
   );
@@ -92,6 +98,7 @@ export const ProductStockEditModalWrapper = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const { data: inventory = [] } = useInventoryQuery();
+
   return (
     <ProductStockEditModal
       open={open}

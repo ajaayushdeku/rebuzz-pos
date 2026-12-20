@@ -28,7 +28,6 @@ import {
   PackagePlus,
   Infinity as InfinityIcon,
   type LucideIcon,
-  ShoppingBag,
 } from "lucide-react";
 import { useDiscounts } from "@/hooks/useDiscounts";
 
@@ -159,14 +158,15 @@ export default function ProductCard({
   revenue,
   netProfit,
   orderCount,
+  view = "grid",
 }: {
   item: InventoryItem;
   revenue?: number;
   netProfit?: number;
   orderCount?: number;
   sharedVariants?: number;
+  view?: "grid" | "list";
 }) {
-  console.log("product card items:", item);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [failedImages, setFailedImages] = useState<string[]>([]);
@@ -188,9 +188,8 @@ export default function ProductCard({
     formatCurrencySymbol(value, currency.symbol, currency.locale);
 
   // Ordering app information.
-  const isOrderingEnabled = Boolean(item.showInOrdering);
-  console.log("Ordering app enabled:", isOrderingEnabled);
-  const orderingPrice = item.orderingPrice ?? item.price;
+  // const isOrderingEnabled = Boolean(item.showInOrdering);
+  // const orderingPrice = item.orderingPrice ?? item.price;
 
   // Combine the main image and additional images, removing duplicates.
   const gallery = useMemo(
@@ -256,6 +255,210 @@ export default function ProductCard({
     }
   };
 
+  // Simplified inventory list card.
+  if (view === "list") {
+    return (
+      <>
+        <div
+          className={`group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border px-2.5 py-2     transition-all duration-300 ease-in-out sm:gap-3 sm:px-3 ${cfg.card}`}
+        >
+          {/* Product image */}
+          <button
+            type="button"
+            onClick={() => gallery.length > 0 && openLightbox(activeImageIndex)}
+            disabled={!gallery.length}
+            aria-label={`View image of ${item.name}`}
+            className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-slate-100 ring-1 ring-black/[0.04] dark:bg-[#111827] dark:ring-white/[0.06] sm:h-12 sm:w-12"
+          >
+            {activeImage && !activeImageFailed ? (
+              <img
+                key={activeImage}
+                src={activeImage}
+                alt={item.name}
+                loading="lazy"
+                onError={() =>
+                  setFailedImages((previous) =>
+                    previous.includes(activeImage)
+                      ? previous
+                      : [...previous, activeImage],
+                  )
+                }
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <img
+                src={business?.logo || businessLogo.src}
+                alt=""
+                className="h-full w-full object-contain p-2.5 opacity-50"
+              />
+            )}
+
+            {/* Multiple image indicator */}
+            {gallery.length > 1 && (
+              <span className="absolute bottom-0.5 right-0.5 rounded bg-black/60 px-1 py-0.5 text-[8px] font-medium text-white">
+                {gallery.length}
+              </span>
+            )}
+          </button>
+
+          {/* Product name and availability */}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3 className="truncate text-[12px] font-semibold leading-4 text-[#303744] dark:text-[#e8ecf4] sm:text-[13px]">
+                {item.name}
+              </h3>
+
+              {!item.isAvailable && (
+                <span className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[8px] font-semibold text-rose-600 dark:bg-rose-400/10 dark:text-rose-300">
+                  Unavailable
+                </span>
+              )}
+            </div>
+
+            <div className="mt-1 flex min-w-0 items-center gap-1.5">
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  item.usesStocks
+                    ? status === "healthy" || status === "overstock"
+                      ? "bg-emerald-500"
+                      : status === "warning"
+                        ? "bg-amber-400"
+                        : status === "critical" || status === "out"
+                          ? "bg-red-500"
+                          : "bg-slate-400"
+                    : "bg-slate-400"
+                }`}
+              />
+
+              <span className="truncate text-[10px] text-gray-500 dark:text-[#9aa6bd]">
+                {item.usesStocks ? cfg.label : "Stock not tracked"}
+              </span>
+
+              {hasSales && (
+                <>
+                  <span className="text-gray-300 dark:text-white/15">·</span>
+                  <span className="flex shrink-0 items-center gap-1 text-[10px] text-gray-500 dark:text-[#9aa6bd]">
+                    <TrendingUp size={10} />
+                    {(orderCount ?? 0).toLocaleString()} orders
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Selling price */}
+          <div className="w-[88px] shrink-0 text-right sm:w-[112px]">
+            <span className="block text-[8px] font-medium uppercase tracking-[0.08em] text-gray-400 dark:text-[#8491a8]">
+              Price
+            </span>
+
+            <div className="mt-0.5 flex items-center justify-end gap-1">
+              <span className="truncate text-[12px] font-bold tabular-nums text-[#303744] dark:text-[#e8ecf4] sm:text-[13px]">
+                {fmt(item.price)}
+              </span>
+
+              {discountPercent > 0 && (
+                <span className="hidden rounded bg-emerald-50 px-1 py-0.5 text-[8px] font-bold text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400 sm:inline-block">
+                  {discountPercent}%
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Stock quantity and status */}
+          <div className="w-[76px] shrink-0 text-right sm:w-[92px]">
+            <span className="block text-[8px] font-medium uppercase tracking-[0.08em] text-gray-400 dark:text-[#8491a8]">
+              Stock
+            </span>
+
+            <div className="mt-0.5 flex items-center justify-end gap-1">
+              <span
+                className={`text-[12px] font-bold tabular-nums sm:text-[13px] ${
+                  item.usesStocks
+                    ? cfg.text
+                    : "text-gray-400 dark:text-gray-500"
+                }`}
+              >
+                {item.usesStocks ? item.inStock.toLocaleString() : "—"}
+              </span>
+
+              {item.usesStocks && (
+                <span className="hidden text-[9px] text-gray-400 dark:text-[#8491a8] sm:inline">
+                  units
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Compact navigation indicator */}
+          <ChevronRight
+            size={15}
+            className="ml-0.5 shrink-0 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-gray-500 dark:text-gray-600 dark:group-hover:text-gray-300"
+          />
+        </div>
+
+        {/* Lightbox */}
+        {lightboxIndex !== null &&
+          gallery.length > 0 &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
+              onClick={closeLightbox}
+            >
+              <button
+                type="button"
+                onClick={closeLightbox}
+                aria-label="Close image viewer"
+                className="absolute right-4 top-4 text-white/80 hover:text-white"
+              >
+                <X size={26} />
+              </button>
+
+              <div
+                className="w-full max-w-3xl"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="relative">
+                  <img
+                    src={gallery[lightboxIndex]}
+                    alt={item.name}
+                    className="max-h-[75vh] w-full rounded-lg bg-black object-contain"
+                  />
+
+                  {gallery.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={showPrev}
+                        aria-label="Previous image"
+                        className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white"
+                      >
+                        <ChevronLeft size={20} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={showNext}
+                        aria-label="Next image"
+                        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white"
+                      >
+                        <ChevronRight size={20} />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <p className="mt-2 truncate text-center text-xs text-white/70">
+                  {item.name}
+                </p>
+              </div>
+            </div>,
+            document.body,
+          )}
+      </>
+    );
+  }
+
   return (
     <div
       className={`flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors duration-200 sm:rounded-2xl ${cfg.card}`}
@@ -267,7 +470,7 @@ export default function ProductCard({
           onClick={() => gallery.length > 0 && openLightbox(activeImageIndex)}
           disabled={!gallery.length}
           aria-label={`View image of ${item.name}`}
-          className="absolute inset-0 h-full w-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 cursor-pointer"
+          className="absolute inset-0 h-full w-full cursor-pointer overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
         >
           {activeImage && !activeImageFailed ? (
             <img
@@ -318,7 +521,7 @@ export default function ProductCard({
         </div>
 
         {/* Ordering app status */}
-        <div className="pointer-events-none absolute right-3 top-3 z-10">
+        {/* <div className="pointer-events-none absolute right-3 top-3 z-10">
           <span
             className={`inline-flex h-6 items-center gap-1.5 rounded-md border px-2.5 text-[9px] font-semibold shadow-sm backdrop-blur-xl md:h-7 ${
               isOrderingEnabled
@@ -333,7 +536,7 @@ export default function ProductCard({
             />
             Ordering {isOrderingEnabled ? "On" : "Off"}
           </span>
-        </div>
+        </div> */}
 
         {/* Unavailable indicator */}
         {!item.isAvailable && (
@@ -381,13 +584,7 @@ export default function ProductCard({
         </h3>
 
         {/* Selling price and quantity */}
-        <div
-          className={`mt-2.5 grid grid-cols-2 gap-3 py-2.5 ${
-            isOrderingEnabled
-              ? "border-b border-gray-100 dark:border-white/[0.08]"
-              : "border-b border-gray-100 dark:border-white/[0.08]"
-          }`}
-        >
+        <div className="mt-2.5 grid grid-cols-2 gap-3 border-b border-gray-100 py-2.5 dark:border-white/[0.08]">
           <div className="min-w-0">
             <span className="block text-[9px] font-medium uppercase tracking-[0.1em] text-gray-400 dark:text-[#8491a8]">
               Selling price
@@ -425,7 +622,7 @@ export default function ProductCard({
         </div>
 
         {/* Ordering price — only shown when ordering app is enabled */}
-        {isOrderingEnabled && (
+        {/* {isOrderingEnabled && (
           <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-200/70 bg-emerald-50/70 px-3 py-2 dark:border-emerald-400/15 dark:bg-emerald-400/[0.05]">
             <div className="flex min-w-0 items-center gap-2">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
@@ -441,7 +638,7 @@ export default function ProductCard({
               {fmt(orderingPrice)}
             </span>
           </div>
-        )}
+        )} */}
 
         {/* Stock information */}
         <div className="pt-3">

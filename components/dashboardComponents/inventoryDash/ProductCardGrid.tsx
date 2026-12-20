@@ -23,7 +23,6 @@ import { useCategories } from "@/hooks/useCategories";
 const INITIAL_COUNT = 8;
 const LOAD_MORE_COUNT = 8;
 
-// Item-based sorts (fields on the inventory item itself).
 type ItemSortKey =
   | "stock-desc"
   | "stock-asc"
@@ -32,7 +31,6 @@ type ItemSortKey =
   | "cost-desc"
   | "cost-asc";
 
-// Sales-based sorts (revenue / net profit for the selected range).
 type SalesSortKey =
   | "revenue-desc"
   | "revenue-asc"
@@ -41,8 +39,9 @@ type SalesSortKey =
 
 export type ProductGridSortKey = "default" | ItemSortKey | SalesSortKey;
 
-// Stock-tracking filter tabs.
 export type ProductGridStockTab = "all" | "tracked" | "untracked";
+
+export type ProductGridView = "grid" | "list";
 
 export interface ProductGridFilters {
   search: string;
@@ -54,10 +53,7 @@ export interface ProductGridFilters {
   selectedCategory: string | undefined;
   setSelectedCategory: (value: string | undefined) => void;
 }
-/**
- * The icon stands in for the label on compact screens. The count stays visible
- * so the stock totals remain easy to compare.
- */
+
 export const STOCK_TABS: {
   value: ProductGridStockTab;
   label: string;
@@ -107,24 +103,19 @@ type SaleFigures = {
   orderCount: number;
 };
 
-/**
- * Stands in for one <ProductCard /> while the next page loads.
- *
- * Shaped like the card's collapsed header — thumbnail, two lines, a chevron —
- * so the grid does not re-flow when the real cards arrive. The old one was a
- * stack of four bars of nothing in particular and a different height.
- */
 function SkeletonCard() {
   return (
     <div className="animate-pulse rounded-2xl border border-[#e3e3e3] bg-white p-3 dark:border-white/10 dark:bg-[#161d2e]">
       <div className="flex items-start gap-3">
         <div className="h-16 w-16 shrink-0 rounded-xl bg-gray-200 sm:h-20 sm:w-20 dark:bg-white/15" />
+
         <div className="min-w-0 flex-1 space-y-2">
           <div className="h-3 w-3/4 rounded bg-gray-200 dark:bg-white/15" />
           <div className="h-2.5 w-1/3 rounded bg-gray-100 dark:bg-white/10" />
           <div className="h-3.5 w-24 rounded bg-gray-200 dark:bg-white/15" />
           <div className="h-2.5 w-20 rounded bg-gray-100 dark:bg-white/10" />
         </div>
+
         <div className="h-7 w-7 shrink-0 rounded-full bg-gray-100 dark:bg-white/10" />
       </div>
     </div>
@@ -136,14 +127,17 @@ const ProductCardGrid = ({
   startDate,
   endDate,
   filters,
+  view = "grid",
 }: {
   items: InventoryItem[];
   startDate: string;
   endDate: string;
   filters: ProductGridFilters;
+  view?: ProductGridView;
 }) => {
   const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
   const [loading, setLoading] = useState(false);
+
   const {
     search,
     setSearch,
@@ -164,10 +158,12 @@ const ProductCardGrid = ({
     }
   }, [categories, selectedCategory, setSelectedCategory]);
 
-  // Per-product revenue, net profit & order count for the selected range.
+  // Sales figures for the selected date range.
   const { data: sales } = useSalesByItemQuery(startDate, endDate);
+
   const salesMap = useMemo(() => {
     const map = new Map<string, SaleFigures>();
+
     for (const s of sales ?? []) {
       map.set(nameTokens(s.name), {
         revenue: s.totalRevenue ?? 0,
@@ -175,20 +171,19 @@ const ProductCardGrid = ({
         orderCount: s.count ?? 0,
       });
     }
+
     return map;
   }, [sales]);
 
-  // Expand products that have variances into one card per variant. Each variant
-  // inherits the base product's image and taxable status, but carries its own
-  // name (base + option values), price, cost and stock. A product without
-  // variants passes through unchanged.
+  // Expand products with variants into individual inventory items.
   const expandedItems = useMemo(() => {
     const out: InventoryItem[] = [];
+
     for (const item of items) {
       if (item.variants && item.variants.length > 0) {
         for (const v of item.variants) {
           out.push({
-            ...item, // inherit image, images, isTaxable, unit, orderedCount…
+            ...item,
             id: v.id,
             name:
               v.optionValues.length > 0
@@ -199,12 +194,8 @@ const ProductCardGrid = ({
             orderingPrice: v.orderingPrice ?? v.price,
             inStock: v.inStock,
             lowStock: v.lowStock,
-            // Inherited, not assumed: a variant's stock figure only means
-            // something when the product it belongs to is counted, and
-            // hardcoding this put untracked variants in the "tracked" tab.
             usesStocks: item.usesStocks,
             showInOrdering: item.showInOrdering,
-
             isAvailable: v.isAvailable,
             variants: undefined,
           });
@@ -213,35 +204,47 @@ const ProductCardGrid = ({
         out.push(item);
       }
     }
+
     return out;
   }, [items]);
 
-  // Variant card id → its parent, so a card can fall back to the product-level
-  // sales row when the API doesn't break sales out by variant.
+  // Map variant card IDs to their parent product.
   const parentByCardId = useMemo(() => {
     const map = new Map<string, { name: string; variantCount: number }>();
+
     for (const item of items) {
       const variants = item.variants ?? [];
+
       if (variants.length === 0) continue;
+
       for (const v of variants) {
-        map.set(v.id, { name: item.name, variantCount: variants.length });
+        map.set(v.id, {
+          name: item.name,
+          variantCount: variants.length,
+        });
       }
     }
+
     return map;
   }, [items]);
 
-  // Sales for a card: its own row when one exists, otherwise the parent's —
-  // flagged, because those totals cover every variant and printing them
-  // unlabelled on each card would read as if each variant earned that much.
+  // Resolve sales figures for each card.
   const salesFor = useCallback(
     (item: InventoryItem): { sale?: SaleFigures; sharedVariants: number } => {
       const own = salesMap.get(nameTokens(item.name));
-      if (own) return { sale: own, sharedVariants: 0 };
+
+      if (own) {
+        return { sale: own, sharedVariants: 0 };
+      }
 
       const parent = parentByCardId.get(item.id);
-      if (!parent) return { sharedVariants: 0 };
+
+      if (!parent) {
+        return { sharedVariants: 0 };
+      }
 
       const parentSale = salesMap.get(nameTokens(parent.name));
+
       return parentSale
         ? { sale: parentSale, sharedVariants: parent.variantCount }
         : { sharedVariants: 0 };
@@ -249,9 +252,10 @@ const ProductCardGrid = ({
     [salesMap, parentByCardId],
   );
 
-  // Counts per stock-tracking tab (over the fully expanded list).
+  // Counts for stock tracking tabs.
   const stockCounts = useMemo(() => {
     const tracked = expandedItems.filter((i) => i.usesStocks).length;
+
     return {
       all: expandedItems.length,
       tracked,
@@ -259,8 +263,7 @@ const ProductCardGrid = ({
     };
   }, [expandedItems]);
 
-  // Search (by name) then sort. Kept memoized so cards don't re-process on
-  // unrelated re-renders.
+  // Filtering and sorting.
   const processed = useMemo(() => {
     // 1. Stock filter
     const byStock =
@@ -272,6 +275,7 @@ const ProductCardGrid = ({
 
     // 2. Search filter
     const q = search.trim().toLowerCase();
+
     const bySearch = q
       ? byStock.filter((i) => i.name.toLowerCase().includes(q))
       : byStock;
@@ -287,14 +291,15 @@ const ProductCardGrid = ({
           ? bySearch.filter((i) => !i.categories)
           : bySearch.filter((i) => i.categories === selectedCategory);
 
-    if (sortBy === "default") return byCategory;
+    if (sortBy === "default") {
+      return byCategory;
+    }
 
-    // 4. Sorting
+    // 4. Sales-based sorting
     if ((SALES_SORT_KEYS as string[]).includes(sortBy)) {
-      // Goes through the same resolver as the cards, so variants sort by their
-      // real figures instead of all reading as zero.
       const metric = (item: InventoryItem) => {
         const { sale } = salesFor(item);
+
         return sortBy.startsWith("revenue")
           ? (sale?.revenue ?? 0)
           : (sale?.netProfit ?? 0);
@@ -305,6 +310,7 @@ const ProductCardGrid = ({
       return [...byCategory].sort((a, b) => (metric(a) - metric(b)) * dir);
     }
 
+    // 5. Item-based sorting
     return [...byCategory].sort(SORT_COMPARATORS[sortBy as ItemSortKey]);
   }, [
     expandedItems,
@@ -316,9 +322,11 @@ const ProductCardGrid = ({
     stockTab,
   ]);
 
-  // Reset the "Load More" window whenever the search, sort or tab changes.
+  // Reset pagination when filters change.
   const filterKey = `${search}|${sortBy}|${stockTab}`;
+
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
     setVisibleCount(INITIAL_COUNT);
@@ -331,11 +339,12 @@ const ProductCardGrid = ({
 
   const handleLoadMore = useCallback(() => {
     setLoading(true);
-    // Simulate brief loading delay for smooth UX
+
     setTimeout(() => {
       setVisibleCount((prev) =>
         Math.min(prev + LOAD_MORE_COUNT, processed.length),
       );
+
       setLoading(false);
     }, 600);
   }, [processed.length]);
@@ -351,7 +360,7 @@ const ProductCardGrid = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Toolbar: search + sort */}
+      {/* Toolbar: Search + Sort + Stock filters */}
       <div className="mb-4 mt-6 flex w-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         {/* Search */}
         <div className="relative min-w-0 flex-1">
@@ -460,132 +469,6 @@ const ProductCardGrid = ({
         </div>
       </div>
 
-      {/* Category filters are temporarily hidden while the sticky category
-          controls are being evaluated.
-      <div className="mb-4">
-        <div className="flex items-center gap-2">
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setCategoryView("scroll")}
-              title="Horizontal scroll"
-              aria-label="Show categories in horizontal scroll"
-              aria-pressed={categoryView === "scroll"}
-              className={`${TOGGLE_PILL} flex items-center justify-center ${
-                categoryView === "scroll"
-                  ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                  : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-              }`}
-            >
-              <List size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCategoryView("grid")}
-              title="Grid view"
-              aria-label="Show categories in grid"
-              aria-pressed={categoryView === "grid"}
-              className={`${TOGGLE_PILL} flex items-center justify-center ${
-                categoryView === "grid"
-                  ? "border-[#244074] bg-[#244074] text-white dark:border-blue-400/40 dark:bg-[#5386E4]"
-                  : "border-[#dadce0] bg-white text-[#80868b] hover:bg-gray-50 dark:border-white/15 dark:bg-[#1b2436] dark:text-gray-400 dark:hover:bg-white/5"
-              }`}
-            >
-              <LayoutGrid size={15} />
-            </button>
-          </div>
-
-          <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
-
-          <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
-            {defaultCategories.map((category) => {
-              const selected = selectedCategory === category._id;
-              return (
-                <button
-                  key={category._id ?? category.name}
-                  ref={selected ? activeCategoryRef : null}
-                  type="button"
-                  onClick={() => setSelectedCategory(category._id)}
-                  aria-pressed={selected}
-                  className={`${CATEGORY_PILL} shrink-0 whitespace-nowrap ${
-                    selected
-                      ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
-                      : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
-                  }`}
-                  style={
-                    selected
-                      ? ({
-                          "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
-                          "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
-                          backgroundColor: `${categoryColor}20`,
-                          borderColor: categoryColor,
-                        } as React.CSSProperties)
-                      : undefined
-                  }
-                >
-                  {category.name === "None" ? "Uncategorized" : category.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {customCategories.length > 0 && (
-          <div
-            className={`mt-3 min-w-0 flex-1 ${
-              categoryView === "scroll"
-                ? "overflow-x-auto overscroll-x-contain pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-white/15"
-                : ""
-            }`}
-          >
-            <div
-              className={
-                categoryView === "scroll"
-                  ? "flex w-max items-center gap-2"
-                  : "flex flex-wrap items-center gap-2"
-              }
-            >
-              {[...customCategories]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((category) => {
-                  const selected = selectedCategory === category._id;
-                  return (
-                    <button
-                      key={category._id ?? category.name}
-                      ref={selected ? activeCategoryRef : null}
-                      type="button"
-                      onClick={() => setSelectedCategory(category._id)}
-                      aria-pressed={selected}
-                      className={`${CATEGORY_PILL} ${
-                        categoryView === "grid"
-                          ? "justify-center truncate"
-                          : "shrink-0 whitespace-nowrap"
-                      } ${
-                        selected
-                          ? "text-[var(--pill-ink)] dark:text-[var(--pill-ink-dark)]"
-                          : "border-[#dadce0] text-[#3c4043] dark:border-white/15 dark:text-[#e8ecf4]"
-                      }`}
-                      style={
-                        selected
-                          ? ({
-                              "--pill-ink": `color-mix(in oklab, ${categoryColor}, black 45%)`,
-                              "--pill-ink-dark": `color-mix(in oklab, ${categoryColor}, white 45%)`,
-                              backgroundColor: `${categoryColor}20`,
-                              borderColor: `color-mix(in oklab, ${categoryColor}, white 15%)`,
-                            } as React.CSSProperties)
-                          : undefined
-                      }
-                    >
-                      {category.name}
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        )}
-      </div>
-      */}
-
       {/* Empty state */}
       {processed.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12">
@@ -595,9 +478,11 @@ const ProductCardGrid = ({
               className="text-[#9aa0a6] dark:text-[#9aa6bd]"
             />
           </div>
+
           <p className="text-sm text-[#3c4043] dark:text-[#e8ecf4]">
             No products found
           </p>
+
           <p className="mt-1 text-xs text-[#9aa0a6] dark:text-[#9aa6bd]">
             Filtered product data will appear here
           </p>
@@ -610,22 +495,24 @@ const ProductCardGrid = ({
         </div>
       )}
 
-      {/* Product Grid */}
-      {/* One column on a phone, which is the shape the card is now built
-            for — a wide short row rather than a tall tile. `xl:grid-cols-3`
-            was dropped as a no-op: it repeated the `lg` value. Three stays
-            the ceiling because the opened panel has figures like "In-Stock
-            value (sell)" to fit, and a fourth column starves them. */}
-      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      {/* Product Display: Grid or List */}
+      <div
+        key={view}
+        className={`mb-3 ${
+          view === "grid"
+            ? "grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
+            : "flex flex-col gap-2"
+        }`}
+      >
         {visibleItems.map((item, idx) => {
           const { sale, sharedVariants } = salesFor(item);
+
           return (
             <div
               key={item.id}
-              className="animate-fadeIn"
+              className="product-view-enter min-w-0"
               style={{
-                animationDelay: `${(idx % LOAD_MORE_COUNT) * 60}ms`,
-                animationFillMode: "both",
+                animationDelay: `${Math.min(idx, 8) * 35}ms`,
               }}
             >
               <ProductCard
@@ -634,6 +521,7 @@ const ProductCardGrid = ({
                 netProfit={sale?.netProfit}
                 orderCount={sale?.orderCount}
                 sharedVariants={sharedVariants}
+                view={view}
               />
             </div>
           );
@@ -642,22 +530,24 @@ const ProductCardGrid = ({
         {/* Loading skeleton cards */}
         {loading &&
           Array.from({ length: skeletonCount }).map((_, i) => (
-            <SkeletonCard key={`skeleton-${i}`} />
+            <div key={`skeleton-${i}`} className="min-w-0">
+              <SkeletonCard />
+            </div>
           ))}
       </div>
 
-      {/* Actions */}
+      {/* Pagination Actions */}
       {(hasMore || canHide) && (
-        <div className="flex items-center justify-center gap-3 mb-3">
+        <div className="mb-3 flex items-center justify-center gap-3">
           {hasMore && (
             <button
               onClick={handleLoadMore}
               disabled={loading}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-[11px] text-[#3c4043] transition-colors hover:bg-[#f8f9fa] disabled:opacity-50 dark:border-white/15 dark:text-[#e8ecf4] dark:hover:bg-white/10 dark:bg-white/5"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-[11px] text-[#3c4043] transition-colors hover:bg-[#f8f9fa] disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:hover:bg-white/10"
             >
               {loading && (
                 <svg
-                  className="animate-spin h-3.5 w-3.5 text-gray-500 dark:text-[#9aa6bd]"
+                  className="h-3.5 w-3.5 animate-spin text-gray-500 dark:text-[#9aa6bd]"
                   xmlns="http://www.w3.org/2000/svg"
                   fill="none"
                   viewBox="0 0 24 24"
@@ -682,7 +572,8 @@ const ProductCardGrid = ({
                 "Loading..."
               ) : (
                 <span className="flex flex-row items-center gap-1">
-                  <ChevronDown size={12} /> Show more
+                  <ChevronDown size={12} />
+                  Show more
                 </span>
               )}
             </button>
@@ -692,7 +583,7 @@ const ProductCardGrid = ({
             <button
               onClick={handleHide}
               disabled={loading}
-              className="flex cursor-pointer flex-row items-center gap-1 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-[11px] text-[#3c4043] transition-colors hover:bg-[#f8f9fa] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:text-[#e8ecf4] dark:hover:bg-white/10 dark:bg-white/5"
+              className="flex cursor-pointer flex-row items-center gap-1 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-[11px] text-[#3c4043] transition-colors hover:bg-[#f8f9fa] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:hover:bg-white/10"
             >
               <ChevronUp size={12} />
               Show less
@@ -701,20 +592,28 @@ const ProductCardGrid = ({
         </div>
       )}
 
-      {/* Fade-in animation keyframes */}
+      {/* Product view transition */}
       <style jsx global>{`
-        @keyframes fadeIn {
+        @keyframes productViewEnter {
           from {
             opacity: 0;
-            transform: translateY(12px);
+            transform: translateY(8px) scale(0.985);
           }
+
           to {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateY(0) scale(1);
           }
         }
-        .animate-fadeIn {
-          animation: fadeIn 0.4s ease-out;
+
+        .product-view-enter {
+          animation: productViewEnter 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .product-view-enter {
+            animation: none;
+          }
         }
       `}</style>
     </div>
