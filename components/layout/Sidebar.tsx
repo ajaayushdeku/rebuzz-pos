@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronsLeft, Plus } from "lucide-react";
 import Image from "next/image";
@@ -62,6 +62,22 @@ export default function Sidebar() {
   const handleToggle = (label: string) => {
     setOpenSectionLabel((prev) => (prev === label ? null : label));
   };
+
+  // Track the dark theme reactively so the "Dark Mode / Light Mode" text
+  // updates immediately when ThemeToggle (or anything else) flips the `dark`
+  // class on <html>, without requiring a page reload.
+  const [dark, setDark] = useState(() =>
+    document.documentElement.classList.contains("dark"),
+  );
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setDark(html.classList.contains("dark"));
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <aside
@@ -247,11 +263,13 @@ export default function Sidebar() {
           )}
         >
           <SidebarAnimatedText
-            text="Appearance"
+            text={dark ? "Dark Mode" : "Light Mode"}
             collapsed={isCollapsed}
             delay={80}
             className="min-w-0 flex-1 text-[11px] font-medium text-gray-400 dark:text-gray-500"
           />
+
+          {dark}
 
           <div className="ml-auto flex shrink-0 items-center justify-center">
             <ThemeToggle />

@@ -76,10 +76,15 @@ function CategoryToolbarSkeleton({ custom = false }: { custom?: boolean }) {
   );
 }
 
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default function InventoryPage() {
   const [dateRange, setDateRange] = useState<DateRangeValue>(
     getDefaultDateRange(),
   );
+
+  // TEMPORARY: Test loading.tsx
+  // await delay(300000);
 
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -103,6 +108,10 @@ export default function InventoryPage() {
 
   const stickyActionsRef = useRef<HTMLDivElement | null>(null);
   const [stickyActionsWidth, setStickyActionsWidth] = useState(0);
+
+  const [showProductToolbar, setShowProductToolbar] = useState(
+    activeView === "products",
+  );
 
   const { data: categories = [], isLoading: isCategoriesLoading } =
     useCategories();
@@ -136,6 +145,19 @@ export default function InventoryPage() {
   const selectedCategoryData = categories.find(
     (category) => category._id === selectedCategory,
   );
+
+  useEffect(() => {
+    if (activeView === "products") {
+      setShowProductToolbar(true);
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      setShowProductToolbar(false);
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [activeView]);
 
   const selectedCategoryColor = selectedCategoryData
     ? normalizeColor(selectedCategoryData.color)
@@ -351,89 +373,102 @@ export default function InventoryPage() {
         >
           <div className="px-3 py-2">
             {/* Products toolbar */}
-            {activeView === "products" && (
-              <div className="space-y-2">
-                {/* Row 1: Product view + date + stock */}
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  {/* Product view control */}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:inline dark:text-[#71809a]">
-                      View
-                    </span>
+            <div
+              className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none ${
+                activeView === "products" && showProductToolbar
+                  ? "grid-rows-[1fr] translate-y-0 opacity-100"
+                  : "grid-rows-[0fr] -translate-y-1 opacity-0"
+              }`}
+              aria-hidden={activeView !== "products"}
+            >
+              <div className="min-h-0 overflow-hidden">
+                {showProductToolbar && (
+                  <div className="space-y-2">
+                    {/* Row 1: Product view + date + stock */}
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      {/* Product view control */}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-white/10 dark:bg-white/[0.05]">
+                          {productViewButton("grid", "Grid", LayoutGrid)}
+                          {productViewButton("list", "List", List)}
+                        </div>
 
-                    <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-white/10 dark:bg-white/[0.05]">
-                      {productViewButton("grid", "Grid", LayoutGrid)}
-                      {productViewButton("list", "List", List)}
+                        <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:inline dark:text-[#71809a]">
+                          Product View
+                        </span>
+                      </div>
+
+                      {stickyActions}
                     </div>
-                  </div>
 
-                  {stickyActions}
-                </div>
+                    {/* Row 2: Category layout toggles + All + custom categories */}
+                    <div className="flex min-w-0 items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-white/[0.07]">
+                      {/* Category layout controls */}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {isCategoriesLoading ? (
+                          <>
+                            <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
+                            <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setCategoryView("scroll")}
+                              title="Horizontal category layout"
+                              aria-label="Show categories in horizontal scroll"
+                              aria-pressed={categoryView === "scroll"}
+                              className={toggleButtonClass(
+                                categoryView === "scroll",
+                              )}
+                            >
+                              <PanelsTopLeft size={14} />
+                            </button>
 
-                {/* Row 2: Category layout toggles + All + custom categories */}
-                <div className="flex min-w-0 items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-white/[0.07]">
-                  {/* Category layout controls */}
-                  <div className="flex shrink-0 items-center gap-1">
-                    {isCategoriesLoading ? (
-                      <>
-                        <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
-                        <div className="h-7 w-7 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.08]" />
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setCategoryView("scroll")}
-                          title="Horizontal category layout"
-                          aria-label="Show categories in horizontal scroll"
-                          aria-pressed={categoryView === "scroll"}
-                          className={toggleButtonClass(
-                            categoryView === "scroll",
-                          )}
-                        >
-                          <PanelsTopLeft size={14} />
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => setCategoryView("grid")}
+                              title="Category grid layout"
+                              aria-label="Show categories in grid"
+                              aria-pressed={categoryView === "grid"}
+                              className={toggleButtonClass(
+                                categoryView === "grid",
+                              )}
+                            >
+                              <Grid3X3 size={14} />
+                            </button>
+                          </>
+                        )}
+                      </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setCategoryView("grid")}
-                          title="Category grid layout"
-                          aria-label="Show categories in grid"
-                          aria-pressed={categoryView === "grid"}
-                          className={toggleButtonClass(categoryView === "grid")}
-                        >
-                          <Grid3X3 size={14} />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                      <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
 
-                  <div className="mx-1 h-6 w-px shrink-0 bg-[#dadce0] dark:bg-white/15" />
+                      {/* All + custom categories in one horizontal row */}
+                      <div
+                        className={`flex min-w-0 flex-1 items-center gap-2 scrollbar-none scrollbar-hide ${
+                          categoryView === "scroll"
+                            ? "overflow-x-auto"
+                            : "flex-wrap"
+                        }`}
+                      >
+                        {isCategoriesLoading ? (
+                          <CategoryToolbarSkeleton />
+                        ) : (
+                          <>
+                            {renderCategoryChips(defaultCategoryOptions)}
+                            {renderCategoryChips(customCategoryOptions)}
+                          </>
+                        )}
+                      </div>
+                    </div>
 
-                  {/* All + custom categories in one horizontal row */}
-                  <div
-                    className={`flex min-w-0 flex-1 items-center gap-2 scrollbar-none ${
-                      categoryView === "scroll"
-                        ? "overflow-x-auto"
-                        : "flex-wrap"
-                    }`}
-                  >
-                    {isCategoriesLoading ? (
-                      <CategoryToolbarSkeleton />
-                    ) : (
-                      <>
-                        {renderCategoryChips(defaultCategoryOptions)}
-                        {renderCategoryChips(customCategoryOptions)}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Uncategorized intentionally hidden.
+                    {/* Uncategorized intentionally hidden.
                     To restore it, add category.name === "None"
                     back to defaultCategoryOptions above. */}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
 
             {/* Analytics toolbar */}
             {activeView === "analytics" && (

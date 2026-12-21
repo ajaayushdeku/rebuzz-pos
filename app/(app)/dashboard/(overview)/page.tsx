@@ -10,7 +10,7 @@ import {
   WeeklyRevenueChartSkeleton,
   HourlySalesTrendSkeleton,
   TopItemsSkeleton,
-  RecentTransactionsSkeleton,
+  // RecentTransactionsSkeleton,
 } from "@/components/dashboardComponents/overviewDash/OverviewSkeletons";
 import {
   STAT_ROW,
@@ -23,14 +23,14 @@ import {
   LowStockAlertsWrapper,
   OverviewStatsWrapper,
   PaymentMethodsChartWrapper,
-  RecentTransactionWrapper,
+  // RecentTransactionWrapper,
   SalesCategoryChartWrapper,
   TopItemsWrapper,
   WeeklyRevenueChartWrapper,
   WinningStatsWrapper,
 } from "@/components/componentWrappers/OverviewWrapper";
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const Page = async ({
   searchParams,

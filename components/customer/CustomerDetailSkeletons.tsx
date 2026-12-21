@@ -6,11 +6,8 @@
  * These mirror the real layout so the page doesn't jump when data arrives.
  */
 
-import { cn } from "@/lib/utils";
-import {
-  STAT_ROW,
-  STAT_ROW_ITEM,
-} from "../dashboardComponents/overviewDash/statRow";
+import { STAT_ROW } from "../dashboardComponents/overviewDash/statRow";
+import { CustomerStatSkeleton } from "../dashboardComponents/customersDash/CustomerSkeletons";
 
 /** Title + subtitle stack, matching <ComponentHeader />. */
 function HeaderSkeleton({
@@ -71,19 +68,7 @@ export function CustomerStatsRowSkeleton() {
   return (
     <div className={`${STAT_ROW} mb-6 animate-pulse`}>
       {Array.from({ length: 4 }).map((_, i) => (
-        <div
-          key={i}
-          className={cn(
-            "bg-white dark:bg-[#161d2e] rounded-xl border border-gray-100 shadow-sm p-4 dark:border-white/10",
-            STAT_ROW_ITEM,
-          )}
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-7 h-7 rounded-lg bg-gray-100 shrink-0 dark:bg-white/10" />
-            <div className="h-2.5 w-16 bg-gray-100 rounded dark:bg-white/10" />
-          </div>
-          <div className="h-5 w-24 bg-gray-200 rounded dark:bg-white/15" />
-        </div>
+        <CustomerStatSkeleton key={i} />
       ))}
     </div>
   );

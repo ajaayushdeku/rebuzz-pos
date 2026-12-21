@@ -4,12 +4,10 @@ import { Star, DollarSign, ShoppingBag, CreditCard } from "lucide-react";
 import type { Customer } from "@/lib/types/customer";
 import { useCurrency } from "@/providers/CurrencyContext";
 import { formatAmount, formatCurrencySymbol } from "@/utils/helper";
-import StatCard, {
-  StatCardSkeleton,
-  type StatSpec,
-} from "@/components/ui/StatCard";
+import StatCard, { type StatSpec } from "@/components/ui/StatCard";
 import { STAT_ROW } from "@/components/dashboardComponents/overviewDash/statRow";
 import { cn } from "@/lib/utils";
+import { CustomerStatSkeleton } from "@/components/dashboardComponents/customersDash/CustomerSkeletons";
 
 /**
  * The four headline figures, built from a spec list and rendered through the
@@ -35,9 +33,9 @@ export default function CustomerDetailStats({
 
   if (loading) {
     return (
-      <div className={STAT_ROW}>
+      <div className={`mb-6 ${STAT_ROW}`}>
         {Array.from({ length: 4 }).map((_, i) => (
-          <StatCardSkeleton key={i} />
+          <CustomerStatSkeleton key={i} />
         ))}
       </div>
     );

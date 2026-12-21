@@ -1,25 +1,100 @@
 import { useCallback } from "react";
 import {
+  useQueries,
   useQuery,
   useSuspenseQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { InventoryItem, MergedSalesItem } from "@/services/apiInventory";
+
+import type {
+  InventoryItem,
+  InventoryVariant,
+  MergedSalesItem,
+} from "@/services/apiInventory";
+
 import { mapInventoryProduct } from "@/lib/inventory/mapInventoryProduct";
 
 export const INVENTORY_KEY = ["inventory"] as const;
 const SALES_KEY = ["salesByItem"] as const;
+const STOCK_MOVEMENT_KEY = ["stockMovement"] as const;
 
-/** Shared by every query here so freshness behaviour can't drift apart. */
+/** Shared freshness behaviour for standard queries. */
 const STALE_TIME = 5 * 1000;
+
+/** Keep individual product history cached longer to avoid unnecessary refetches. */
+const STOCK_MOVEMENT_STALE_TIME = 5 * 60 * 1000;
+const STOCK_MOVEMENT_GC_TIME = 30 * 60 * 1000;
+
+// ── Stock movement types ──────────────────────────────────────────────────
+
+/**
+ * An individual chart item representing either a parent product
+ * or one of its variants.
+ */
+export interface StockMovementProduct {
+  /** Unique chart item ID. */
+  id: string;
+
+  /** Actual parent product ID used in the API route. */
+  productId: string;
+
+  /** Actual variant ID; undefined for a parent product. */
+  variantId?: string;
+
+  /** Display name used by the chart and filters. */
+  name: string;
+
+  category: string;
+}
+
+export interface StockMovementItem extends MergedSalesItem {
+  id: string;
+  productId: string;
+  variantId?: string;
+  dailySales: {
+    date: string;
+    quantitySold: number;
+  }[];
+}
+
+// ── Date helpers ──────────────────────────────────────────────────────────
+
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Stock Movement Chart always displays the latest 30 calendar days,
+ * including today.
+ */
+function getStockMovementDateRange() {
+  const end = new Date();
+  const start = new Date(end);
+
+  start.setDate(start.getDate() - 29);
+
+  return {
+    startDate: formatLocalDate(start),
+    endDate: formatLocalDate(end),
+  };
+}
 
 // ── Inventory fetcher ─────────────────────────────────────────────────────
 
 async function fetchInventoryClient(): Promise<InventoryItem[]> {
   const res = await fetch("/api/products");
-  if (!res.ok) throw new Error(`Failed to fetch inventory: ${res.status}`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch inventory: ${res.status}`);
+  }
+
   const json = await res.json();
   const raw = json?.data?.products ?? [];
+
   return raw.map(mapInventoryProduct);
 }
 
@@ -30,36 +105,50 @@ async function fetchSalesByItemClient(
   endDate?: string,
 ): Promise<MergedSalesItem[]> {
   const params = new URLSearchParams();
+
   if (startDate) params.set("startDate", startDate);
   if (endDate) params.set("endDate", endDate);
+
   const qs = params.toString();
 
   const res = await fetch(`/api/report/salesByItem${qs ? `?${qs}` : ""}`, {
     cache: "no-store",
   });
 
-  if (!res.ok) throw new Error(`Failed to fetch sales: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch sales: ${res.status}`);
+  }
+
   const json = await res.json();
   const rawItems: any[] = json?.data ?? [];
 
   if (rawItems.length === 0) return [];
 
-  // Merge duplicates — same product sold at different prices
+  // Merge duplicate entries for the same product.
+  // The existing endpoint does not reliably provide product IDs,
+  // so itemName remains the grouping key.
   const merged: Record<
     string,
-    { count: number; totalRevenue: number; netProfit: number; category: string }
+    {
+      count: number;
+      totalRevenue: number;
+      netProfit: number;
+      category: string;
+    }
   > = {};
 
   for (const item of rawItems) {
-    if (merged[item.itemName]) {
-      merged[item.itemName].count += item.count;
-      merged[item.itemName].totalRevenue += item.totalRevenue;
-      merged[item.itemName].netProfit += item.netProfit;
+    const name = String(item.itemName ?? "Unknown item");
+
+    if (merged[name]) {
+      merged[name].count += Number(item.count ?? 0);
+      merged[name].totalRevenue += Number(item.totalRevenue ?? 0);
+      merged[name].netProfit += Number(item.netProfit ?? 0);
     } else {
-      merged[item.itemName] = {
-        count: item.count,
-        totalRevenue: item.totalRevenue,
-        netProfit: item.netProfit,
+      merged[name] = {
+        count: Number(item.count ?? 0),
+        totalRevenue: Number(item.totalRevenue ?? 0),
+        netProfit: Number(item.netProfit ?? 0),
         category: item.category ?? "Uncategorized",
       };
     }
@@ -76,54 +165,170 @@ async function fetchSalesByItemClient(
     }));
 }
 
-// ── Product totals (all products of the business) ──────────────────────────
+// ── Flatten inventory for stock movement chart ────────────────────────────
+
+/**
+ * Converts inventory products into individual stock movement chart items.
+ *
+ * Products with variants include:
+ * - The parent product
+ * - Each individual variant
+ *
+ * Products without variants include only the parent product.
+ */
+export function getStockMovementProducts(
+  inventory: InventoryItem[],
+): StockMovementProduct[] {
+  return inventory.flatMap((product) => {
+    const hasVariants =
+      Array.isArray(product.variants) && product.variants.length > 0;
+
+    const parentProduct: StockMovementProduct = {
+      id: product.id,
+      productId: product.id,
+      name: product.name,
+      category: product.categories ?? "Uncategorized",
+    };
+
+    if (!hasVariants) {
+      return [parentProduct];
+    }
+
+    const variantProducts: StockMovementProduct[] = product.variants!.map(
+      (variant: InventoryVariant) => {
+        const variantName = variant.optionValues.filter(Boolean).join(" / ");
+
+        return {
+          id: `${product.id}::variant::${variant.id}`,
+          productId: product.id,
+          variantId: variant.id,
+          name: `${product.name} — ${variantName || "Variant"}`,
+          category: product.categories ?? "Uncategorized",
+        };
+      },
+    );
+
+    return [parentProduct, ...variantProducts];
+  });
+}
+
+// ── Stock movement sales-history fetcher ──────────────────────────────────
+
+type ItemSalesHistoryResponse = {
+  status?: string;
+  data?: {
+    summary?: {
+      totalQuantitySold?: number;
+      totalRevenue?: number;
+      netProfit?: number;
+    };
+    dailySales?: {
+      date: string;
+      quantitySold: number;
+    }[];
+  };
+};
+
+/**
+ * Fetches the sales history of one parent product or variant.
+ *
+ * Parent products use their product ID.
+ * Variants use the parent product ID in the route and variantId in the query.
+ */
+async function fetchSingleStockMovementClient(
+  product: StockMovementProduct,
+  startDate: string,
+  endDate: string,
+): Promise<StockMovementItem> {
+  const params = new URLSearchParams({
+    startDate,
+    endDate,
+  });
+
+  if (product.variantId) {
+    params.set("variantId", product.variantId);
+  }
+
+  const res = await fetch(
+    `/api/report/item/${encodeURIComponent(product.productId)}/salesHistory?${params.toString()}`,
+    { cache: "no-store" },
+  );
+
+  if (!res.ok) {
+    throw new Error(
+      `Failed to fetch sales history for ${product.name}: ${res.status}`,
+    );
+  }
+
+  const json: ItemSalesHistoryResponse = await res.json();
+  const summary = json?.data?.summary;
+
+  return {
+    id: product.id,
+    productId: product.productId,
+    variantId: product.variantId,
+    name: product.name,
+    count: Number(summary?.totalQuantitySold ?? 0),
+    totalRevenue: Number(summary?.totalRevenue ?? 0),
+    netProfit: Number(summary?.netProfit ?? 0),
+    category: product.category,
+    dailySales: (json?.data?.dailySales ?? []).map((day) => ({
+      date: day.date,
+      quantitySold: Number(day.quantitySold ?? 0),
+    })),
+  };
+}
+
+/**
+ * Fetches sales history independently for each selected product or variant.
+ *
+ * Each item has its own React Query cache entry using its product ID,
+ * variant ID, and date range.
+ */
+export function useStockMovementQueries(products: StockMovementProduct[]) {
+  const { startDate, endDate } = getStockMovementDateRange();
+
+  return useQueries({
+    queries: products.map((product) => ({
+      queryKey: [
+        ...STOCK_MOVEMENT_KEY,
+        product.productId,
+        product.variantId ?? null,
+        startDate,
+        endDate,
+      ],
+      queryFn: () =>
+        fetchSingleStockMovementClient(product, startDate, endDate),
+      staleTime: STOCK_MOVEMENT_STALE_TIME,
+      gcTime: STOCK_MOVEMENT_GC_TIME,
+      refetchOnWindowFocus: false,
+      enabled: Boolean(product.productId),
+    })),
+  });
+}
+
+// ── Product totals ────────────────────────────────────────────────────────
 
 export interface ProductTotals {
   totalSellingPrice: number;
   totalCostPrice: number;
+
   /** Parent products — a product with variants still counts once. */
   productCount: number;
+
   /** Variants across all products; products without variants contribute 0. */
   variantCount: number;
+
   /**
-   * Products and variants holding a negative count, left out of the valuation
-   * above. Reported rather than swallowed: a negative balance is a
-   * bookkeeping error somebody has to go and fix, and clamping it in silence
-   * would make the totals look right while the record stayed wrong.
+   * Products and variants holding a negative count,
+   * left out of the valuation above.
    */
   negativeStockCount: number;
 }
 
 /**
- * Stock-weighted selling/cost value plus product and variant counts, derived
- * from the inventory list rather than a second fetch of the same endpoint.
- *
- * Deriving matters for freshness: totals used to live under their own query
- * key with their own request, so an optimistic stock edit updated the product
- * grid instantly while these cards kept showing pre-edit numbers until an
- * unrelated refetch happened. Sharing one cache entry means any update to the
- * inventory — optimistic or fetched — recomputes the totals in the same render.
- *
- * A product WITH variants carries its price and stock on the variants (the
- * base row reads 0), so value comes from the variants while the parent is
- * still counted exactly once.
- *
- * Two things are deliberately worth nothing here:
- *
- * A **negative count** is not a quantity — there is no shelf holding minus
- * eight burgers, and nothing in the shop is worth `-8 × price`. Left in, one
- * product at -50 units cancels another at +50 and the total lands on a
- * plausible figure that is wrong in two places at once, with nothing on the
- * card to show it. The rest of the app already reads negative as empty
- * (`getStockStatus` returns "out" at `<= 0`, `getBarPercent` clamps at zero),
- * so these totals were the outlier. They are counted in
- * `negativeStockCount` instead, which the summary shows.
- *
- * An **untracked product** has no count to value. Its `inStock` is whatever
- * happens to be stored against it — often a stale figure from before stock
- * tracking was turned off — and valuing it states an amount of stock the
- * business has said it does not keep. It still counts toward `productCount`:
- * it is a product, it just has no stock value.
+ * Stock-weighted selling/cost value plus product and variant counts,
+ * derived from the inventory list rather than a second fetch.
  */
 export function computeProductTotals(items: InventoryItem[]): ProductTotals {
   let totalSellingPrice = 0;
@@ -132,36 +337,42 @@ export function computeProductTotals(items: InventoryItem[]): ProductTotals {
   let variantCount = 0;
   let negativeStockCount = 0;
 
-  /** The units this row can be valued at, and whether its count was invalid. */
   const valuableStock = (raw: unknown): number => {
     const stock = typeof raw === "number" ? raw : 0;
+
     if (stock < 0) {
       negativeStockCount += 1;
       return 0;
     }
+
     return stock;
   };
 
   for (const p of items) {
     const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-    // Untracked products are counted but never valued.
     const tracked = p.usesStocks;
 
     if (hasVariants) {
       for (const v of p.variants!) {
         const stock = tracked ? valuableStock(v.inStock) : 0;
+
         totalSellingPrice +=
           (typeof v.price === "number" ? v.price : 0) * stock;
+
         totalCostPrice +=
           (typeof v.costPrice === "number" ? v.costPrice : 0) * stock;
       }
-      productCount += 1; // the parent, counted once
+
+      productCount += 1;
       variantCount += p.variants!.length;
     } else {
       const stock = tracked ? valuableStock(p.inStock) : 0;
+
       totalSellingPrice += (typeof p.price === "number" ? p.price : 0) * stock;
+
       totalCostPrice +=
         (typeof p.costPrice === "number" ? p.costPrice : 0) * stock;
+
       productCount += 1;
     }
   }
@@ -175,13 +386,8 @@ export function computeProductTotals(items: InventoryItem[]): ProductTotals {
   };
 }
 
-// ── Hooks ─────────────────────────────────────────────────────────────────
+// ── Standard queries ─────────────────────────────────────────────────────
 
-/**
- * Totals ride on the inventory cache entry — same key, same request — and are
- * computed by `select`, so there's one `/api/products` call instead of two and
- * the numbers move the moment the inventory does.
- */
 export function useProductTotalsQuery() {
   return useQuery({
     queryKey: INVENTORY_KEY,
@@ -203,7 +409,6 @@ export function useInventoryQuery() {
 
 export function useSalesByItemQuery(startDate?: string, endDate?: string) {
   return useQuery({
-    // Distinct cache entry per range; no args → all-time (used by the charts).
     queryKey: [...SALES_KEY, startDate ?? null, endDate ?? null],
     queryFn: () => fetchSalesByItemClient(startDate, endDate),
     staleTime: STALE_TIME,
@@ -211,10 +416,7 @@ export function useSalesByItemQuery(startDate?: string, endDate?: string) {
   });
 }
 
-// ── Suspense variants ──────────────────────────────────────────────────────
-// Same cache keys as the hooks above (so non-suspense consumers share the data),
-// but these suspend while loading and throw on error — letting the inventory
-// page drive loading through <Suspense> and errors through <ChartErrorBoundary>.
+// ── Suspense queries ─────────────────────────────────────────────────────
 
 export function useInventorySuspenseQuery() {
   return useSuspenseQuery({
@@ -247,30 +449,29 @@ export function useSalesByItemSuspenseQuery(
   });
 }
 
+// ── Inventory invalidation ────────────────────────────────────────────────
+
 export function useInvalidateInventory() {
   const queryClient = useQueryClient();
-  // One key now covers the product grid, the alerts and the valuation cards.
-  return () => queryClient.invalidateQueries({ queryKey: INVENTORY_KEY });
+
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: INVENTORY_KEY,
+    });
 }
 
-/**
- * Provides functions to optimistically update the inventory cache and
- * rollback on error. This makes bulk (and individual) stock edits feel
- * instant in the UI instead of waiting for the refetch.
- *
- * Because the valuation totals are derived from this same cache entry, they
- * update in the same render as the product rows.
- */
+// ── Optimistic inventory updates ─────────────────────────────────────────
+
+type InventoryKey = InventoryItem[] | undefined;
+
 export function useOptimisticInventory() {
   const queryClient = useQueryClient();
 
-  /** Snapshot the current cache so we can rollback on error */
   const snapshot = useCallback(
     () => queryClient.getQueryData<InventoryItem[]>(INVENTORY_KEY),
     [queryClient],
   );
 
-  /** Apply optimistic values for the given product ids */
   const applyOptimistic = useCallback(
     (
       updates: {
@@ -282,10 +483,14 @@ export function useOptimisticInventory() {
     ) => {
       queryClient.setQueryData<InventoryItem[]>(INVENTORY_KEY, (old) => {
         if (!old) return old;
+
         const updateMap = new Map(updates.map((u) => [u.id, u]));
+
         return old.map((item) => {
           const update = updateMap.get(item.id);
+
           if (!update) return item;
+
           return {
             ...item,
             inStock: update.inStock,
@@ -300,21 +505,27 @@ export function useOptimisticInventory() {
     [queryClient],
   );
 
-  /** Revert the cache to a previous snapshot */
   const rollback = useCallback(
-    (previous: InventoryItem[] | undefined) => {
+    (previous: InventoryKey) => {
       queryClient.setQueryData<InventoryKey>(INVENTORY_KEY, previous);
     },
     [queryClient],
   );
 
-  return { snapshot, applyOptimistic, rollback } as const;
+  return {
+    snapshot,
+    applyOptimistic,
+    rollback,
+  } as const;
 }
 
-/** Type helper used by rollback above */
-type InventoryKey = InventoryItem[] | undefined;
+// ── Sales invalidation ───────────────────────────────────────────────────
 
 export function useInvalidateSales() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: SALES_KEY });
+
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: SALES_KEY,
+    });
 }

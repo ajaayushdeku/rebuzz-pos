@@ -61,12 +61,12 @@ const WinningStatBox = ({
             {valueNote && (
               // Same idiom as the chart axes: 24-hour figure, 12-hour in
               // brackets underneath.
-              <p className="mt-0.5 text-[11px] font-medium tracking-wide text-white/70 tabular-nums">
+              <p className="mt-0.5 text-[11px] font-medium tracking-wide text-white/80 tabular-nums">
                 [ {valueNote} ]
               </p>
             )}
             {footer && (
-              <p className="text-xs text-white/60 tracking-wide mt-1.5">
+              <p className="text-xs text-white/75 tracking-wide mt-1.5">
                 {footer}
               </p>
             )}

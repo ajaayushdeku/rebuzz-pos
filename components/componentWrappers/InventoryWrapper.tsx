@@ -72,8 +72,10 @@ export const FastSlowMovingItemsWrapper = () => {
 };
 
 export const StockMovementChartWrapper = () => {
+  const { data: inventory } = useInventorySuspenseQuery();
   const { data: sales } = useSalesByItemSuspenseQuery();
-  return <StockMovementChart items={sales} />;
+
+  return <StockMovementChart inventory={inventory} sales={sales} />;
 };
 
 export const InventoryMovementAnalysisWrapper = () => {

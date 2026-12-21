@@ -95,7 +95,7 @@ export function ProductCardGridSkeleton({ cards = 6 }: { cards?: number }) {
       </div>
 
       {/* Product card grid */}
-      <div className="mb-3 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-3">
         {Array.from({ length: cards }, (_, i) => (
           <div
             key={i}

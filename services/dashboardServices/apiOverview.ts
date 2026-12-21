@@ -166,11 +166,17 @@ export const getWinningStats = async (
   startDate?: string,
   endDate?: string,
 ): Promise<WinningApiResponse> => {
-  const [topProducts, hourlyData, weeklyData, streakData] = await Promise.all([
+  // const [topProducts, hourlyData, weeklyData, streakData] = await Promise.all([
+  //   getTopProductsDateRange(startDate, endDate),
+  //   getHourlySalesDataDateRange(startDate, endDate),
+  //   getWeeklyRevenueDataDateRange(startDate, endDate),
+  //   getWeeklyRevenueData(),
+  // ]);
+
+  const [topProducts, hourlyData, weeklyData] = await Promise.all([
     getTopProductsDateRange(startDate, endDate),
     getHourlySalesDataDateRange(startDate, endDate),
     getWeeklyRevenueDataDateRange(startDate, endDate),
-    getWeeklyRevenueData(),
   ]);
 
   // ── Top selling product ──────────────────────────────────────────────────
@@ -180,11 +186,32 @@ export const getWinningStats = async (
   const topSellingFooter = (() => {
     const first = topProducts[0];
     const second = topProducts[1];
-    if (!first || !second || second.noOfSale <= 0) {
+
+    if (!first) return "No comparison available";
+
+    // if (first.isCustomItem) {
+    //   return "Custom item · No inventory tracking";
+    // }
+
+    // if (!first.) {
+    //   return "Stock tracking disabled";
+    // }
+
+    if (!second || second.noOfSale <= 0) {
       return "No comparison available";
     }
-    const pct = ((first.noOfSale - second.noOfSale) / second.noOfSale) * 100;
-    return `${pct.toFixed(1)}% more volume than #2`;
+
+    const difference = first.noOfSale - second.noOfSale;
+
+    if (difference === 0) {
+      return "Same sales volume as #2";
+    }
+
+    const pct = (Math.abs(difference) / second.noOfSale) * 100;
+
+    return difference > 0
+      ? `${pct.toFixed(1)}% more volume than #2`
+      : `${pct.toFixed(1)}% less volume than #2`;
   })();
 
   // ── Peak hour — highest revenue hour ────────────────────────────────────
@@ -253,64 +280,120 @@ export const getWinningStats = async (
   })();
 
   // ── Sales streak — consecutive days with sales (min 2) ───────────────────
+  // const salesStreak = (() => {
+  //   const today = streakData[streakData.length - 1];
+  //   const yesterday = streakData[streakData.length - 2];
+
+  //   const hasTodaySales = today?.revenue > 0;
+  //   const hasYesterdaySales = yesterday?.revenue > 0;
+
+  //   // Case 1: No sales today and no sales yesterday - streak is broken
+  //   if (!hasTodaySales && !hasYesterdaySales) {
+  //     return NO_STREAK;
+  //   }
+
+  //   // Case 2: No sales today but has sales yesterday - preserve streak up to yesterday
+  //   if (!hasTodaySales && hasYesterdaySales) {
+  //     // Count consecutive days backwards from yesterday
+  //     let streak = 0;
+  //     let streakRevenue = 0;
+  //     const startIndex = weeklyData.length - 2; // Start from yesterday
+
+  //     for (let i = startIndex; i >= 0; i--) {
+  //       if (weeklyData[i].revenue > 0) {
+  //         streak++;
+  //         streakRevenue += weeklyData[i].revenue;
+  //       } else {
+  //         break;
+  //       }
+  //     }
+
+  //     if (streak >= 2) {
+  //       return {
+  //         value: `${streak} days 🔥`,
+  //         footer: `Avg $${Math.round(streakRevenue / streak).toLocaleString()}/day · No sales recorded today yet`,
+  //       };
+  //     }
+
+  //     return NO_STREAK;
+  //   }
+
+  //   // Case 3: Has sales today - include today in streak calculation
+  //   let streak = 0;
+  //   let streakRevenue = 0;
+  //   for (let i = weeklyData.length - 1; i >= 0; i--) {
+  //     if (weeklyData[i].revenue > 0) {
+  //       streak++;
+  //       streakRevenue += weeklyData[i].revenue;
+  //     } else {
+  //       break;
+  //     }
+  //   }
+
+  //   if (streak >= 2) {
+  //     return {
+  //       value: `${streak} days 🔥`,
+  //       footer: `Generated $${Math.round(streakRevenue).toLocaleString()} over the last ${streak} days!`,
+  //     };
+  //   }
+
+  //   return NO_STREAK;
+  // })();
+
+  // ── Longest sales streak within the selected date range ────────────────
   const salesStreak = (() => {
-    const today = streakData[streakData.length - 1];
-    const yesterday = streakData[streakData.length - 2];
+    let currentStreak = 0;
+    let currentStartIndex = -1;
 
-    const hasTodaySales = today?.revenue > 0;
-    const hasYesterdaySales = yesterday?.revenue > 0;
+    let longestStreak = 0;
+    let longestStartIndex = -1;
+    let longestEndIndex = -1;
 
-    // Case 1: No sales today and no sales yesterday - streak is broken
-    if (!hasTodaySales && !hasYesterdaySales) {
-      return NO_STREAK;
-    }
+    let longestStreakRevenue = 0;
 
-    // Case 2: No sales today but has sales yesterday - preserve streak up to yesterday
-    if (!hasTodaySales && hasYesterdaySales) {
-      // Count consecutive days backwards from yesterday
-      let streak = 0;
-      let streakRevenue = 0;
-      const startIndex = weeklyData.length - 2; // Start from yesterday
+    for (let i = 0; i < weeklyData.length; i++) {
+      const hasSales = weeklyData[i].revenue > 0;
 
-      for (let i = startIndex; i >= 0; i--) {
-        if (weeklyData[i].revenue > 0) {
-          streak++;
-          streakRevenue += weeklyData[i].revenue;
-        } else {
-          break;
+      if (hasSales) {
+        if (currentStreak === 0) {
+          currentStartIndex = i;
         }
-      }
 
-      if (streak >= 2) {
-        return {
-          value: `${streak} days 🔥`,
-          footer: `Avg $${Math.round(streakRevenue / streak).toLocaleString()}/day · No sales recorded today yet`,
-        };
-      }
+        currentStreak++;
 
+        if (currentStreak > longestStreak) {
+          longestStreak = currentStreak;
+          longestStartIndex = currentStartIndex;
+          longestEndIndex = i;
+        }
+      } else {
+        currentStreak = 0;
+        currentStartIndex = -1;
+      }
+    }
+
+    // A streak must contain at least 2 consecutive sales days.
+    if (longestStreak < 2) {
       return NO_STREAK;
     }
 
-    // Case 3: Has sales today - include today in streak calculation
-    let streak = 0;
-    let streakRevenue = 0;
-    for (let i = weeklyData.length - 1; i >= 0; i--) {
-      if (weeklyData[i].revenue > 0) {
-        streak++;
-        streakRevenue += weeklyData[i].revenue;
-      } else {
-        break;
-      }
-    }
+    const streakStartDate = weeklyData[longestStartIndex].day;
+    const streakEndDate = weeklyData[longestEndIndex].day;
 
-    if (streak >= 2) {
-      return {
-        value: `${streak} days 🔥`,
-        footer: `Generated $${Math.round(streakRevenue).toLocaleString()} over the last ${streak} days!`,
-      };
-    }
+    longestStreakRevenue = weeklyData
+      .slice(longestStartIndex, longestEndIndex + 1)
+      .reduce((sum, day) => sum + day.revenue, 0);
 
-    return NO_STREAK;
+    const dateRange =
+      streakStartDate === streakEndDate
+        ? formatPeriodDate(streakStartDate)
+        : `${formatPeriodDate(streakStartDate)} – ${formatPeriodDate(streakEndDate)}`;
+
+    return {
+      value: `${longestStreak} days 🔥`,
+      valueNote: dateRange,
+      footer: `$${Math.round(longestStreakRevenue).toLocaleString()} total revenue`,
+    };
   })();
 
   return {

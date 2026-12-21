@@ -103,21 +103,86 @@ type SaleFigures = {
   orderCount: number;
 };
 
-function SkeletonCard() {
+function SkeletonCard({ view = "grid" }: { view?: ProductGridView }) {
+  const isGrid = view === "grid";
+
   return (
-    <div className="animate-pulse rounded-2xl border border-[#e3e3e3] bg-white p-3 dark:border-white/10 dark:bg-[#161d2e]">
-      <div className="flex items-start gap-3">
-        <div className="h-16 w-16 shrink-0 rounded-xl bg-gray-200 sm:h-20 sm:w-20 dark:bg-white/15" />
+    <div
+      className={`animate-pulse overflow-hidden rounded-2xl border border-[#e3e3e3] bg-white dark:border-white/10 dark:bg-[#161d2e] ${
+        isGrid ? "p-3.5" : "p-3"
+      }`}
+    >
+      {isGrid ? (
+        /* Grid skeleton */
+        <div className="flex flex-col gap-3">
+          {/* Image + availability */}
+          <div className="relative">
+            <div className="h-36 w-full rounded-xl bg-gray-200 dark:bg-white/10 sm:h-40" />
 
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="h-3 w-3/4 rounded bg-gray-200 dark:bg-white/15" />
-          <div className="h-2.5 w-1/3 rounded bg-gray-100 dark:bg-white/10" />
-          <div className="h-3.5 w-24 rounded bg-gray-200 dark:bg-white/15" />
-          <div className="h-2.5 w-20 rounded bg-gray-100 dark:bg-white/10" />
+            <div className="absolute right-2 top-2 h-6 w-16 rounded-full bg-gray-100 dark:bg-white/10" />
+          </div>
+
+          {/* Product information */}
+          <div className="space-y-2">
+            <div className="h-3.5 w-3/4 rounded bg-gray-200 dark:bg-white/15" />
+            <div className="h-2.5 w-1/2 rounded bg-gray-100 dark:bg-white/10" />
+          </div>
+
+          {/* Price */}
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-20 rounded bg-gray-200 dark:bg-white/15" />
+            <div className="h-3 w-14 rounded bg-gray-100 dark:bg-white/10" />
+          </div>
+
+          {/* Stock information */}
+          <div className="space-y-2 rounded-xl bg-gray-50 p-2.5 dark:bg-white/[0.04]">
+            <div className="flex items-center justify-between">
+              <div className="h-2.5 w-16 rounded bg-gray-200 dark:bg-white/10" />
+              <div className="h-2.5 w-10 rounded bg-gray-200 dark:bg-white/10" />
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-gray-200 dark:bg-white/10" />
+          </div>
+
+          {/* Footer actions */}
+          <div className="flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-white/[0.07]">
+            <div className="h-2.5 w-20 rounded bg-gray-100 dark:bg-white/10" />
+            <div className="h-7 w-7 rounded-full bg-gray-200 dark:bg-white/10" />
+          </div>
         </div>
+      ) : (
+        /* List skeleton */
+        <div className="flex items-center gap-3 sm:gap-4">
+          {/* Thumbnail */}
+          <div className="h-16 w-16 shrink-0 rounded-xl bg-gray-200 sm:h-[72px] sm:w-[72px] dark:bg-white/10" />
 
-        <div className="h-7 w-7 shrink-0 rounded-full bg-gray-100 dark:bg-white/10" />
-      </div>
+          {/* Main product information */}
+          <div className="min-w-0 flex-1">
+            <div className="space-y-2">
+              <div className="h-3.5 w-2/3 max-w-48 rounded bg-gray-200 dark:bg-white/15" />
+              <div className="h-2.5 w-1/3 max-w-28 rounded bg-gray-100 dark:bg-white/10" />
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div className="h-3.5 w-16 rounded bg-gray-200 dark:bg-white/15" />
+              <div className="h-2.5 w-20 rounded bg-gray-100 dark:bg-white/10" />
+            </div>
+          </div>
+
+          {/* Stock details */}
+          <div className="hidden w-28 shrink-0 space-y-2 sm:block">
+            <div className="flex items-center justify-between">
+              <div className="h-2.5 w-10 rounded bg-gray-100 dark:bg-white/10" />
+              <div className="h-2.5 w-8 rounded bg-gray-200 dark:bg-white/10" />
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-gray-200 dark:bg-white/10" />
+          </div>
+
+          {/* Trailing action */}
+          <div className="h-7 w-7 shrink-0 rounded-full bg-gray-100 dark:bg-white/10" />
+        </div>
+      )}
     </div>
   );
 }
@@ -531,7 +596,7 @@ const ProductCardGrid = ({
         {loading &&
           Array.from({ length: skeletonCount }).map((_, i) => (
             <div key={`skeleton-${i}`} className="min-w-0">
-              <SkeletonCard />
+              <SkeletonCard view={view} />
             </div>
           ))}
       </div>

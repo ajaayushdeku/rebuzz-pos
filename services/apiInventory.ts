@@ -56,6 +56,7 @@ export type SalesItem = {
 };
 
 export type MergedSalesItem = {
+  id?: string;
   name: string;
   count: number;
   totalRevenue: number;
