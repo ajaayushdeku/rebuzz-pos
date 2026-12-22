@@ -32,7 +32,7 @@ import {
   // useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
-  useReviewSalesRecommendation,
+  // useReviewSalesRecommendation,
   useCompleteSalesRecommendationAction,
   useCompleteSlowItemAction,
 } from "@/hooks/usePeriodInsights";
@@ -65,9 +65,11 @@ import type {
 import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
 import type {
   TopItemRecommendation,
-  TopItemsAnalytics,
+  // TopItemsAnalytics,
 } from "@/lib/ai-insights/sections/topItems";
 import TopItemsSection from "./sections/TopItemsSection";
+import type { NoSalesItemInsight } from "@/lib/ai-insights/sections/noSalesItems";
+import NoSalesItemsSection from "./sections/NoSalesItemsSection";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -486,6 +488,11 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     section: "slow-items",
     stored: stored["slow-items"],
   });
+  const noSalesItems = usePeriodSection<NoSalesItemInsight>({
+    ...shared,
+    section: "no-sales-items",
+    stored: stored["no-sales-items"],
+  });
   const menuSuggestions = usePeriodSection<MenuSuggestion>({
     ...shared,
     section: "menu-suggestions",
@@ -545,6 +552,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const menu = keep(menuSuggestions.data?.items ?? []);
 
   const slow = keep(slowItems.data?.items ?? []);
+  const noSales = keep(noSalesItems.data?.items ?? []);
   const pricing = keep(pricingSection.data?.items ?? []);
   const hours = keep(hourPlaybook.data?.items ?? []);
   // const sales = keep(salesRecommendations.data?.items ?? []);
@@ -643,6 +651,32 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           recommendations={
             Array.isArray(slowItems.data?.extra?.recommendations)
               ? slowItems.data.extra.recommendations.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : []
+          }
+        />
+      ),
+    },
+    {
+      id: "no-sales-items",
+      state: noSalesItems,
+      view: (
+        <NoSalesItemsSection
+          items={noSales}
+          state={noSalesItems}
+          onDismiss={dismiss}
+          resultType={noSalesItems.data?.resultType}
+          explanation={
+            typeof noSalesItems.data?.extra?.explanation === "string"
+              ? noSalesItems.data.extra.explanation
+              : typeof noSalesItems.data?.extra?.guidance === "string"
+                ? noSalesItems.data.extra.guidance
+                : null
+          }
+          recommendations={
+            Array.isArray(noSalesItems.data?.extra?.recommendations)
+              ? noSalesItems.data.extra.recommendations.filter(
                   (item): item is string => typeof item === "string",
                 )
               : []

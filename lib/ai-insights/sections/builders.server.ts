@@ -90,6 +90,14 @@ import {
   topItemsBriefing,
   parseTopItems,
 } from "@/lib/ai-insights/sections/topItems";
+import {
+  buildNoSalesItems,
+  NO_SALES_ITEMS_VERSION,
+  NO_SALES_ITEMS_PROMPT,
+  NO_SALES_ITEMS_SCHEMA,
+  noSalesItemsBriefing,
+  parseNoSalesItems,
+} from "./noSalesItems";
 import type {
   DateWindow,
   SalesWindows,
@@ -373,6 +381,58 @@ const slowItems: SectionBuilder = async ({ token, period, windows }) => {
     extra: { windows },
     resolve: (answer) =>
       parseSlowItems(answer, facts.candidates, `slow-${period.id}`),
+  };
+};
+
+const noSalesItems: SectionBuilder = async ({ token, period }) => {
+  const periodWindow: DateWindow = {
+    startDate: period.from,
+    endDate: period.to,
+  };
+
+  const [menu, salesRows] = await Promise.all([
+    fetchMenu(token),
+    fetchSalesRows(token, periodWindow),
+  ]);
+
+  const facts = buildNoSalesItems(menu, salesRows, periodWindow);
+
+  if (facts.items.length === 0) {
+    return {
+      empty: true,
+      reason: "NOTHING_FLAGGED",
+      promptVersion: NO_SALES_ITEMS_VERSION,
+      basis: {
+        candidates: facts.totalCandidates,
+        unknownCreationDates: facts.unknownCreationDates,
+        from: period.from,
+        to: period.to,
+      },
+    };
+  }
+
+  return {
+    promptVersion: NO_SALES_ITEMS_VERSION,
+    systemInstruction: NO_SALES_ITEMS_PROMPT,
+    responseSchema: NO_SALES_ITEMS_SCHEMA,
+    briefing: noSalesItemsBriefing(facts, await currencySymbol()),
+    basis: {
+      candidates: facts.totalCandidates,
+      noSalesItems: facts.items.length,
+      unknownCreationDates: facts.unknownCreationDates,
+      from: period.from,
+      to: period.to,
+    },
+    extra: {
+      period: facts.period,
+    },
+    resolve: (answer) =>
+      parseNoSalesItems(
+        answer,
+        facts.items,
+        `no-sales-${period.id}`,
+        facts.bundleCandidates.map((item) => item.productId),
+      ),
   };
 };
 
@@ -905,6 +965,7 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
 export const BUILDERS: Record<string, SectionBuilder> = {
   pricing,
   "slow-items": slowItems,
+  "no-sales-items": noSalesItems,
   "menu-suggestions": menuSuggestions,
   "sales-recommendations": salesRecommendations,
   retention,

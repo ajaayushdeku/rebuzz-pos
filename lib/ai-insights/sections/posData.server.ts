@@ -468,6 +468,12 @@ export async function fetchMenu(token: string): Promise<MenuProduct[]> {
       variantNames: variants
         .map((v) => v.optionValues.join(" · "))
         .filter(Boolean),
+
+      // Preserve the product's own creation date.
+      createdAt: item.createdAt ?? null,
+      updatedAt: item.updatedAt ?? null,
+
+      // Preserve each variant combination's individual timestamps.
       variants: variants.map((variant) => ({
         id: variant.id,
         optionValues: variant.optionValues,
@@ -475,6 +481,8 @@ export async function fetchMenu(token: string): Promise<MenuProduct[]> {
         costPrice: variant.costPrice,
         stock: variant.inStock,
         isAvailable: variant.isAvailable,
+        createdAt: variant.createdAt ?? null,
+        updatedAt: variant.updatedAt ?? null,
       })),
     };
   });

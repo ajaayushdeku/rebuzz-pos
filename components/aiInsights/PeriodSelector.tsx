@@ -19,6 +19,7 @@ import {
   UsersRound,
   UtensilsCrossed,
   type LucideIcon,
+  Ban,
 } from "lucide-react";
 
 import { FilterSelect } from "@/components/ui/FilterSelect";
@@ -34,6 +35,7 @@ const SECTION_FILTERS: {
   { id: "retention", label: "Retention", icon: HeartHandshake },
   { id: "menu-suggestions", label: "Menu", icon: UtensilsCrossed },
   { id: "slow-items", label: "Slow Items", icon: PackageSearch },
+  { id: "no-sales-items", label: "No Sales Items", icon: Ban },
   { id: "pricing", label: "Pricing", icon: Tags },
   { id: "hour-playbook", label: "Hourly", icon: Clock },
   { id: "sales-recommendations", label: "Sales", icon: BarChart3 },
@@ -60,6 +62,12 @@ const FILTER_ACCENTS: Record<string, { active: string; inactive: string }> = {
       "border-rose-600 bg-rose-600 text-white dark:border-rose-500 dark:bg-rose-600",
     inactive:
       "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/15",
+  },
+  "no-sales-items": {
+    active:
+      "border-slate-600 bg-slate-600 text-white dark:border-slate-400 dark:bg-slate-600",
+    inactive:
+      "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-500/20 dark:bg-slate-500/10 dark:text-slate-400 dark:hover:bg-slate-500/15",
   },
   pricing: {
     active:

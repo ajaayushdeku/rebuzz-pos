@@ -20,6 +20,7 @@ import {
   Trophy,
   UsersRound,
   type LucideIcon,
+  PackageX,
 } from "lucide-react";
 
 export interface GenerationProgress {
@@ -69,6 +70,11 @@ const PERIOD_CHECKPOINTS: {
   { key: "retention", label: "Customer Retention", icon: HeartHandshake },
   { key: "menu-suggestions", label: "Menu Suggestions", icon: UtensilsCrossed },
   { key: "slow-items", label: "Slow-Moving Items", icon: PackageSearch },
+  {
+    key: "no-sales-items",
+    label: "No Sales Items",
+    icon: PackageX,
+  },
   { key: "pricing", label: "Pricing Insights", icon: Tags },
   {
     key: "hour-playbook",
@@ -162,6 +168,13 @@ export const SECTION_ACCENTS: Record<
     glow: "group-hover:shadow-rose-500/10",
     border: "group-hover:border-rose-300 dark:group-hover:border-rose-500/30",
     text: "text-rose-600 dark:text-rose-400",
+  },
+  "no-sales-items": {
+    icon: "bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-400",
+    glow: "group-hover:shadow-fuchsia-500/10",
+    border:
+      "group-hover:border-fuchsia-300 dark:group-hover:border-fuchsia-500/30",
+    text: "text-fuchsia-600 dark:text-fuchsia-400",
   },
   pricing: {
     icon: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
@@ -514,7 +527,7 @@ export default function PeriodProgressVisualizer({
               </span>
             )}
           </div>
-          <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {orderedCheckpoints.map((section, index) => {
               const status = getStatus(section.key);
               const failure = failedSections.get(section.key);
@@ -675,7 +688,7 @@ export default function PeriodProgressVisualizer({
 
             {/* Festival preparation — separate from period generation */}
             <li
-              className={`group relative isolate overflow-hidden rounded-2xl border p-4 transition-all duration-300 sm:col-span-2 ${
+              className={`group relative isolate overflow-hidden rounded-2xl border p-4 transition-all duration-300 sm:col-span-2 lg:col-span-3 ${
                 festivalStatus === "failed"
                   ? "border-red-200/80 bg-red-50/50 dark:border-red-400/20 dark:bg-red-500/[0.04]"
                   : "border-amber-200/80 bg-gradient-to-br from-amber-50/70 via-white to-orange-50/40 hover:border-amber-300 dark:border-amber-400/20 dark:from-amber-400/[0.07] dark:via-[#182338] dark:to-orange-400/[0.04] dark:hover:border-amber-400/40"

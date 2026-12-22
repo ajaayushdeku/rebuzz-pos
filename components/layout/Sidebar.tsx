@@ -66,16 +66,22 @@ export default function Sidebar() {
   // Track the dark theme reactively so the "Dark Mode / Light Mode" text
   // updates immediately when ThemeToggle (or anything else) flips the `dark`
   // class on <html>, without requiring a page reload.
-  const [dark, setDark] = useState(() =>
-    document.documentElement.classList.contains("dark"),
-  );
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const html = document.documentElement;
-    const observer = new MutationObserver(() => {
-      setDark(html.classList.contains("dark"));
+    const updateTheme = () => {
+      setDark(document.documentElement.classList.contains("dark"));
+    };
+
+    updateTheme();
+
+    const observer = new MutationObserver(updateTheme);
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
     });
-    observer.observe(html, { attributes: true, attributeFilter: ["class"] });
+
     return () => observer.disconnect();
   }, []);
 

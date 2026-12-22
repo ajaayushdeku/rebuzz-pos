@@ -89,6 +89,7 @@ const EMPTY_STATE_GUIDANCE_SCHEMA = {
 const EMPTY_STATE_SECTION_LABELS: Record<string, string> = {
   pricing: "Pricing Opportunities",
   "slow-items": "Slow Movers",
+  "no-sales-items": "No Sales Items",
   "menu-suggestions": "Menu Ideas",
   "sales-recommendations": "Sales Recommendations",
   "top-items": "Top Items",

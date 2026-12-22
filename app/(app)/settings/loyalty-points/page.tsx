@@ -573,25 +573,25 @@ export default function LoyaltyPointPage() {
               <Loader2 className="h-4 w-4 animate-spin" />
               Loading loyalty tiers
             </div>
-          ) : tiersError ? (
-            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-6 text-center dark:border-red-400/25 dark:bg-red-400/10">
-              <p className="text-sm text-red-600 dark:text-[#f87171]">
-                {tiersError instanceof Error
-                  ? tiersError.message
-                  : "Failed to load loyalty tiers."}
-              </p>
-            </div>
-          ) : sortedStatuses.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-[#dadce0] px-4 py-12 text-center dark:border-white/15">
-              <p className="text-sm text-[#3c4043] dark:text-[#e8ecf4]">
-                No loyalty tiers yet
-              </p>
-              <p className="mt-1 text-xs text-[#9aa0a6] dark:text-[#7b869b]">
-                Add one to start banding customers by the points they have
-                earned.
-              </p>
-            </div>
           ) : (
+            // ) : // ) : tiersError ? (
+            //   <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-6 text-center dark:border-red-400/25 dark:bg-red-400/10">
+            //     <p className="text-sm text-red-600 dark:text-[#f87171]">
+            //       {tiersError instanceof Error
+            //         ? tiersError.message
+            //         : "Failed to load loyalty tiers."}
+            //     </p>
+            //   </div>
+            // sortedStatuses.length === 0 ? (
+            //   <div className="mt-4 rounded-xl border border-dashed border-[#dadce0] px-4 py-12 text-center dark:border-white/15">
+            //     <p className="text-sm text-[#3c4043] dark:text-[#e8ecf4]">
+            //       No loyalty tiers yet
+            //     </p>
+            //     <p className="mt-1 text-xs text-[#9aa0a6] dark:text-[#7b869b]">
+            //       Add one to start banding customers by the points they have
+            //       earned.
+            //     </p>
+            //   </div>
             <LoyaltyStatusTable
               statuses={sortedStatuses}
               editingId={editingStatus?.id ?? null}

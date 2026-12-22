@@ -129,6 +129,8 @@ export interface MenuVariant {
   costPrice: number;
   stock: number;
   isAvailable: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export interface MenuProduct {
@@ -144,6 +146,8 @@ export interface MenuProduct {
   usesStocks: boolean;
   variantNames: string[];
   variants?: MenuVariant[];
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export const normalizeName = (name: string) =>

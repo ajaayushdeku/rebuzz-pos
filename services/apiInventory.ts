@@ -6,6 +6,7 @@ import {
 import { authHeaders } from "./authServices/session";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL;
+
 // ── Types ─────────────────────────────────────────────────────────────────
 
 export type InventoryItem = {
@@ -24,13 +25,15 @@ export type InventoryItem = {
   showInOrdering?: boolean;
   orderingPrice?: number;
   categories?: string;
-  /** Ids of the master discounts applied to this product. */
   discounts?: string[];
-  /** Primary product image URL (from the products API), if any. */
   image?: string;
-  /** Additional gallery image URLs (the `images` field). */
   images?: string[];
-  /** Variances of this product (e.g. Momo → buff/chicken/veg), if any. */
+
+  /** Product creation and last-update timestamps. */
+  createdAt?: string | null;
+  updatedAt?: string | null;
+
+  /** Variants of this product, if any. */
   variants?: InventoryVariant[];
 };
 
@@ -44,6 +47,10 @@ export type InventoryVariant = {
   inStock: number;
   lowStock: number;
   isAvailable: boolean;
+
+  /** Individual variant combination timestamps. */
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type SalesItem = {
@@ -69,9 +76,6 @@ export type MergedSalesItem = {
 export async function fetchInventoryProducts(): Promise<InventoryItem[]> {
   const res = await fetch(`${BASE}${INVENTORY_PRODUCTS_PATH}`, {
     headers: await authHeaders(),
-    // Fresh on every read, like the Low Stock card's own request. Cached for
-    // an hour, a restocked item could still be reported to the model as out
-    // of stock long after the card beside it had cleared.
     cache: "no-store",
   });
 
@@ -114,7 +118,6 @@ export async function fetchSalesByItem(): Promise<MergedSalesItem[]> {
 
   if (rawItems.length === 0) return [];
 
-  // Merge duplicates — same product sold at different prices
   const merged = rawItems.reduce<
     Record<
       string,
@@ -138,10 +141,9 @@ export async function fetchSalesByItem(): Promise<MergedSalesItem[]> {
         category: item.category ?? "Uncategorized",
       };
     }
+
     return acc;
   }, {});
-
-  // console.log("Total Sales:", merged);
 
   return Object.entries(merged)
     .sort(([, a], [, b]) => b.count - a.count)
