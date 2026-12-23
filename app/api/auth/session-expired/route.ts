@@ -31,7 +31,12 @@ export const GET = async (req: NextRequest) => {
 
   // `expired=1` so the login page can say why it is being shown, rather than
   // appearing to have logged the user out for no reason.
-  const res = NextResponse.redirect(new URL("/login?expired=1", req.url));
+  const res = new NextResponse(null, {
+    status: 307,
+    headers: {
+      Location: "/login?expired=1",
+    },
+  });
 
   clearToken(res);
   // The role cookie shadows the token, so it goes at the same moment — left
