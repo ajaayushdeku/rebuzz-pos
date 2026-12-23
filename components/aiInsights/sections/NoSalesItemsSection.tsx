@@ -18,7 +18,10 @@ import {
 } from "lucide-react";
 
 import type { AiSectionState } from "@/hooks/useAiSection";
-import type { NoSalesItemInsight } from "@/lib/ai-insights/sections/noSalesItems";
+import type {
+  NoSalesItemInsight,
+  NoSalesAction,
+} from "@/lib/ai-insights/sections/noSalesItems";
 
 import {
   AiSectionBody,
@@ -32,41 +35,39 @@ type NoSalesItemsSectionProps = {
   items: NoSalesItemInsight[];
   state: AiSectionState<NoSalesItemInsight>;
   onDismiss: (id: string) => void;
+  onReviewAction: (item: NoSalesItemInsight, action: NoSalesAction) => void;
   resultType?: "insight" | "empty_state_guidance";
   explanation?: string | null;
   recommendations?: string[];
 };
 
-const ACTION_TYPE_CONFIG = {
-  visibility: {
-    label: "Visibility",
-    icon: Eye,
-    className:
-      "bg-blue-50 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300",
-  },
+const ACTION_CONFIG = {
   pricing: {
     label: "Pricing",
+    reviewLabel: "Review price recommendation",
     icon: Tags,
     className:
       "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300",
   },
   offer: {
     label: "Offer",
+    reviewLabel: "Review offer recommendation",
     icon: Gift,
     className:
       "bg-purple-50 text-purple-700 dark:bg-purple-400/10 dark:text-purple-300",
   },
 } satisfies Record<
-  NoSalesItemInsight["actionType"],
+  NoSalesAction["type"],
   {
     label: string;
+    reviewLabel: string;
     icon: typeof Eye;
     className: string;
   }
 >;
 
-function formatOfferValue(item: NoSalesItemInsight): string {
-  const offer = item.action.offer;
+function formatOfferValue(action: NoSalesAction): string {
+  const offer = action.offer;
 
   if (!offer) return "";
 
@@ -90,10 +91,31 @@ function formatOfferValue(item: NoSalesItemInsight): string {
   }
 }
 
+function OfferTypeIcon({
+  type,
+}: {
+  type: NonNullable<NoSalesAction["offer"]>["type"];
+}) {
+  if (type === "percentage" || type === "flat_amount") {
+    return (
+      <Percent size={15} className="text-purple-600 dark:text-purple-300" />
+    );
+  }
+
+  if (type === "bundle") {
+    return (
+      <Layers size={15} className="text-purple-600 dark:text-purple-300" />
+    );
+  }
+
+  return <Gift size={15} className="text-purple-600 dark:text-purple-300" />;
+}
+
 export default function NoSalesItemsSection({
   items,
   state,
   onDismiss,
+  onReviewAction,
   resultType,
   explanation,
   recommendations = [],
@@ -129,16 +151,16 @@ export default function NoSalesItemsSection({
               }
               title={isBodyExpanded ? "Collapse section" : "Expand section"}
               className="
-  inline-flex shrink-0 items-center justify-center
-  rounded-lg border border-[#e2e6ed]
-  bg-white p-2 text-[#737b89]
-  transition-all duration-200
-  hover:border-fuchsia-300 hover:bg-fuchsia-50 hover:text-fuchsia-600
-  dark:border-[#293750] dark:bg-[#182338]
-  dark:text-[#aab4c4]
-  dark:hover:border-fuchsia-400/40
-  dark:hover:bg-fuchsia-400/10 dark:hover:text-fuchsia-300
-"
+                inline-flex shrink-0 items-center justify-center
+                rounded-lg border border-[#e2e6ed]
+                bg-white p-2 text-[#737b89]
+                transition-all duration-200
+                hover:border-fuchsia-300 hover:bg-fuchsia-50 hover:text-fuchsia-600
+                dark:border-[#293750] dark:bg-[#182338]
+                dark:text-[#aab4c4]
+                dark:hover:border-fuchsia-400/40
+                dark:hover:bg-fuchsia-400/10 dark:hover:text-fuchsia-300
+              "
             >
               {isBodyExpanded ? (
                 <ChevronUp size={15} />
@@ -260,356 +282,393 @@ export default function NoSalesItemsSection({
               emptyMessage="No zero-sales items were identified for this period."
             >
               <CardGrid>
-                {items.map((item) => {
-                  const config = ACTION_TYPE_CONFIG[item.actionType];
-                  const ActionIcon = config.icon;
+                {items.map((item) => (
+                  <article
+                    key={item.id}
+                    className="
+                      flex h-full flex-col overflow-hidden rounded-2xl
+                      border border-gray-200/80
+                      bg-white
+                      dark:border-white/[0.08]
+                      dark:bg-[#1b2432]
+                      bg-gradient-to-b from-rose-500/[0.10]
+                      via-rose-500/[0.025] to-transparent
+                      dark:from-rose-400/[0.08]
+                      dark:via-rose-400/[0.025]
+                    "
+                  >
+                    <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                      {/* Header */}
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="
+                            flex h-12 w-12 shrink-0 items-center
+                            justify-center rounded-2xl
+                            bg-slate-200/80 text-2xl
+                            dark:bg-slate-400/10
+                          "
+                        >
+                          {item.icon || "📦"}
+                        </div>
 
-                  return (
-                    <article
-                      key={item.id}
-                      className="
-                        flex h-full flex-col overflow-hidden rounded-2xl
-                        border border-gray-200/80
-                        bg-white
-                        dark:border-white/[0.08]
-                        dark:bg-[#1b2432]
-                        bg-gradient-to-b from-rose-500/[0.10]
-                        via-rose-500/[0.025] to-transparent
-                        dark:from-rose-400/[0.08]
-                        dark:via-rose-400/[0.025]
-                      "
-                    >
-                      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
-                        {/* Header */}
-                        <div className="flex items-start gap-3">
-                          <div
-                            className="
-    flex h-12 w-12 shrink-0 items-center
-    justify-center rounded-2xl
-    bg-slate-200/80 text-2xl
-    dark:bg-slate-400/10
-  "
-                          >
-                            {item.icon || "📦"}
-                          </div>
+                        <div className="min-w-0 flex-1 pt-0.5">
+                          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="
+                                inline-flex items-center rounded-full
+                                border border-rose-200 bg-rose-50
+                                px-2 py-0.5 text-[10px] font-bold
+                                tracking-wide text-rose-700
+                                dark:border-rose-400/20
+                                dark:bg-rose-400/10
+                                dark:text-rose-300
+                              "
+                            >
+                              No sales
+                            </span>
 
-                          <div className="min-w-0 flex-1 pt-0.5">
-                            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                            {item.hasUnknownCreationDate && (
                               <span
                                 className="
-                                  inline-flex items-center rounded-full
-                                  border border-rose-200 bg-rose-50
-                                  px-2 py-0.5 text-[10px] font-bold
-                                  tracking-wide text-rose-700
-                                  dark:border-rose-400/20
-                                  dark:bg-rose-400/10
-                                  dark:text-rose-300
+                                  inline-flex items-center gap-1
+                                  rounded-full bg-amber-50
+                                  px-2 py-0.5 text-[10px]
+                                  font-semibold text-amber-700
+                                  dark:bg-amber-400/10
+                                  dark:text-amber-300
                                 "
                               >
-                                No sales
+                                <AlertCircle size={10} />
+                                Unknown item age
                               </span>
-
-                              {item.hasUnknownCreationDate && (
-                                <span
-                                  className="
-                                    inline-flex items-center gap-1
-                                    rounded-full bg-amber-50
-                                    px-2 py-0.5 text-[10px]
-                                    font-semibold text-amber-700
-                                    dark:bg-amber-400/10
-                                    dark:text-amber-300
-                                  "
-                                >
-                                  <AlertCircle size={10} />
-                                  Unknown item age
-                                </span>
-                              )}
-                            </div>
-
-                            <h3
-                              className="
-                                text-[16px] font-bold leading-snug
-                                tracking-[-0.35px]
-                                text-[#202938]
-                                dark:text-[#edf2fa]
-                              "
-                            >
-                              {item.productName}
-                            </h3>
-
-                            {item.variantName && (
-                              <p className="mt-1 text-[11px] font-medium text-[#687487] dark:text-[#9ba9bc]">
-                                Variant: {item.variantName}
-                              </p>
-                            )}
-
-                            {item.categoryName && (
-                              <p className="mt-1 text-[11px] text-[#8993a3] dark:text-[#9ba9bc]">
-                                {item.categoryName}
-                              </p>
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => onDismiss(item.id)}
-                            aria-label={`Dismiss ${item.productName}`}
-                            title="Dismiss suggestion"
+                          <h3
                             className="
-                              flex h-8 w-8 shrink-0 items-center
-                              justify-center rounded-lg
-                              text-[#9aa3b1] transition-colors
-                              hover:bg-red-50 hover:text-red-500
-                              dark:hover:bg-red-400/10
-                              dark:hover:text-red-300
+                              text-[16px] font-bold leading-snug
+                              tracking-[-0.35px]
+                              text-[#202938]
+                              dark:text-[#edf2fa]
                             "
                           >
-                            <X size={16} />
-                          </button>
-                        </div>
+                            {item.productName}
+                          </h3>
 
-                        {/* Item snapshot */}
-                        <div
-                          className="
-                            overflow-hidden rounded-xl
-                            border border-[#e7eaf0]
-                            bg-white/55
-                            dark:border-white/[0.07]
-                            dark:bg-white/[0.025]
-                          "
-                        >
-                          <div className="grid grid-cols-2 divide-x divide-[#e7eaf0] dark:divide-white/[0.08]">
-                            <div className="min-w-0 px-3.5 py-3">
-                              <div className="mb-2 flex items-center gap-1.5">
-                                <CircleDollarSign
-                                  size={12}
-                                  className="shrink-0 text-emerald-600 dark:text-emerald-300"
-                                />
-                                <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
-                                  Selling price
-                                </p>
-                              </div>
-
-                              <p className="truncate text-[16px] font-extrabold tracking-[-0.4px] text-[#344054] dark:text-[#edf2fa]">
-                                {item.price ?? "—"}
-                              </p>
-                            </div>
-
-                            <div className="min-w-0 px-3.5 py-3">
-                              <div className="mb-2 flex items-center gap-1.5">
-                                <CalendarClock
-                                  size={12}
-                                  className="shrink-0 text-[#8994a3] dark:text-[#9ba9bc]"
-                                />
-                                <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
-                                  Eligible selling days
-                                </p>
-                              </div>
-
-                              <p className="truncate text-[13px] font-bold text-[#344054] dark:text-[#dce3ed]">
-                                {item.hasUnknownCreationDate
-                                  ? "Unknown"
-                                  : item.eligibleSellingDays != null
-                                    ? `${item.eligibleSellingDays} days`
-                                    : "—"}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Problem */}
-                        <div
-                          className="
-                            rounded-xl border border-red-100
-                            bg-red-50/60 p-3.5
-                            dark:border-red-400/15
-                            dark:bg-red-400/[0.045]
-                          "
-                        >
-                          <div className="mb-2 flex items-center gap-2">
-                            <div
-                              className="
-                                flex h-6 w-6 items-center
-                                justify-center rounded-md
-                                bg-red-100 text-red-600
-                                dark:bg-red-400/10
-                                dark:text-red-300
-                              "
-                            >
-                              <PackageX size={13} />
-                            </div>
-
-                            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700 dark:text-red-300">
-                              Needs attention
+                          {item.variantName && (
+                            <p className="mt-1 text-[11px] font-medium text-[#687487] dark:text-[#9ba9bc]">
+                              Variant: {item.variantName}
                             </p>
-                          </div>
+                          )}
 
-                          <p className="text-[13px] leading-[1.7] text-[#5f6368] dark:text-[#c0cad8]">
-                            {item.problem}
-                          </p>
+                          {item.categoryName && (
+                            <p className="mt-1 text-[11px] text-[#8993a3] dark:text-[#9ba9bc]">
+                              {item.categoryName}
+                            </p>
+                          )}
                         </div>
 
-                        {/* Recommended solution */}
-                        <div className="relative pl-3.5">
-                          <div className="absolute bottom-0 left-0 top-0 w-[3px] rounded-full bg-emerald-400 dark:bg-emerald-400/70" />
+                        <button
+                          type="button"
+                          onClick={() => onDismiss(item.id)}
+                          aria-label={`Dismiss ${item.productName}`}
+                          title="Dismiss suggestion"
+                          className="
+                            flex h-8 w-8 shrink-0 items-center
+                            justify-center rounded-lg
+                            text-[#9aa3b1] transition-colors
+                            hover:bg-red-50 hover:text-red-500
+                            dark:hover:bg-red-400/10
+                            dark:hover:text-red-300
+                          "
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <Sparkles
-                                size={15}
-                                className="text-emerald-600 dark:text-emerald-300"
+                      {/* Item snapshot */}
+                      <div
+                        className="
+                          overflow-hidden rounded-xl
+                          border border-[#e7eaf0]
+                          bg-white/55
+                          dark:border-white/[0.07]
+                          dark:bg-white/[0.025]
+                        "
+                      >
+                        <div className="grid grid-cols-2 divide-x divide-[#e7eaf0] dark:divide-white/[0.08]">
+                          <div className="min-w-0 px-3.5 py-3">
+                            <div className="mb-2 flex items-center gap-1.5">
+                              <CircleDollarSign
+                                size={12}
+                                className="shrink-0 text-emerald-600 dark:text-emerald-300"
                               />
-
-                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
-                                Recommended solution
+                              <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
+                                Selling price
                               </p>
                             </div>
 
-                            <span
-                              className={`
-                                inline-flex items-center gap-1.5
-                                rounded-full px-2.5 py-1
-                                text-[10px] font-semibold
-                                ${config.className}
-                              `}
-                            >
-                              <ActionIcon size={11} />
-                              {config.label}
-                            </span>
-                          </div>
-
-                          <p className="mt-2 text-[13px] font-medium leading-[1.75] text-[#344054] dark:text-[#dce8e2]">
-                            {item.suggestion}
-                          </p>
-
-                          {/* Structured action details */}
-                          {item.action.type === "pricing" &&
-                            item.action.suggestedPrice != null && (
-                              <div
-                                className="
-                                  mt-3 flex items-center justify-between
-                                  gap-3 rounded-lg bg-amber-50/80
-                                  px-3 py-2.5
-                                  dark:bg-amber-400/[0.07]
-                                "
-                              >
-                                <div>
-                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                                    Suggested price
-                                  </p>
-
-                                  <p className="mt-0.5 text-sm font-bold text-amber-900 dark:text-amber-200">
-                                    {item.action.suggestedPrice}
-                                  </p>
-                                </div>
-
-                                <Tags
-                                  size={18}
-                                  className="text-amber-600 dark:text-amber-300"
-                                />
-                              </div>
-                            )}
-
-                          {item.action.type === "offer" &&
-                            item.action.offer && (
-                              <div
-                                className="
-                                  mt-3 rounded-lg bg-purple-50/80
-                                  px-3 py-2.5
-                                  dark:bg-purple-400/[0.07]
-                                "
-                              >
-                                <div className="flex items-center gap-2">
-                                  {item.action.offer.type === "percentage" ||
-                                  item.action.offer.type === "flat_amount" ? (
-                                    <Percent
-                                      size={15}
-                                      className="text-purple-600 dark:text-purple-300"
-                                    />
-                                  ) : item.action.offer.type === "bundle" ? (
-                                    <Layers
-                                      size={15}
-                                      className="text-purple-600 dark:text-purple-300"
-                                    />
-                                  ) : (
-                                    <Gift
-                                      size={15}
-                                      className="text-purple-600 dark:text-purple-300"
-                                    />
-                                  )}
-
-                                  <p className="text-[10px] font-bold uppercase tracking-wide text-purple-700 dark:text-purple-300">
-                                    {item.action.offer.type.replaceAll(
-                                      "_",
-                                      " ",
-                                    )}
-                                  </p>
-                                </div>
-
-                                <p className="mt-1.5 text-sm font-bold text-purple-900 dark:text-purple-200">
-                                  {formatOfferValue(item)}
-                                </p>
-
-                                {item.action.offer.type === "bundle" && (
-                                  <p className="mt-1 text-[11px] text-purple-700/80 dark:text-purple-300/80">
-                                    {item.action.offer.productIds.length}{" "}
-                                    companion product(s) selected
-                                  </p>
-                                )}
-                              </div>
-                            )}
-                        </div>
-
-                        {/* Additional visibility suggestion */}
-                        <div
-                          className="
-                            flex items-start gap-3
-                            rounded-xl bg-blue-50/70
-                            px-3.5 py-3
-                            dark:bg-blue-400/[0.055]
-                          "
-                        >
-                          <div
-                            className="
-                              flex h-7 w-7 shrink-0 items-center
-                              justify-center rounded-lg
-                              bg-blue-100 text-blue-700
-                              dark:bg-blue-400/15 dark:text-blue-300
-                            "
-                          >
-                            <Eye size={14} />
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-blue-800 dark:text-blue-300">
-                              Additional visibility suggestion
-                            </p>
-
-                            <p className="mt-1.5 text-[12px] leading-[1.7] text-[#475569] dark:text-[#c0cad8]">
-                              {item.visibilitySuggestion}
+                            <p className="truncate text-[16px] font-extrabold tracking-[-0.4px] text-[#344054] dark:text-[#edf2fa]">
+                              {item.price ?? "—"}
                             </p>
                           </div>
-                        </div>
 
-                        {/* Review action */}
-                        <div className="mt-auto border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
-                          <CardAction
-                            icon={ActionIcon}
-                            onClick={() => {
-                              // Action review integration will be added later.
-                            }}
-                          >
-                            {item.actionType === "pricing"
-                              ? "Review price recommendation"
-                              : item.actionType === "offer"
-                                ? "Review offer recommendation"
-                                : "Review visibility recommendation"}
-                          </CardAction>
+                          <div className="min-w-0 px-3.5 py-3">
+                            <div className="mb-2 flex items-center gap-1.5">
+                              <CalendarClock
+                                size={12}
+                                className="shrink-0 text-[#8994a3] dark:text-[#9ba9bc]"
+                              />
+                              <p className="truncate text-[9px] font-bold uppercase tracking-[0.08em] text-[#8994a3] dark:text-[#9ba9bc]">
+                                Eligible selling days
+                              </p>
+                            </div>
+
+                            <p className="truncate text-[13px] font-bold text-[#344054] dark:text-[#dce3ed]">
+                              {item.hasUnknownCreationDate
+                                ? "Unknown"
+                                : item.eligibleSellingDays != null
+                                  ? `${item.eligibleSellingDays} days`
+                                  : "—"}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </article>
-                  );
-                })}
+
+                      {/* Problem */}
+                      <div
+                        className="
+                          rounded-xl border border-red-100
+                          bg-red-50/60 p-3.5
+                          dark:border-red-400/15
+                          dark:bg-red-400/[0.045]
+                        "
+                      >
+                        <div className="mb-2 flex items-center gap-2">
+                          <div
+                            className="
+                              flex h-6 w-6 items-center
+                              justify-center rounded-md
+                              bg-red-100 text-red-600
+                              dark:bg-red-400/10
+                              dark:text-red-300
+                            "
+                          >
+                            <PackageX size={13} />
+                          </div>
+
+                          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700 dark:text-red-300">
+                            Needs attention
+                          </p>
+                        </div>
+
+                        <p className="text-[13px] leading-[1.7] text-[#5f6368] dark:text-[#c0cad8]">
+                          {item.problem}
+                        </p>
+                      </div>
+
+                      {/* Recommended solution */}
+                      <div className="relative pl-3.5">
+                        <div className="absolute bottom-0 left-0 top-0 w-[3px] rounded-full bg-emerald-400 dark:bg-emerald-400/70" />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Sparkles
+                              size={15}
+                              className="text-emerald-600 dark:text-emerald-300"
+                            />
+
+                            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
+                              Recommended solution
+                            </p>
+                          </div>
+
+                          <span
+                            className="
+                              inline-flex items-center gap-1.5
+                              rounded-full bg-emerald-50
+                              px-2.5 py-1 text-[10px] font-semibold
+                              text-emerald-700
+                              dark:bg-emerald-400/10
+                              dark:text-emerald-300
+                            "
+                          >
+                            <Sparkles size={11} />
+                            {Array.isArray(item.actions)
+                              ? item.actions.length
+                              : 0}{" "}
+                            {item.actions?.length === 1 ? "action" : "actions"}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-[13px] font-medium leading-[1.75] text-[#344054] dark:text-[#dce8e2]">
+                          {item.suggestion}
+                        </p>
+
+                        {/* Executable action details */}
+                        {Array.isArray(item.actions) &&
+                          item.actions.length > 0 && (
+                            <div className="mt-3 space-y-3">
+                              {(Array.isArray(item.actions)
+                                ? item.actions
+                                : []
+                              ).map((action) => {
+                                if (
+                                  !action ||
+                                  (action.type !== "pricing" &&
+                                    action.type !== "offer")
+                                ) {
+                                  return null;
+                                }
+
+                                const config = ACTION_CONFIG[action.type];
+                                const ActionIcon = config.icon;
+                                return (
+                                  <div
+                                    key={action.actionId}
+                                    className="overflow-hidden rounded-xl border border-[#e7eaf0] dark:border-white/[0.07]"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 border-b border-[#e7eaf0] bg-white/60 px-3 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.025]">
+                                      <span
+                                        className={`
+                                        inline-flex items-center gap-1.5
+                                        rounded-full px-2.5 py-1
+                                        text-[10px] font-semibold
+                                        ${config.className}
+                                      `}
+                                      >
+                                        <ActionIcon size={11} />
+                                        {config.label}
+                                      </span>
+
+                                      <span className="text-[10px] font-medium uppercase tracking-wide text-[#8993a3] dark:text-[#9ba9bc]">
+                                        {action.actionId === "primary"
+                                          ? "Primary"
+                                          : "Secondary"}
+                                      </span>
+                                    </div>
+
+                                    <div className="p-3">
+                                      {action.type === "pricing" &&
+                                        action.suggestedPrice != null && (
+                                          <div
+                                            className="
+                                            flex items-center justify-between
+                                            gap-3 rounded-lg bg-amber-50/80
+                                            px-3 py-2.5
+                                            dark:bg-amber-400/[0.07]
+                                          "
+                                          >
+                                            <div>
+                                              <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                                                Suggested price
+                                              </p>
+
+                                              <p className="mt-0.5 text-sm font-bold text-amber-900 dark:text-amber-200">
+                                                {action.suggestedPrice}
+                                              </p>
+                                            </div>
+
+                                            <Tags
+                                              size={18}
+                                              className="text-amber-600 dark:text-amber-300"
+                                            />
+                                          </div>
+                                        )}
+
+                                      {action.type === "offer" &&
+                                        action.offer && (
+                                          <div
+                                            className="
+                                            rounded-lg bg-purple-50/80
+                                            px-3 py-2.5
+                                            dark:bg-purple-400/[0.07]
+                                          "
+                                          >
+                                            <div className="flex items-center gap-2">
+                                              <OfferTypeIcon
+                                                type={action.offer.type}
+                                              />
+
+                                              <p className="text-[10px] font-bold uppercase tracking-wide text-purple-700 dark:text-purple-300">
+                                                {action.offer.type.replaceAll(
+                                                  "_",
+                                                  " ",
+                                                )}
+                                              </p>
+                                            </div>
+
+                                            <p className="mt-1.5 text-sm font-bold text-purple-900 dark:text-purple-200">
+                                              {formatOfferValue(action)}
+                                            </p>
+
+                                            {action.offer.type === "bundle" && (
+                                              <p className="mt-1 text-[11px] text-purple-700/80 dark:text-purple-300/80">
+                                                {action.offer.productIds.length}{" "}
+                                                companion product(s) selected
+                                              </p>
+                                            )}
+                                          </div>
+                                        )}
+
+                                      <div className="mt-3">
+                                        <CardAction
+                                          icon={ActionIcon}
+                                          onClick={() =>
+                                            onReviewAction(item, action)
+                                          }
+                                        >
+                                          {config.reviewLabel}
+                                        </CardAction>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                        {(!Array.isArray(item.actions) ||
+                          item.actions.length === 0) && (
+                          <p className="mt-3 rounded-lg bg-slate-100/70 px-3 py-2 text-[12px] text-slate-600 dark:bg-white/[0.04] dark:text-slate-400">
+                            No executable action is recommended for this item.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Additional visibility suggestion */}
+                      <div
+                        className="
+                          flex items-start gap-3
+                          rounded-xl bg-blue-50/70
+                          px-3.5 py-3
+                          dark:bg-blue-400/[0.055]
+                        "
+                      >
+                        <div
+                          className="
+                            flex h-7 w-7 shrink-0 items-center
+                            justify-center rounded-lg
+                            bg-blue-100 text-blue-700
+                            dark:bg-blue-400/15 dark:text-blue-300
+                          "
+                        >
+                          <Eye size={14} />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-blue-800 dark:text-blue-300">
+                            Additional visibility suggestion
+                          </p>
+
+                          <p className="mt-1.5 text-[12px] leading-[1.7] text-[#475569] dark:text-[#c0cad8]">
+                            {item.visibilitySuggestion}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
               </CardGrid>
             </AiSectionBody>
           )}

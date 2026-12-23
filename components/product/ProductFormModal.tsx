@@ -319,8 +319,6 @@ export default function ProductFormModal({
 }: ProductFormModalProps) {
   const { currency } = useCurrency();
 
-  console.log("Product detail:", product);
-
   const isEditMode = !!product;
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();

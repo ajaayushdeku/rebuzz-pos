@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,6 +123,9 @@ export default function ForgotPasswordPage() {
     password?: string;
     confirmPassword?: string;
   }>({});
+
+  const searchParams = useSearchParams();
+  const isAddingAccount = searchParams.get("add") === "1";
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -349,7 +353,7 @@ export default function ForgotPasswordPage() {
 
               <div className="mt-6 text-center">
                 <Link
-                  href="/login"
+                  href={isAddingAccount ? "/login?add=1" : "/login"}
                   className="text-xs text-gray-500 hover:text-blue-600 transition-colors font-medium inline-flex items-center gap-1 dark:text-[#9aa6bd] dark:hover:text-[#a8c4ee]"
                 >
                   <ArrowLeft className="h-3 w-3" />
@@ -597,7 +601,7 @@ export default function ForgotPasswordPage() {
                   new password.
                 </p>
                 <Link
-                  href="/login"
+                  href={isAddingAccount ? "/login?add=1" : "/login"}
                   className="mt-10  flex flex-row items-center justify-center gap-2 w-full rounded-full bg-gray-900 py-4 text-center text-sm font-semibold text-white transition-colors hover:bg-gray-800"
                 >
                   <ArrowLeft size={20} />

@@ -28,13 +28,11 @@ import {
   usePeriodInsights,
   usePeriodList,
   useGeneratePeriod,
-  // useGenerateSection,
-  // useDeletePeriodSection,
   useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
-  // useReviewSalesRecommendation,
   useCompleteSalesRecommendationAction,
   useCompleteSlowItemAction,
+  useCompleteInsightAction,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
 import type { HourInsight } from "@/lib/ai-insights/sections/hourPlaybook";
@@ -49,27 +47,23 @@ import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
 import type { StaffingInsight } from "@/lib/ai-insights/sections/staffing";
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 
-// import ProviderSwitchNotice from "./sections/ProviderSwitchNotice";
 import type { Product } from "@/lib/types/product";
 import ProductDetailModal from "../product/ProductDetailModal";
 import EditAddonModal, {
   AddonFormValues,
 } from "../settingsComponents/addons/EditAddonModal";
 import { useCreateAddon } from "@/hooks/useAddons";
-// import PeriodInsightsOverview from "./PeriodInsightsOverview";
 import ProviderMarkDefs from "../settingsComponents/apiKeys/ProviderMarkDefs";
 import type {
   FestivalPrep,
   FestivalPrepResult,
 } from "@/lib/ai-insights/sections/festivalPrep";
 import PeriodProgressVisualizer from "./PeriodProgressVisualizer";
-import type {
-  TopItemRecommendation,
-  // TopItemsAnalytics,
-} from "@/lib/ai-insights/sections/topItems";
+import type { TopItemRecommendation } from "@/lib/ai-insights/sections/topItems";
 import TopItemsSection from "./sections/TopItemsSection";
 import type { NoSalesItemInsight } from "@/lib/ai-insights/sections/noSalesItems";
 import NoSalesItemsSection from "./sections/NoSalesItemsSection";
+import CreateInsightOfferDialog from "./CreateInsightOfferDialog";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -78,78 +72,73 @@ const emptyAddonForm: AddonFormValues = {
   maxAvailable: 0,
 };
 
-/**
- * AI Insights for a completed analytics period.
- *
- * What changed from the day-scoped page: opening it costs nothing. It reads what
- * has already been generated for the chosen period and shows it. Generating is a
- * button, pressed by an admin, and a closed period only ever needs it once — its
- * figures are final, so the answer is too.
- *
- * `festival-prep` is the exception and stays as it was: it advises on *coming*
- * festivals, so there is no period for it to describe. It sits below the period
- * sections, outside the selector's reach.
- */
+type SelectedNoSalesOffer = {
+  item: NoSalesItemInsight;
+  action: NoSalesItemInsight["actions"][number];
+  kind: PeriodKind;
+  periodId: string;
+  promptVersion: string;
+};
+
+type PendingSuggestionStatusBase = {
+  kind: PeriodKind;
+  id: string;
+  promptVersion: string;
+  suggestionId: string;
+  itemName: string;
+};
+
+type PendingSuggestionStatus =
+  | (PendingSuggestionStatusBase & {
+      entityType: "product";
+      productId: string;
+    })
+  | (PendingSuggestionStatusBase & {
+      entityType: "addon";
+      addonId: string;
+    });
+
+type SelectedMenuSuggestion = {
+  item: MenuSuggestion;
+  kind: PeriodKind;
+  periodId: string;
+  promptVersion: string;
+};
+
 export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
-  /**
-   * Whether there is a key at all.
-   *
-   * Only a definite "no" counts: while it loads, and if the request fails, the
-   * page carries on. Telling someone with a saved key that they have not set one
-   * up would send them to re-enter something that is already there.
-   */
   const keyStatus = useAiKeyStatus();
   const needsKey = keyStatus.data?.configured === false;
 
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
 
-  // const deleteSectionMutation = useDeletePeriodSection();
-
-  // Product limit — reuse the same logic as the Products page.
   const { data: products = [], isLoading: productsLoading } = useProductsList();
-
   const { subscriptionType, isLoading: planLoading } = useSubscriptionType();
 
   const { tier } = parseSubscription(subscriptionType);
 
   const isFree = !planLoading && tier === "free";
   const atLimit = isFree && products.length >= FREE_PRODUCT_LIMIT;
-
   const productLimitLoading = productsLoading || planLoading;
 
   const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
+
   const completeSalesRecommendationMutation =
     useCompleteSalesRecommendationAction();
+
   const completeSlowItemMutation = useCompleteSlowItemAction();
+  const completeInsightActionMutation = useCompleteInsightAction();
 
-  type PendingSuggestionStatusBase = {
-    kind: PeriodKind;
-    id: string;
-    promptVersion: string;
-    suggestionId: string;
-    itemName: string;
-  };
+  const [selectedNoSalesOffer, setSelectedNoSalesOffer] =
+    useState<SelectedNoSalesOffer | null>(null);
 
-  type PendingSuggestionStatus =
-    | (PendingSuggestionStatusBase & {
-        entityType: "product";
-        productId: string;
-      })
-    | (PendingSuggestionStatusBase & {
-        entityType: "addon";
-        addonId: string;
-      });
+  const [noSalesOfferDialogOpen, setNoSalesOfferDialogOpen] = useState(false);
+  const [pendingNoSalesOfferId, setPendingNoSalesOfferId] = useState<
+    string | null
+  >(null);
 
   const [pendingSuggestionStatus, setPendingSuggestionStatus] =
     useState<PendingSuggestionStatus | null>(null);
-
-  type SelectedMenuSuggestion = {
-    item: MenuSuggestion;
-    kind: PeriodKind;
-    periodId: string;
-    promptVersion: string;
-  };
 
   const [selectedMenuSuggestion, setSelectedMenuSuggestion] =
     useState<SelectedMenuSuggestion | null>(null);
@@ -161,6 +150,172 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const [addonForm, setAddonForm] = useState<AddonFormValues>({
     ...emptyAddonForm,
   });
+
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const urlKind = searchParams.get("kind");
+  const urlPeriod = searchParams.get("period");
+
+  const kind: PeriodKind =
+    urlKind === "month" || urlKind === "quarter" || urlKind === "year"
+      ? urlKind
+      : "month";
+
+  const [chosenId, setChosenId] = useState<string | null>(urlPeriod);
+
+  const periodList = usePeriodList(kind);
+  const periodId = chosenId ?? periodList.data?.default ?? null;
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams.toString());
+
+    params.set("kind", kind);
+
+    if (periodId) {
+      params.set("period", periodId);
+    } else {
+      params.delete("period");
+    }
+
+    const nextUrl = `?${params.toString()}`;
+
+    if (nextUrl !== `?${searchParams.toString()}`) {
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [kind, periodId, searchParams, router]);
+
+  const insights = usePeriodInsights(kind, periodId);
+  const stored = insights.data?.sections ?? {};
+  const period = insights.data?.period;
+  const missing = insights.data?.missing ?? [];
+
+  const generation = useGeneratePeriod(kind, periodId ?? "");
+
+  const handleReviewNoSalesAction = (
+    item: NoSalesItemInsight,
+    action: NoSalesItemInsight["actions"][number],
+  ) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can apply insight actions.");
+      return;
+    }
+
+    if (action.type !== "offer" || !action.offer) {
+      toast.error("This action does not contain a valid offer.");
+      return;
+    }
+
+    if (action.offer.type === "bundle") {
+      toast.error("Bundle offer creation is not supported yet.");
+      return;
+    }
+
+    if (!periodId) {
+      toast.error("Couldn't identify the selected analytics period.");
+      return;
+    }
+
+    if (item.actions.length < 1 || item.actions.length > 2) {
+      toast.error("This suggestion has an invalid number of actions.");
+      return;
+    }
+
+    const promptVersion = stored["no-sales-items"]?.promptVersion;
+
+    if (!promptVersion) {
+      toast.error("Couldn't identify this saved suggestion.");
+      return;
+    }
+
+    const isSameAction =
+      selectedNoSalesOffer?.item.id === item.id &&
+      selectedNoSalesOffer?.action.actionId === action.actionId &&
+      selectedNoSalesOffer?.kind === kind &&
+      selectedNoSalesOffer?.periodId === periodId;
+
+    if (pendingNoSalesOfferId && !isSameAction) {
+      toast.error("Please finish tracking the previously created offer first.");
+      return;
+    }
+
+    if (!isSameAction) {
+      setPendingNoSalesOfferId(null);
+
+      setSelectedNoSalesOffer({
+        item,
+        action,
+        kind,
+        periodId,
+        promptVersion,
+      });
+    }
+
+    setNoSalesOfferDialogOpen(true);
+  };
+
+  const handleNoSalesOfferCompleted = async (offerId: string) => {
+    const selected = selectedNoSalesOffer;
+
+    if (!selected) {
+      throw new Error("Couldn't identify the completed offer suggestion.");
+    }
+
+    if (!offerId) {
+      throw new Error("The created offer ID is missing.");
+    }
+
+    await completeInsightActionMutation.mutateAsync({
+      kind: selected.kind,
+      id: selected.periodId,
+      section: "no-sales-items",
+      promptVersion: selected.promptVersion,
+      suggestionId: selected.item.id,
+      actionId: selected.action.actionId,
+      actionType: "promotion-created",
+      expectedActionCount: selected.item.actions.length === 2 ? 2 : 1,
+      productId: selected.item.productId,
+      variantId: selected.item.variantId ?? undefined,
+      offerId,
+    });
+
+    setPendingNoSalesOfferId(null);
+    setSelectedNoSalesOffer(null);
+    setNoSalesOfferDialogOpen(false);
+
+    toast.success("Offer created and insight action recorded.");
+  };
+
+  const handleCloseNoSalesOfferDialog = () => {
+    setNoSalesOfferDialogOpen(false);
+  };
+
+  const handleResumeNoSalesOffer = () => {
+    if (!selectedNoSalesOffer) return;
+
+    setNoSalesOfferDialogOpen(true);
+  };
+
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [shortlisted, setShortlisted] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [activeSection, setActiveSection] = useState("all");
+
+  const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
+
+  const toggleShortlist = (id: string) =>
+    setShortlisted((prev) => {
+      const next = new Set(prev);
+
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+
+      return next;
+    });
+
+  const keep = <T extends { id: string }>(items: T[]) =>
+    items.filter((item) => !dismissed.has(item.id));
 
   const handleAddToMenu = (item: MenuSuggestion) => {
     if (!isAdmin) {
@@ -175,7 +330,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
 
-    // Product limits do not apply to add-ons.
     if (item.kind !== "add-on" && productLimitLoading) return;
 
     const promptVersion = stored["menu-suggestions"]?.promptVersion;
@@ -301,7 +455,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         maxAvailable: addonForm.maxAvailable,
       });
     } catch {
-      // The useCreateAddon hook already displays its creation error toast.
       return;
     }
 
@@ -405,73 +558,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     setViewingProduct(product);
   };
 
-  // ── Which period ────────────────────────────────────────────────────────
-
-  // ── Which period ────────────────────────────────────────────────────────
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const urlKind = searchParams.get("kind");
-  const urlPeriod = searchParams.get("period");
-
-  const kind: PeriodKind =
-    urlKind === "month" || urlKind === "quarter" || urlKind === "year"
-      ? urlKind
-      : "month";
-
-  const [chosenId, setChosenId] = useState<string | null>(urlPeriod);
-
-  const periodList = usePeriodList(kind);
-
-  const periodId = chosenId ?? periodList.data?.default ?? null;
-
-  useEffect(() => {
-    const params = new URLSearchParams(searchParams.toString());
-
-    params.set("kind", kind);
-
-    if (periodId) {
-      params.set("period", periodId);
-    } else {
-      params.delete("period");
-    }
-
-    const nextUrl = `?${params.toString()}`;
-
-    if (nextUrl !== `?${searchParams.toString()}`) {
-      router.replace(nextUrl, { scroll: false });
-    }
-  }, [kind, periodId, searchParams, router]);
-
-  const insights = usePeriodInsights(kind, periodId);
-  const stored = insights.data?.sections ?? {};
-  const period = insights.data?.period;
-  const missing = insights.data?.missing ?? [];
-  // const totalSections = insights.data?.totalSections ?? 0;
-
-  const generation = useGeneratePeriod(kind, periodId ?? "");
-
-  // ── Dismissals and the shortlist ────────────────────────────────────────
-  // Per period, because a card dismissed from September has nothing to do with
-  // the same section in August.
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
-  const [shortlisted, setShortlisted] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
-  const [activeSection, setActiveSection] = useState("all");
-
-  const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
-  const toggleShortlist = (id: string) =>
-    setShortlisted((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  const keep = <T extends { id: string }>(items: T[]) =>
-    items.filter((item) => !dismissed.has(item.id));
-
-  // ── The sections ────────────────────────────────────────────────────────
   const shared = {
     kind,
     periodId: periodId ?? "",
@@ -483,16 +569,19 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     section: "pricing",
     stored: stored.pricing,
   });
+
   const slowItems = usePeriodSection<SlowItemInsight>({
     ...shared,
     section: "slow-items",
     stored: stored["slow-items"],
   });
+
   const noSalesItems = usePeriodSection<NoSalesItemInsight>({
     ...shared,
     section: "no-sales-items",
     stored: stored["no-sales-items"],
   });
+
   const menuSuggestions = usePeriodSection<MenuSuggestion>({
     ...shared,
     section: "menu-suggestions",
@@ -500,6 +589,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     supportsMore: true,
     describe: (idea) => idea.title,
   });
+
   const salesRecommendations = usePeriodSection<SalesRecommendation>({
     ...shared,
     section: "sales-recommendations",
@@ -513,12 +603,14 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         rec.analysis.title,
       ),
   });
+
   const topItemsSection = usePeriodSection<TopItemRecommendation>({
     ...shared,
     section: "top-items",
     stored: stored["top-items"],
     supportsMore: true,
   });
+
   const retentionSection = usePeriodSection<RetentionInsight>({
     ...shared,
     section: "retention",
@@ -530,18 +622,13 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     section: "hour-playbook",
     stored: stored["hour-playbook"],
   });
+
   const staffingSection = usePeriodSection<StaffingInsight>({
     ...shared,
     section: "staffing",
     stored: stored.staffing,
   });
 
-  /**
-   * The festival section, still on the day-scoped path.
-   *
-   * Held back until a key is known to exist, so a page without one does not fire
-   * a request whose route gathers POS data before it can be refused.
-   */
   const festivalPrep = useAiSection<FestivalPrep, FestivalPrepResult>(
     "festival-prep",
     {
@@ -550,20 +637,16 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   );
 
   const menu = keep(menuSuggestions.data?.items ?? []);
-
   const slow = keep(slowItems.data?.items ?? []);
   const noSales = keep(noSalesItems.data?.items ?? []);
   const pricing = keep(pricingSection.data?.items ?? []);
   const hours = keep(hourPlaybook.data?.items ?? []);
-  // const sales = keep(salesRecommendations.data?.items ?? []);
   const sales = salesRecommendations.data?.items ?? [];
   const topItems = keep(topItemsSection.data?.items ?? []);
   const retention = keep(retentionSection.data?.items ?? []);
   const staffing = keep(staffingSection.data?.items ?? []);
   const festivals = keep(festivalPrep.data?.items ?? []);
 
-  // Generated sections lead in the order they were first generated; sections
-  // still working, failed, or not yet generated follow in that order.
   const periodSections = [
     {
       id: "retention",
@@ -666,6 +749,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={noSales}
           state={noSalesItems}
           onDismiss={dismiss}
+          onReviewAction={handleReviewNoSalesAction}
           resultType={noSalesItems.data?.resultType}
           explanation={
             typeof noSalesItems.data?.extra?.explanation === "string"
@@ -828,21 +912,13 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       ),
     },
   ];
-  const orderedPeriodSections = periodSections
-    // .filter((section) => {
-    //   if (!searchQuery.trim()) return true;
 
-    //   return section.id
-    //     .toLowerCase()
-    //     .replace(/-/g, " ")
-    //     .includes(searchQuery.trim().toLowerCase());
-    // })
+  const orderedPeriodSections = periodSections
     .filter((section) => {
       return activeSection === "all" || section.id === activeSection;
     })
     .sort((a, b) => {
       const order = (section: (typeof periodSections)[number]) => {
-        // Check if data exists AND has items (not empty)
         const hasDataWithItems = section.state.data
           ? Array.isArray(section.state.data.items)
             ? section.state.data.items.length > 0
@@ -854,34 +930,31 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           const timestamp = generatedAt
             ? Date.parse(generatedAt)
             : Number.POSITIVE_INFINITY;
+
           return [
             0,
             Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : timestamp,
           ];
         }
+
         if (section.state.isFetching) return [1, 0];
         if (section.state.isError) return [2, 0];
-        // Sections with data but no items, or no data at all, go to bottom
+
         return [3, 0];
       };
 
       const [aGroup, aTime] = order(a);
       const [bGroup, bTime] = order(b);
+
       return aGroup - bGroup || aTime - bTime;
     });
 
-  /**
-   * Generate whatever this period is missing.
-   *
-   * Two at a time, failures recorded rather than fatal — see `useGeneratePeriod`.
-   * The refusal for a non-admin is said here rather than left to the server's
-   * 403, so nobody waits through seven requests to be told.
-   */
   const generateMissing = async () => {
     if (!isAdmin) {
       toast.error("Only the business admin can generate insights.");
       return;
     }
+
     if (!periodId || missing.length === 0) return;
 
     let result;
@@ -889,14 +962,13 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     try {
       result = await generation.run(missing);
     } finally {
-      // Automatic fallback may have changed the primary provider in the backend.
-      // Fetch the latest provider status after generation.
       await keyStatus.refetch();
     }
 
     if (!result) return;
 
     const made = result.total - result.failed.length;
+
     if (result.failed.length === 0) {
       toast.success(`${made} section${made === 1 ? "" : "s"} generated.`);
     } else {
@@ -906,37 +978,9 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
-  // const [controlsOpen, setControlsOpen] = useState(false);
   const [showControls, setShowControls] = useState(true);
 
-  // const handleDeleteSection = async (section: string) => {
-  //   if (!isAdmin) {
-  //     toast.error("Only the business admin can delete saved insights.");
-  //     return;
-  //   }
-
-  //   if (!periodId || deleteSectionMutation.isPending) return;
-
-  //   try {
-  //     await deleteSectionMutation.mutateAsync({
-  //       kind,
-  //       id: periodId,
-  //       section,
-  //     });
-
-  //     toast.success("Saved insight deleted successfully.");
-  //   } catch (error) {
-  //     toast.error(
-  //       error instanceof Error
-  //         ? error.message
-  //         : "Couldn't delete this saved insight.",
-  //     );
-  //   }
-  // };
-
   if (needsKey) {
-    // One notice instead of the whole page: with no key nothing here can be
-    // generated, and seven identical panels read as seven broken features.
     return <AiKeyRequiredNotice />;
   }
 
@@ -956,8 +1000,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           router.push(`?${params.toString()}`, { scroll: false });
 
           setChosenId(next.periodId);
-
-          // Dismissals belong to the period they were made in.
           setDismissed(new Set());
           setShortlisted(new Set());
         }}
@@ -966,25 +1008,28 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         activeSection={activeSection}
         onSectionChange={setActiveSection}
       />
+
       <div
         aria-hidden={!showControls}
         className={`
-    grid transition-[grid-template-rows,opacity]
-    duration-400 ease-in-out
-    motion-reduce:transition-none
-    ${
-      showControls ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-    }
-  `}
+          grid transition-[grid-template-rows,opacity]
+          duration-400 ease-in-out
+          motion-reduce:transition-none
+          ${
+            showControls
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0"
+          }
+        `}
       >
         <div className="min-h-0 overflow-hidden">
           <div
             className={`
-        flex flex-col gap-1
-        transition-transform duration-400 ease-in-out
-        motion-reduce:transition-none
-        ${showControls ? "translate-y-0" : "-translate-y-2"}
-      `}
+              flex flex-col gap-1
+              transition-transform duration-400 ease-in-out
+              motion-reduce:transition-none
+              ${showControls ? "translate-y-0" : "-translate-y-2"}
+            `}
           >
             {generation.progress && (
               <div
@@ -1037,37 +1082,11 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
               onGenerate={() => void generateMissing()}
             />
 
-            {/* <PeriodInsightsOverview
-              periodLabel={period?.label}
-              isLoading={insights.isLoading || periodList.isLoading}
-              isGenerating={generation.isRunning}
-              storedSections={stored}
-              missingSections={missing}
-              progress={generation.progress}
-              canGenerate={isAdmin && !needsKey}
-              providers={keyStatus.data?.providers ?? []}
-              primaryProvider={keyStatus.data?.provider ?? ""}
-              festivalPrepProgress={{
-                isFetching: festivalPrep.isFetching,
-                isError: festivalPrep.isError,
-                hasData: Boolean(festivalPrep.data),
-                itemCount: festivalPrep.data?.items.length ?? 0,
-              }}
-              providerSwitchNotice={
-                <ProviderSwitchNotice
-                  fallbackFrom={keyStatus.data?.fellBackFrom}
-                  providerId={keyStatus.data?.provider}
-                />
-              }
-              onGenerate={() => void generateMissing()}
-            /> */}
-
             <PeriodPricesNote period={period} />
           </div>
         </div>
       </div>
 
-      {/* Period insights and festival prep */}
       <PeriodLabelProvider
         value={
           period
@@ -1078,7 +1097,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
             : null
         }
       >
-        <div className="flex flex-col gap-2 mt-4">
+        <div className="mt-4 flex flex-col gap-2">
           {orderedPeriodSections.map(({ id, view }) => (
             <div key={id}>
               <ChartErrorBoundary>{view}</ChartErrorBoundary>
@@ -1137,6 +1156,51 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
             Retry status update
           </button>
         </div>
+      )}
+
+      {selectedNoSalesOffer && !noSalesOfferDialogOpen && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-400/25 dark:bg-amber-400/10"
+        >
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-amber-900 dark:text-amber-200">
+              {pendingNoSalesOfferId
+                ? "Offer created successfully"
+                : "Offer setup paused"}
+            </p>
+
+            <p className="mt-0.5 text-[12px] text-amber-800 dark:text-amber-300">
+              {pendingNoSalesOfferId
+                ? `The offer for "${selectedNoSalesOffer.item.productName}" was created, but its insight action has not been recorded. Retry without creating another offer.`
+                : `Continue setting up the offer for "${selectedNoSalesOffer.item.productName}".`}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleResumeNoSalesOffer}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-amber-700"
+          >
+            {pendingNoSalesOfferId
+              ? "Retry action tracking"
+              : "Resume offer setup"}
+          </button>
+        </div>
+      )}
+
+      {selectedNoSalesOffer && (
+        <CreateInsightOfferDialog
+          open={noSalesOfferDialogOpen}
+          onClose={handleCloseNoSalesOfferDialog}
+          itemName={selectedNoSalesOffer.item.productName}
+          productId={selectedNoSalesOffer.item.productId}
+          variantId={selectedNoSalesOffer.item.variantId}
+          offer={selectedNoSalesOffer.action.offer!}
+          pendingOfferId={pendingNoSalesOfferId}
+          onOfferCreated={setPendingNoSalesOfferId}
+          onCompleted={handleNoSalesOfferCompleted}
+        />
       )}
 
       <ProductDetailModal

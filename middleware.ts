@@ -22,13 +22,21 @@ const authOnlyPages = [
 ];
 
 // Create a redirect using a relative Location header.
-function redirectTo(path: string) {
-  return new NextResponse(null, {
-    status: 307,
-    headers: {
-      Location: path,
-    },
-  });
+function redirectTo(request: NextRequest, path: string) {
+  const host =
+    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+
+  const protocol =
+    request.headers.get("x-forwarded-proto")?.split(",")[0].trim() ??
+    request.nextUrl.protocol.replace(":", "");
+
+  if (!host) {
+    throw new Error("Unable to determine request host for redirect");
+  }
+
+  const url = new URL(path, `${protocol}://${host}`);
+
+  return NextResponse.redirect(url);
 }
 
 export function middleware(request: NextRequest) {
@@ -58,7 +66,7 @@ export function middleware(request: NextRequest) {
   const isKnownNonAdmin = role !== undefined && !isAdminRole(role);
 
   if (token && isKnownNonAdmin && normalizedPath !== ACCESS_DENIED_PATH) {
-    const denied = redirectTo(ACCESS_DENIED_PATH);
+    const denied = redirectTo(request, ACCESS_DENIED_PATH);
 
     const expire = { path: "/", maxAge: 0 };
     denied.cookies.set("token", "", expire);
@@ -67,16 +75,25 @@ export function middleware(request: NextRequest) {
     return denied;
   }
 
-  // Authenticated user on auth pages → dashboard.
-  if (token && isPublicPage && isAuthPage && !isAddingAccount) {
-    return redirectTo("/dashboard");
+  // Authenticated user on auth pages → keep them on the same auth page but
+  // append ?add=1 so they can add/switch accounts instead of being sent to the
+  // dashboard (or seeing an error). Existing query params are preserved.
+
+  // if (token && isPublicPage && isAuthPage && !isAddingAccount) {
+  //   return redirectTo(request, "/dashboard");
+  // }
+  if (token && isAuthPage && !isAddingAccount) {
+    const url = request.nextUrl.clone();
+    url.searchParams.set("add", "1");
+
+    return NextResponse.redirect(url);
   }
 
   // Unauthenticated user on a protected page → login.
   if (!token && !isPublicPage) {
     const redirectPath = encodeURIComponent(normalizedPath);
 
-    return redirectTo(`/login?redirect=${redirectPath}`);
+    return redirectTo(request, `/login?redirect=${redirectPath}`);
   }
 
   return NextResponse.next();

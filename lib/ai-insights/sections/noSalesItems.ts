@@ -4,7 +4,7 @@ import type { MenuProduct, SalesByItemRow } from "./shared";
 // Configuration
 // -----------------------------------------------------------------------------
 
-export const NO_SALES_ITEMS_VERSION = "v6";
+export const NO_SALES_ITEMS_VERSION = "v7";
 export const NO_SALES_ITEMS_MAX_ITEMS = 4;
 export const NO_SALES_ITEMS_MIN_ELIGIBLE_DAYS = 7;
 export const NO_SALES_BUNDLE_CANDIDATES_LIMIT = 5;
@@ -14,6 +14,7 @@ const DEFAULT_NO_SALES_ICON = "📦";
 export type CreationDateSource = "createdAt" | "unknown";
 
 export type NoSalesActionType = "pricing" | "offer" | "visibility";
+export type NoSalesExecutableActionType = "pricing" | "offer";
 
 export type NoSalesOfferType =
   | "percentage"
@@ -22,7 +23,8 @@ export type NoSalesOfferType =
   | "buy_one_get_one";
 
 export interface NoSalesAction {
-  type: NoSalesActionType;
+  actionId: "primary" | "secondary";
+  type: NoSalesExecutableActionType;
   suggestedPrice: number | null;
   offer: {
     type: NoSalesOfferType;
@@ -101,13 +103,13 @@ export interface NoSalesItemInsight {
   icon: string;
   problem: string;
   suggestion: string;
-  actionType: NoSalesActionType;
-  action: NoSalesAction;
+  actions: NoSalesAction[];
   visibilitySuggestion: string;
 }
 
 interface NoSalesAIActionResponse {
-  type?: NoSalesActionType;
+  actionId?: "primary" | "secondary";
+  type?: NoSalesExecutableActionType;
   suggestedPrice?: number | null;
   offer?: {
     type?: NoSalesOfferType;
@@ -124,8 +126,7 @@ interface NoSalesItemsAIResponse {
     icon?: string;
     problem?: string;
     suggestion?: string;
-    actionType?: NoSalesActionType;
-    action?: NoSalesAIActionResponse;
+    actions?: NoSalesAIActionResponse[];
     visibilitySuggestion?: string;
   }[];
 }
@@ -458,7 +459,7 @@ export function buildNoSalesItems(
 // -----------------------------------------------------------------------------
 
 export const NO_SALES_ITEMS_PROMPT = `
-You are a retail and restaurant business analyst. Analyze the supplied zero-sales products and variants and recommend the most appropriate practical action for each candidate.
+You are a retail and restaurant business analyst. Analyze the supplied zero-sales products and variants and recommend the most appropriate practical improvements for each candidate.
 
 GENERAL RULES:
 - Analyze each candidate independently.
@@ -470,27 +471,36 @@ GENERAL RULES:
 - Be conservative when selling history is limited or creation dates are unknown.
 
 ACTION SELECTION:
-Choose exactly one primary action independently for each candidate:
-- pricing: Adjust the selling price.
-- offer: Recommend one offer subtype: percentage, flat_amount, bundle, or buy_one_get_one.
-- visibility: Improve placement, discoverability, or presentation.
+- Recommend one executable action when one action is sufficient.
+- You may recommend two executable actions when both are independently useful and together provide a meaningfully better solution.
+- Never recommend two actions merely to reach a limit.
+- Never force an executable action when the available data does not justify one.
+- Return zero, one, or two executable actions per candidate.
+- Each action must have a unique actionId: "primary" for the first action and "secondary" for the second.
+- Available executable action types:
+  - pricing: Adjust the selling price.
+  - offer: Recommend one offer.
+- Visibility improvements are informational recommendations, not executable actions. Never include visibility in the actions array.
 
 DECISION GUIDANCE:
-- You are free to choose pricing, offer, or visibility based on the candidate's actual data.
+- You may recommend pricing, an offer, or a combination of both when justified.
 - There is no mandatory priority or hierarchy between pricing and offers.
-- Do not automatically choose visibility just because eligibleSellingDays is below ${NO_SALES_ITEMS_MIN_ELIGIBLE_DAYS} or creationDateUnknown is true.
-- However, when selling opportunity is limited or unknown, avoid making unsupported pricing or offer assumptions. Prefer visibility when there is insufficient evidence for a commercial change.
-- Choose visibility as the fallback when neither pricing nor an offer is sufficiently justified.
-- Never force a commercial action merely to avoid choosing visibility.
+- Do not automatically choose a commercial action because eligibleSellingDays is below ${NO_SALES_ITEMS_MIN_ELIGIBLE_DAYS} or creationDateUnknown is true.
+- When selling opportunity is limited or unknown, avoid unsupported pricing or offer assumptions.
+- If there is insufficient evidence for a commercial change, return an empty actions array and focus on practical visibility improvements.
+- When recommending two actions, ensure they complement each other rather than contradict each other.
+- Avoid recommending a price increase alongside an offer that would make the overall recommendation commercially unreasonable.
 
 PRICING:
 - Use the supplied price and cost.
 - suggestedPrice must be numeric, different from the current price, and never below costPrice.
 - Only recommend a price change when there is a reasonable commercial justification.
 - Never invent market prices or customer price sensitivity.
+- If pricing is not justified, do not include a pricing action.
 
 OFFERS:
-- Select exactly one subtype.
+- Select exactly one subtype per offer action.
+- Supported subtypes: percentage, flat_amount, bundle, buy_one_get_one.
 - percentage: value > 0 and <= 100.
 - flat_amount: value > 0 and less than the current selling price.
 - bundle: productIds must contain only valid IDs from bundleCandidates. Exclude the target product. Do not recommend bundles when the list is empty.
@@ -498,25 +508,50 @@ OFFERS:
 - Never invent product pairings or IDs.
 - Avoid offers that obviously make the target product unprofitable.
 - Do not assume unsupported offer capabilities.
+- Do not recommend an offer if its commercial conditions cannot be reasonably justified.
 
 ACTION OBJECT:
-- pricing: { type: "pricing", suggestedPrice: number, offer: null }
-- offer: { type: "offer", suggestedPrice: null, offer: {...} }
-- visibility: { type: "visibility", suggestedPrice: null, offer: null }
-- action.type must match actionType.
-- Include no explanatory prose inside action.
+Every executable action must contain:
+- actionId: "primary" or "secondary".
+- type: "pricing" or "offer".
+- suggestedPrice: number for pricing, otherwise null.
+- offer: structured offer object for offer, otherwise null.
 
-EACH RECOMMENDATION MUST INCLUDE:
+PRICING ACTION:
+{
+  "actionId": "primary",
+  "type": "pricing",
+  "suggestedPrice": 100,
+  "offer": null
+}
+
+OFFER ACTION:
+{
+  "actionId": "primary",
+  "type": "offer",
+  "suggestedPrice": null,
+  "offer": {
+    "type": "percentage",
+    "value": 10,
+    "productIds": [],
+    "buyQuantity": null,
+    "getQuantity": null
+  }
+}
+
+RECOMMENDATION CONTENT:
 - problem: A possible issue, not a confirmed fact.
-- suggestion: One specific improvement matching the primary action.
-- actionType and matching structured action.
-- visibilitySuggestion: An additional practical visibility improvement, even when the primary action is pricing or offer.
-- When the primary action is visibility, visibilitySuggestion must be a different visibility improvement from suggestion.
+- suggestion: Explain the recommended improvement or improvements in practical language. It must accurately reflect the actions array.
+- actions: Zero, one, or two executable actions.
+- visibilitySuggestion: One additional practical visibility improvement, even when executable actions are recommended.
+- If actions is empty, suggestion should explain a practical non-commercial improvement or why further commercial changes are not yet justified.
+- Never describe a visibility suggestion as an action that the system will automatically perform.
 
 OUTPUT:
 - Return at most ${NO_SALES_ITEMS_MAX_ITEMS} recommendations.
 - Return no duplicate candidates.
 - Use only supplied data and return valid JSON matching the response schema.
+- Do not return more than two executable actions for any candidate.
 
 CARD VISUAL:
 - For every recommended item, return an "icon" field containing exactly one relevant emoji that visually represents the product or its category.
@@ -552,60 +587,65 @@ export const NO_SALES_ITEMS_SCHEMA = {
           suggestion: {
             type: "string",
           },
-          actionType: {
-            type: "string",
-            enum: ["pricing", "offer", "visibility"],
-          },
-          action: {
-            type: "object",
-            properties: {
-              type: {
-                type: "string",
-                enum: ["pricing", "offer", "visibility"],
-              },
-              suggestedPrice: {
-                type: ["number", "null"],
-              },
-              offer: {
-                type: ["object", "null"],
-                properties: {
-                  type: {
-                    type: "string",
-                    enum: [
-                      "percentage",
-                      "flat_amount",
-                      "bundle",
-                      "buy_one_get_one",
-                    ],
-                  },
-                  value: {
-                    type: ["number", "null"],
-                  },
-                  productIds: {
-                    type: "array",
-                    items: {
+          actions: {
+            type: "array",
+            minItems: 0,
+            maxItems: 2,
+            items: {
+              type: "object",
+              properties: {
+                actionId: {
+                  type: "string",
+                  enum: ["primary", "secondary"],
+                },
+                type: {
+                  type: "string",
+                  enum: ["pricing", "offer"],
+                },
+                suggestedPrice: {
+                  type: ["number", "null"],
+                },
+                offer: {
+                  type: ["object", "null"],
+                  properties: {
+                    type: {
                       type: "string",
+                      enum: [
+                        "percentage",
+                        "flat_amount",
+                        "bundle",
+                        "buy_one_get_one",
+                      ],
+                    },
+                    value: {
+                      type: ["number", "null"],
+                    },
+                    productIds: {
+                      type: "array",
+                      items: {
+                        type: "string",
+                      },
+                    },
+                    buyQuantity: {
+                      type: ["integer", "null"],
+                    },
+                    getQuantity: {
+                      type: ["integer", "null"],
                     },
                   },
-                  buyQuantity: {
-                    type: ["integer", "null"],
-                  },
-                  getQuantity: {
-                    type: ["integer", "null"],
-                  },
+                  required: [
+                    "type",
+                    "value",
+                    "productIds",
+                    "buyQuantity",
+                    "getQuantity",
+                  ],
+                  additionalProperties: false,
                 },
-                required: [
-                  "type",
-                  "value",
-                  "productIds",
-                  "buyQuantity",
-                  "getQuantity",
-                ],
-                additionalProperties: false,
               },
+              required: ["actionId", "type", "suggestedPrice", "offer"],
+              additionalProperties: false,
             },
-            required: ["type", "suggestedPrice", "offer"],
-            additionalProperties: false,
           },
           visibilitySuggestion: {
             type: "string",
@@ -616,8 +656,7 @@ export const NO_SALES_ITEMS_SCHEMA = {
           "icon",
           "problem",
           "suggestion",
-          "actionType",
-          "action",
+          "actions",
           "visibilitySuggestion",
         ],
         additionalProperties: false,
@@ -711,11 +750,10 @@ function isFinitePositiveNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-function isNoSalesActionType(value: unknown): value is NoSalesActionType {
-  return (
-    typeof value === "string" &&
-    ["pricing", "offer", "visibility"].includes(value)
-  );
+function isNoSalesExecutableActionType(
+  value: unknown,
+): value is NoSalesExecutableActionType {
+  return value === "pricing" || value === "offer";
 }
 
 function isNoSalesOfferType(value: unknown): value is NoSalesOfferType {
@@ -726,8 +764,7 @@ function isNoSalesOfferType(value: unknown): value is NoSalesOfferType {
 }
 
 function parseNoSalesAction(
-  rawAction: NoSalesAIActionResponse | undefined,
-  actionType: NoSalesActionType,
+  rawAction: NoSalesAIActionResponse,
   candidate: NoSalesItemCandidate,
   allowedBundleProductIds: Set<string>,
 ): NoSalesAction | null {
@@ -735,21 +772,14 @@ function parseNoSalesAction(
 
   const action = rawAction;
 
-  if (action.type !== actionType) return null;
-
-  if (actionType === "visibility") {
-    if (action.suggestedPrice != null || action.offer != null) {
-      return null;
-    }
-
-    return {
-      type: "visibility",
-      suggestedPrice: null,
-      offer: null,
-    };
+  if (
+    !isNoSalesExecutableActionType(action.type) ||
+    (action.actionId !== "primary" && action.actionId !== "secondary")
+  ) {
+    return null;
   }
 
-  if (actionType === "pricing") {
+  if (action.type === "pricing") {
     const suggestedPrice = action.suggestedPrice;
 
     if (
@@ -762,6 +792,7 @@ function parseNoSalesAction(
     }
 
     return {
+      actionId: action.actionId,
       type: "pricing",
       suggestedPrice,
       offer: null,
@@ -793,12 +824,9 @@ function parseNoSalesAction(
       offer.value > 100 ||
       productIds.length > 0 ||
       offer.buyQuantity != null ||
-      offer.getQuantity != null
+      offer.getQuantity != null ||
+      candidate.price * (1 - offer.value / 100) < candidate.costPrice
     ) {
-      return null;
-    }
-
-    if (candidate.price * (1 - offer.value / 100) < candidate.costPrice) {
       return null;
     }
   }
@@ -844,6 +872,7 @@ function parseNoSalesAction(
   }
 
   return {
+    actionId: action.actionId,
     type: "offer",
     suggestedPrice: null,
     offer: {
@@ -873,7 +902,6 @@ export function parseNoSalesItems(
   );
 
   const allowedBundleIds = new Set(allowedBundleProductIds);
-
   const seen = new Set<string>();
   const insights: NoSalesItemInsight[] = [];
 
@@ -888,7 +916,6 @@ export function parseNoSalesItems(
 
     if (!candidate) continue;
 
-    const icon = parseNoSalesIcon(item.icon);
     const problem = safeText(item.problem);
     const suggestion = safeText(item.suggestion);
     const visibilitySuggestion = safeText(item.visibilitySuggestion);
@@ -897,32 +924,39 @@ export function parseNoSalesItems(
       !problem ||
       !suggestion ||
       !visibilitySuggestion ||
-      !isNoSalesActionType(item.actionType)
+      !Array.isArray(item.actions) ||
+      item.actions.length > 2
     ) {
       continue;
     }
 
-    // No forced action hierarchy:
-    // The AI may choose any valid action for every candidate.
-    // Selling opportunity is contextual guidance, not a parser restriction.
+    const actions: NoSalesAction[] = [];
+    const usedActionTypes = new Set<NoSalesExecutableActionType>();
 
-    const action = parseNoSalesAction(
-      item.action,
-      item.actionType,
-      candidate,
-      allowedBundleIds,
-    );
+    let invalidActions = false;
 
-    if (!action) continue;
+    for (let index = 0; index < item.actions.length; index++) {
+      const rawAction = item.actions[index];
 
-    // When visibility is already the primary action, ensure the
-    // additional visibility suggestion is not simply repeated.
-    if (
-      item.actionType === "visibility" &&
-      normalizeItemName(suggestion) === normalizeItemName(visibilitySuggestion)
-    ) {
-      continue;
+      const expectedActionId = index === 0 ? "primary" : "secondary";
+
+      if (rawAction?.actionId !== expectedActionId) {
+        invalidActions = true;
+        break;
+      }
+
+      const action = parseNoSalesAction(rawAction, candidate, allowedBundleIds);
+
+      if (!action || usedActionTypes.has(action.type)) {
+        invalidActions = true;
+        break;
+      }
+
+      usedActionTypes.add(action.type);
+      actions.push(action);
     }
+
+    if (invalidActions) continue;
 
     seen.add(candidateRef);
 
@@ -944,11 +978,10 @@ export function parseNoSalesItems(
       eligibleSellingDays: candidate.eligibleSellingDays,
       hasUnknownCreationDate: candidate.hasUnknownCreationDate,
 
-      icon,
+      icon: parseNoSalesIcon(item.icon),
       problem,
       suggestion,
-      actionType: item.actionType,
-      action,
+      actions,
       visibilitySuggestion,
     });
   }

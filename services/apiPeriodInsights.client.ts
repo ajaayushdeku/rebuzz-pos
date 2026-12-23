@@ -462,3 +462,78 @@ export const completeSlowItemActionRepricing = async ({
       },
     ),
   );
+
+export type InsightActionType =
+  | "price-updated"
+  | "cost-price-updated"
+  | "discount-removed"
+  | "promotion-created"
+  | "discount-created"
+  | "catalogue-item-created"
+  | "addon-created"
+  | "addon-added"
+  | "inventory-updated";
+
+export interface CompleteInsightActionRequest {
+  kind: PeriodKind;
+  id: string;
+  section: string;
+  promptVersion: string;
+  suggestionId: string;
+
+  actionId: string;
+  actionType: InsightActionType;
+  expectedActionCount: 1 | 2;
+
+  productId?: string;
+  variantId?: string;
+  discountId?: string;
+  offerId?: string;
+  addonId?: string;
+
+  previousValue?: number | null;
+  appliedValue?: number | null;
+  details?: Record<string, unknown> | null;
+}
+
+export const completeInsightAction = async ({
+  kind,
+  id,
+  section,
+  promptVersion,
+  suggestionId,
+  actionId,
+  actionType,
+  expectedActionCount,
+  productId,
+  variantId,
+  discountId,
+  offerId,
+  addonId,
+  previousValue,
+  appliedValue,
+  details,
+}: CompleteInsightActionRequest): Promise<StoredSection> =>
+  read(
+    await fetch(
+      `/api/period-insights/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/${encodeURIComponent(section)}/${encodeURIComponent(promptVersion)}/items/${encodeURIComponent(suggestionId)}/actions/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionId,
+          actionType,
+          expectedActionCount,
+          ...(productId ? { productId } : {}),
+          ...(variantId ? { variantId } : {}),
+          ...(discountId ? { discountId } : {}),
+          ...(offerId ? { offerId } : {}),
+          ...(addonId ? { addonId } : {}),
+          ...(previousValue !== undefined ? { previousValue } : {}),
+          ...(appliedValue !== undefined ? { appliedValue } : {}),
+          ...(details !== undefined ? { details } : {}),
+        }),
+        cache: "no-store",
+      },
+    ),
+  );

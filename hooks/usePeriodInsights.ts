@@ -21,6 +21,8 @@ import {
   completeSalesRecommendationAction,
   CompleteSlowItemActionRequest,
   completeSlowItemActionRepricing,
+  CompleteInsightActionRequest,
+  completeInsightAction,
 } from "@/services/apiPeriodInsights.client";
 import {
   AiInsightsError,
@@ -417,6 +419,29 @@ export function useCompleteSlowItemAction() {
     CompleteSlowItemActionRequest
   >({
     mutationFn: completeSlowItemActionRepricing,
+
+    onSuccess: async (_data, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: periodKeys.insights(input.kind, input.id),
+      });
+    },
+
+    retry: false,
+  });
+}
+
+/**
+ * Persist a successfully completed action for any period insight section.
+ */
+export function useCompleteInsightAction() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    StoredSection,
+    AiInsightsError,
+    CompleteInsightActionRequest
+  >({
+    mutationFn: completeInsightAction,
 
     onSuccess: async (_data, input) => {
       await queryClient.invalidateQueries({
