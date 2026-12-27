@@ -47,9 +47,11 @@ export interface TopItemRecommendation extends RankedTopItem {
   strategies: TopItemStrategy[];
 }
 
-export interface DailyProductSales {
+export interface TopItemDailySales {
   date: string;
-  rows: SalesByItemRow[];
+  productId: string;
+  unitsSold: number;
+  revenue: number;
 }
 
 interface ComparisonMetric {
@@ -248,32 +250,45 @@ function aggregateProductTotals(
   return totals;
 }
 
+// function aggregateDailyTrend(
+//   productId: string,
+//   dailySales: DailyProductSales[],
+//   menu: MenuProduct[],
+// ): TopItemDailyTrend[] {
+//   const matchProduct = productMatcher(menu);
+
+//   return dailySales.map(({ date, rows }) => {
+//     let unitsSold = 0;
+//     let revenue = 0;
+
+//     for (const row of rows) {
+//       const product = matchProduct(row.itemName ?? "");
+
+//       if (product?.id !== productId) continue;
+
+//       unitsSold += num(row.count);
+//       revenue += num(row.totalRevenue);
+//     }
+
+//     return {
+//       date,
+//       unitsSold: roundMoney(unitsSold),
+//       revenue: roundMoney(revenue),
+//     };
+//   });
+// }
+
 function aggregateDailyTrend(
   productId: string,
-  dailySales: DailyProductSales[],
-  menu: MenuProduct[],
+  dailySales: TopItemDailySales[],
 ): TopItemDailyTrend[] {
-  const matchProduct = productMatcher(menu);
-
-  return dailySales.map(({ date, rows }) => {
-    let unitsSold = 0;
-    let revenue = 0;
-
-    for (const row of rows) {
-      const product = matchProduct(row.itemName ?? "");
-
-      if (product?.id !== productId) continue;
-
-      unitsSold += num(row.count);
-      revenue += num(row.totalRevenue);
-    }
-
-    return {
+  return dailySales
+    .filter((day) => day.productId === productId)
+    .map(({ date, unitsSold, revenue }) => ({
       date,
       unitsSold: roundMoney(unitsSold),
       revenue: roundMoney(revenue),
-    };
-  });
+    }));
 }
 
 function aggregateWeeklyTrend(
@@ -508,7 +523,7 @@ export function buildTopItemsAnalytics({
   rankedItems: RankedTopItem[];
   currentRows: SalesByItemRow[];
   previousRows: SalesByItemRow[];
-  dailySales: DailyProductSales[];
+  dailySales: TopItemDailySales[];
   menu: MenuProduct[];
   period: DateWindow;
   previousPeriod: DateWindow;
@@ -572,7 +587,8 @@ export function buildTopItemsAnalytics({
           ? (previous.netProfit / previous.revenue) * 100
           : 0;
 
-      const daily = aggregateDailyTrend(item.id, dailySales, menu);
+      // const daily = aggregateDailyTrend(item.id, dailySales, menu);
+      const daily = aggregateDailyTrend(item.id, dailySales);
       const weekly = aggregateWeeklyTrend(daily, period);
 
       const unitsMetric = comparisonMetric(current.units, previous.units);

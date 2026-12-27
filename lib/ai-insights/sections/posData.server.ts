@@ -30,6 +30,11 @@ import {
   type MenuProduct,
   type SalesByItemRow,
 } from "@/lib/ai-insights/sections/shared";
+import {
+  RankedTopItem,
+  TOP_ITEMS_MAX_ITEMS,
+  TopItemDailySales,
+} from "./topItems";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL;
 
@@ -493,6 +498,55 @@ export interface DailyProductSales {
   rows: SalesByItemRow[];
 }
 
+export interface ItemSalesHistoryDailyRow {
+  date: string;
+  quantitySold: number;
+  averageSellingPrice: number;
+  averageCostPrice: number;
+  totalRevenue: number;
+  totalTax: number;
+  totalCost: number;
+  totalDiscount: number;
+  netProfit: number;
+  totalBills: number;
+  variantBreakdown?: {
+    variantId: string;
+    variantName: string;
+    quantitySold: number;
+    averageSellingPrice: number;
+    averageCostPrice: number;
+    totalRevenue: number;
+    totalTax: number;
+    totalCost: number;
+    totalDiscount: number;
+    netProfit: number;
+    totalBills: number;
+  }[];
+}
+
+export interface ItemSalesHistoryData {
+  product: {
+    id: string;
+    name: string;
+    hasVariants: boolean;
+  };
+  variant?: {
+    id: string;
+    name: string;
+    currentVariantId: string | null;
+  };
+  summary: {
+    totalQuantitySold: number;
+    totalRevenue: number;
+    totalTax: number;
+    totalCost: number;
+    totalDiscount: number;
+    netProfit: number;
+    totalBills: number;
+  };
+  dailySales: ItemSalesHistoryDailyRow[];
+}
+
 export async function fetchDailyProductSales(
   token: string,
   { startDate, endDate }: DateWindow,
@@ -530,6 +584,146 @@ export async function fetchDailyProductSales(
     );
 
     results.push(...batchResults);
+  }
+
+  return results;
+}
+
+/**
+ * Sales history for one product over a date range.
+ *
+ * Without variantId:
+ * - Returns product-level sales.
+ * - For products with variants, includes aggregated sales across variants.
+ *
+ * With variantId:
+ * - Returns sales for the requested variant only.
+ *
+ * Unlike fetchDailyProductSales, this requires only one request
+ * regardless of how many days are in the requested period.
+ */
+export async function fetchItemSalesHistory(
+  token: string,
+  productId: string,
+  window: DateWindow,
+  variantId?: string,
+): Promise<ItemSalesHistoryData> {
+  if (!productId?.trim()) {
+    throw new Error("Item sales history requires a product ID.");
+  }
+
+  const { startDate, endDate } = window;
+
+  if (startDate > endDate) {
+    throw new Error(
+      "Item sales history start date must not be after end date.",
+    );
+  }
+
+  const params = new URLSearchParams({
+    startDate,
+    endDate,
+  });
+
+  if (variantId?.trim()) {
+    params.set("variantId", variantId);
+  }
+
+  const json = await posGet(
+    token,
+    `/business/report/item/${encodeURIComponent(productId)}/salesHistory?${params.toString()}`,
+  );
+
+  const data = json?.data;
+
+  if (!data || !Array.isArray(data.dailySales)) {
+    throw new Error(
+      `Invalid item sales history response for product ${productId}.`,
+    );
+  }
+
+  return data as ItemSalesHistoryData;
+}
+
+export async function fetchTopItemsDailySales(
+  token: string,
+  rankedItems: RankedTopItem[],
+  window: { startDate: string; endDate: string },
+  concurrency = 5,
+): Promise<TopItemDailySales[]> {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error("Top Items concurrency must be a positive integer.");
+  }
+
+  // Only the products displayed in Top Items analytics need daily history.
+  const items = rankedItems.slice(0, TOP_ITEMS_MAX_ITEMS);
+
+  // Generate every date in the requested period, inclusive.
+  const dates: string[] = [];
+
+  for (
+    let date = window.startDate;
+    date <= window.endDate;
+    date = new Date(new Date(`${date}T00:00:00.000Z`).getTime() + 86400000)
+      .toISOString()
+      .slice(0, 10)
+  ) {
+    dates.push(date);
+  }
+
+  const results: TopItemDailySales[] = [];
+
+  // Fetch product histories in controlled batches.
+  for (let i = 0; i < items.length; i += concurrency) {
+    const batch = items.slice(i, i + concurrency);
+
+    const batchResults = await Promise.all(
+      batch.map(async (item) => {
+        try {
+          const history = await fetchItemSalesHistory(token, item.id, window);
+
+          return {
+            productId: item.id,
+            dailySales: history.dailySales,
+          };
+        } catch (error) {
+          console.error(
+            `[Top Items] Sales history failed for ${item.name}:`,
+            error,
+          );
+
+          // Keep analytics generation working if one product's history fails.
+          return {
+            productId: item.id,
+            dailySales: [],
+          };
+        }
+      }),
+    );
+
+    for (const result of batchResults) {
+      const historyByDate = new Map(
+        result.dailySales.map((day) => [
+          day.date,
+          {
+            unitsSold: Number(day.quantitySold) || 0,
+            revenue: Number(day.totalRevenue) || 0,
+          },
+        ]),
+      );
+
+      // Include zero-sales days so daily trends remain continuous.
+      for (const date of dates) {
+        const day = historyByDate.get(date);
+
+        results.push({
+          date,
+          productId: result.productId,
+          unitsSold: day?.unitsSold ?? 0,
+          revenue: day?.revenue ?? 0,
+        });
+      }
+    }
   }
 
   return results;

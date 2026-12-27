@@ -56,6 +56,8 @@ export async function GET(
   }
 
   const json = await res.json().catch(() => ({}));
+
+  console.log("Items Checking:", json.data.section);
   if (!res.ok) {
     const { error, detail } = readAiError(json);
     return NextResponse.json({ error, detail }, { status: res.status });

@@ -25,6 +25,7 @@ export type NoSalesOfferType =
 export interface NoSalesAction {
   actionId: "primary" | "secondary";
   type: NoSalesExecutableActionType;
+  status?: "pending" | "completed";
   suggestedPrice: number | null;
   offer: {
     type: NoSalesOfferType;
@@ -99,6 +100,7 @@ export interface NoSalesItemInsight {
   eligibleFrom: string | null;
   eligibleSellingDays: number | null;
   hasUnknownCreationDate: boolean;
+  status?: string;
 
   icon: string;
   problem: string;
@@ -471,24 +473,33 @@ GENERAL RULES:
 - Be conservative when selling history is limited or creation dates are unknown.
 
 ACTION SELECTION:
-- Recommend one executable action when one action is sufficient.
-- You may recommend two executable actions when both are independently useful and together provide a meaningfully better solution.
+- Every recommended candidate MUST have at least one executable offer action.
+- This requirement applies regardless of whether creationDate is known or unknown.
+- Never return an empty actions array for a recommended candidate.
+- Every candidate must have at least one action with type "offer".
+- You may recommend one additional pricing action when independently justified.
+- Return either one offer action or one offer action plus one pricing action.
 - Never recommend two actions merely to reach a limit.
-- Never force an executable action when the available data does not justify one.
-- Return zero, one, or two executable actions per candidate.
-- Each action must have a unique actionId: "primary" for the first action and "secondary" for the second.
+- Each action must have a unique actionId:
+  - "primary" for the first action.
+  - "secondary" for the second action.
 - Available executable action types:
   - pricing: Adjust the selling price.
   - offer: Recommend one offer.
 - Visibility improvements are informational recommendations, not executable actions. Never include visibility in the actions array.
 
 DECISION GUIDANCE:
-- You may recommend pricing, an offer, or a combination of both when justified.
-- There is no mandatory priority or hierarchy between pricing and offers.
-- Do not automatically choose a commercial action because eligibleSellingDays is below ${NO_SALES_ITEMS_MIN_ELIGIBLE_DAYS} or creationDateUnknown is true.
-- When selling opportunity is limited or unknown, avoid unsupported pricing or offer assumptions.
-- If there is insufficient evidence for a commercial change, return an empty actions array and focus on practical visibility improvements.
-- When recommending two actions, ensure they complement each other rather than contradict each other.
+- Always find a reasonable offer for each candidate, even when creationDate is unknown.
+- Do not use missing creationDate as a reason to avoid recommending an offer.
+- Do not use a short eligibleSellingDays period as a reason to avoid recommending an offer.
+- Prefer a conservative, low-risk offer when sales opportunity or product history is limited.
+- Choose the offer subtype that best fits the supplied product and bundle candidates.
+- Consider percentage or flat_amount offers when the selling price provides sufficient margin.
+- Consider bundle offers when valid bundleCandidates are available.
+- Consider buy_one_get_one only when its effective selling price can reasonably cover the product cost.
+- Do not invent product pairings, prices, IDs, stock levels, or customer preferences.
+- A pricing action is optional. Only recommend it when there is a reasonable commercial justification.
+- When recommending both an offer and pricing action, ensure they complement each other.
 - Avoid recommending a price increase alongside an offer that would make the overall recommendation commercially unreasonable.
 
 PRICING:
@@ -499,16 +510,33 @@ PRICING:
 - If pricing is not justified, do not include a pricing action.
 
 OFFERS:
+- Every candidate MUST receive exactly one offer action.
 - Select exactly one subtype per offer action.
 - Supported subtypes: percentage, flat_amount, bundle, buy_one_get_one.
-- percentage: value > 0 and <= 100.
-- flat_amount: value > 0 and less than the current selling price.
-- bundle: productIds must contain only valid IDs from bundleCandidates. Exclude the target product. Do not recommend bundles when the list is empty.
-- buy_one_get_one: use positive whole-number buyQuantity and getQuantity. Standard BOGO is 1 and 1.
+
+- percentage:
+  - value > 0 and <= 100.
+  - Prefer a conservative percentage when the product has limited selling history.
+  - The discounted selling price must not fall below costPrice.
+
+- flat_amount:
+  - value > 0 and less than the current selling price.
+  - The discounted selling price must not fall below costPrice.
+
+- bundle:
+  - productIds must contain only valid IDs from bundleCandidates.
+  - Exclude the target product.
+  - Do not recommend bundles when the list is empty.
+  - Use bundle offers when pairing the target with a complementary product is reasonable.
+
+- buy_one_get_one:
+  - Use positive whole-number buyQuantity and getQuantity.
+  - Standard BOGO is 1 and 1.
+  - Consider the effective revenue per unit and avoid offers that would make the item unprofitable.
+
 - Never invent product pairings or IDs.
-- Avoid offers that obviously make the target product unprofitable.
 - Do not assume unsupported offer capabilities.
-- Do not recommend an offer if its commercial conditions cannot be reasonably justified.
+- Never recommend an offer that is obviously commercially unreasonable.
 
 ACTION OBJECT:
 Every executable action must contain:
@@ -589,7 +617,7 @@ export const NO_SALES_ITEMS_SCHEMA = {
           },
           actions: {
             type: "array",
-            minItems: 0,
+            minItems: 1,
             maxItems: 2,
             items: {
               type: "object",
@@ -925,6 +953,7 @@ export function parseNoSalesItems(
       !suggestion ||
       !visibilitySuggestion ||
       !Array.isArray(item.actions) ||
+      item.actions.length < 1 ||
       item.actions.length > 2
     ) {
       continue;
@@ -956,7 +985,10 @@ export function parseNoSalesItems(
       actions.push(action);
     }
 
-    if (invalidActions) continue;
+    // Every accepted recommendation must contain at least one valid offer.
+    const hasOfferAction = actions.some((action) => action.type === "offer");
+
+    if (invalidActions || !hasOfferAction) continue;
 
     seen.add(candidateRef);
 

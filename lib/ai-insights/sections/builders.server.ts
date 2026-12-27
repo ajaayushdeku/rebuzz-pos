@@ -13,6 +13,7 @@ import {
   fetchReportBills,
   fetchSalesRows,
   fetchSalesRowsByWindow,
+  fetchTopItemsDailySales,
 } from "@/lib/ai-insights/sections/posData.server";
 import {
   HOUR_PLAYBOOK_PROMPT,
@@ -843,14 +844,12 @@ const staffing: SectionBuilder = async ({ token, period, windows }) => {
  * list. The AI only generates strategies for the requested batch.
  */
 const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
-  const [currentRows, previousRows, dailySales, menu, currency] =
-    await Promise.all([
-      fetchSalesRows(token, windows.current),
-      fetchSalesRows(token, windows.previous),
-      fetchDailyProductSales(token, windows.current),
-      fetchMenu(token),
-      currencySymbol(),
-    ]);
+  const [currentRows, previousRows, menu, currency] = await Promise.all([
+    fetchSalesRows(token, windows.current),
+    fetchSalesRows(token, windows.previous),
+    fetchMenu(token),
+    currencySymbol(),
+  ]);
 
   // Rank all products first. Ranking is entirely system-controlled.
   const rankedItems = rankTopItems(currentRows, menu);
@@ -869,6 +868,13 @@ const topItems: SectionBuilder = async ({ token, period, windows, batch }) => {
       },
     };
   }
+
+  // Fetch daily history only for the top-ranked products.
+  const dailySales = await fetchTopItemsDailySales(
+    token,
+    rankedItems,
+    windows.current,
+  );
 
   // Calculate analytics for EVERY ranked product, not just this batch.
   const analytics = buildTopItemsAnalytics({

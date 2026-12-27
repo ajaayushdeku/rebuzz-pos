@@ -19,7 +19,7 @@ import {
   UsersRound,
   UtensilsCrossed,
   type LucideIcon,
-  Ban,
+  PackageX,
 } from "lucide-react";
 
 import { FilterSelect } from "@/components/ui/FilterSelect";
@@ -35,7 +35,7 @@ const SECTION_FILTERS: {
   { id: "retention", label: "Retention", icon: HeartHandshake },
   { id: "menu-suggestions", label: "Menu", icon: UtensilsCrossed },
   { id: "slow-items", label: "Slow Items", icon: PackageSearch },
-  { id: "no-sales-items", label: "No Sales Items", icon: Ban },
+  { id: "no-sales-items", label: "No Sales Items", icon: PackageX },
   { id: "pricing", label: "Pricing", icon: Tags },
   { id: "hour-playbook", label: "Hourly", icon: Clock },
   { id: "sales-recommendations", label: "Sales", icon: BarChart3 },
@@ -65,9 +65,9 @@ const FILTER_ACCENTS: Record<string, { active: string; inactive: string }> = {
   },
   "no-sales-items": {
     active:
-      "border-slate-600 bg-slate-600 text-white dark:border-slate-400 dark:bg-slate-600",
+      "border-fuchsia-600 bg-fuchsia-600 text-white dark:border-fuchsia-400 dark:bg-fuchsia-600",
     inactive:
-      "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-500/20 dark:bg-slate-500/10 dark:text-slate-400 dark:hover:bg-slate-500/15",
+      "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-600 hover:bg-fuchsia-100 dark:border-fuchsia-500/20 dark:bg-fuchsia-500/10 dark:text-fuchsia-400 dark:hover:bg-fuchsia-500/15",
   },
   pricing: {
     active:

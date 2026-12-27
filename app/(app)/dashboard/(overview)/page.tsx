@@ -55,7 +55,7 @@ const Page = async ({
 
   const hasCustomDates = !!startDate && !!endDate;
   // When custom dates are active, clear the range preset
-  const effectiveRange = hasCustomDates ? "" : range;
+  // const effectiveRange = hasCustomDates ? "" : range;
 
   return (
     <>

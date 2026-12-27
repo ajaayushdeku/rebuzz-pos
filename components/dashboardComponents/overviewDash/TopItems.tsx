@@ -112,16 +112,15 @@ const TopItems = ({ topProducts }: TopProductProps) => {
   return (
     <ChartCard
       icon={Trophy}
-      // Amber, as before: Tailwind's amber-600 / amber-200 / amber-50.
       iconColor="#d97706"
       iconBorder="#fde68a"
       iconBg="#fffbeb"
-      title="Top 3 Items Today"
+      title="Top 3 Performing Items"
       info={{
         heading: "How items are ranked",
-        body: "Today's top three products are ranked using a weighted performance score: net profit (45%), units sold (35%), and total revenue (20%). A higher score indicates stronger overall performance. Revenue and profit are shown separately.",
+        body: "The top three items for the selected date range are ranked using a weighted performance score: net profit (45%), units sold (35%), and total revenue (20%). A higher score indicates stronger overall performance. Revenue and profit are shown separately.",
       }}
-      subtitle="Today's session best 3 performers based on sales, revenue & profit"
+      subtitle="Top 3 items based on sales, revenue & profit for the selected date range"
       className="flex-1"
     >
       {/* Body */}

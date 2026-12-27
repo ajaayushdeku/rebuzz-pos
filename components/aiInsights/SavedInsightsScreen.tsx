@@ -20,6 +20,7 @@ import {
   ChartNoAxesCombined,
   Users,
   Trophy,
+  PackageX,
   // GitBranch,
   // Layers,
 } from "lucide-react";
@@ -82,6 +83,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   retention: HeartHandshake,
   "menu-suggestions": UtensilsCrossed,
   "slow-items": PackageSearch,
+  "no-sales-items": PackageX,
   pricing: Tags,
   "hour-playbook": Clock,
   "sales-recommendations": ChartNoAxesCombined,
@@ -93,6 +95,7 @@ const SAVED_INSIGHT_SECTIONS = [
   "retention",
   "menu-suggestions",
   "slow-items",
+  "no-sales-items",
   "pricing",
   "hour-playbook",
   "sales-recommendations",

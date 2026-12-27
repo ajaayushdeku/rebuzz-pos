@@ -47,7 +47,6 @@ export const POST = async (request: Request) => {
     formData.append("usesStocks", String(usesStocks));
     formData.append("showInOrdering", str("showInOrdering", "false"));
     formData.append("orderingPrice", str("orderingPrice", "0"));
-    formData.append("showInOrdering", str("showInOrdering", "false"));
     formData.append("isAiImageEnabled", str("isAiImageEnabled", "false"));
     formData.append(
       "isUnsplashImageEnabled",

@@ -307,6 +307,7 @@ interface ProductFormModalProps {
   onSuccess?: (product: Product) => void;
   limitReached?: boolean;
 }
+const normalizeProductName = (name: string) => name.trim().replace(/\s+/g, " ");
 
 export default function ProductFormModal({
   open,
@@ -488,7 +489,9 @@ export default function ProductFormModal({
    */
   const validate = (): { ok: boolean; step?: Step } => {
     const e: FormErrors = {};
-    if (!form.name.trim()) e.name = "Product name is required.";
+    if (!normalizeProductName(form.name)) {
+      e.name = "Product name is required.";
+    }
     if ((form.price ?? 0) < 0) e.price = "Price cannot be negative.";
     if ((form.costPrice ?? 0) < 0)
       e.costPrice = "Cost price cannot be negative.";
@@ -540,7 +543,7 @@ export default function ProductFormModal({
   };
 
   const handleGenerateDescription = async () => {
-    const productName = form.name.trim();
+    const productName = normalizeProductName(form.name);
 
     if (!productName) {
       toast.error("Enter a product name first.");
@@ -583,6 +586,8 @@ export default function ProductFormModal({
       if (check.step) setStep(check.step);
       return;
     }
+
+    const productName = normalizeProductName(form.name);
 
     // If user is creating a new category inline, create it first
     let categoryId = form.categoryId;
@@ -697,7 +702,7 @@ export default function ProductFormModal({
         await updateMutation.mutateAsync({
           productId: product.id,
           fields: {
-            name: form.name,
+            name: productName,
             price: parentPrice,
             costPrice: parentCostPrice,
             description: form.description,
@@ -743,7 +748,7 @@ export default function ProductFormModal({
         onClose();
       } else {
         const payload: Record<string, unknown> = {
-          name: form.name,
+          name: productName,
           price: parentPrice,
           costPrice: parentCostPrice,
           description: form.description,
