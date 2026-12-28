@@ -17,25 +17,14 @@ import { formatCurrencySymbolOnly } from "@/utils/helper";
 import { useUpdateProduct } from "@/hooks/useProducts";
 import { useProductsList } from "@/hooks/useProductsList";
 
-import type { PeriodKind } from "@/services/apiPeriodInsights.client";
-import { completeSlowItemAction } from "@/services/apiAiInsights.client";
-
 interface ApplySlowItemDiscountDialogProps {
   open: boolean;
   productId: string;
   productName: string;
   discountId: string;
-
-  kind: PeriodKind;
-  periodId: string;
-  promptVersion: string;
-  suggestionId: string;
-
   onClose: () => void;
   onApplied?: () => void;
-
-  // Allows another recommendation type to provide its own completion logic.
-  onSaveCompletion?: () => Promise<void>;
+  onSaveCompletion: () => Promise<void>;
 }
 
 export default function ApplySlowItemDiscountDialog({
@@ -43,10 +32,6 @@ export default function ApplySlowItemDiscountDialog({
   productId,
   productName,
   discountId,
-  kind,
-  periodId,
-  promptVersion,
-  suggestionId,
   onClose,
   onApplied,
   onSaveCompletion,
@@ -67,27 +52,30 @@ export default function ApplySlowItemDiscountDialog({
   const {
     data: discounts = [],
     isLoading: isDiscountsLoading,
-    isFetching: isDiscountsFetching,
     isError: isDiscountsError,
   } = useDiscounts();
 
   const updateProductMutation = useUpdateProduct();
 
-  // console.log("All Discount list:", discounts);
-  // console.log("Matching Discount Id:", discountId);
-
-  const product = products.find((item) => item.id === productId);
-  const discount = discounts.find((item) => item._id === discountId);
-
-  const existingDiscountIds = product?.discounts ?? [];
-  const alreadyApplied = existingDiscountIds.includes(discountId);
-
-  const otherAppliedDiscounts = discounts.filter(
-    (item) => existingDiscountIds.includes(item._id) && item._id !== discountId,
+  const product = products.find(
+    (item) => String(item.id) === String(productId),
   );
 
-  const isLoading =
-    isProductsLoading || isDiscountsLoading || isDiscountsFetching;
+  const discount = discounts.find(
+    (item) => String(item._id) === String(discountId),
+  );
+
+  const existingDiscountIds = (product?.discounts ?? []).map(String);
+
+  const alreadyApplied = existingDiscountIds.includes(String(discountId));
+
+  const otherAppliedDiscounts = discounts.filter(
+    (item) =>
+      existingDiscountIds.includes(String(item._id)) &&
+      String(item._id) !== String(discountId),
+  );
+
+  const isLoading = isProductsLoading || isDiscountsLoading;
 
   const isLoadingError = isProductsError || isDiscountsError;
 
@@ -100,7 +88,7 @@ export default function ApplySlowItemDiscountDialog({
     setCompletionWarning("");
     setIsSavingCompletion(false);
     setPosActionSucceeded(false);
-  }, [open, productId, discountId, suggestionId]);
+  }, [open, productId, discountId]);
 
   const formatDiscountValue = (item: (typeof discounts)[number]) => {
     if (item.type === "percentage") {
@@ -111,30 +99,22 @@ export default function ApplySlowItemDiscountDialog({
   };
 
   /**
-   * Save the completed suggestion separately from the product update.
-   * This function can also be retried without applying the discount again.
+   * Save the AI Insights completion separately.
+   *
+   * This can be retried without applying the discount again
+   * if the POS action has already succeeded.
    */
   const saveCompletion = async () => {
+    if (isSavingCompletion) return;
+
     setCompletionWarning("");
     setIsSavingCompletion(true);
 
-    try {
-      if (onSaveCompletion) {
-        await onSaveCompletion();
-      } else {
-        await completeSlowItemAction({
-          kind,
-          id: periodId,
-          promptVersion,
-          suggestionId,
-          actionType: "discount-applied",
-          productId,
-          discountId,
-        });
-      }
+    let succeeded = false;
 
-      onApplied?.();
-      onClose();
+    try {
+      await onSaveCompletion();
+      succeeded = true;
     } catch {
       setCompletionWarning(
         "The discount was applied successfully, but we couldn't save this action to AI Insights. You can retry saving it.",
@@ -142,6 +122,11 @@ export default function ApplySlowItemDiscountDialog({
     } finally {
       setIsSavingCompletion(false);
     }
+
+    if (!succeeded) return;
+
+    onApplied?.();
+    onClose();
   };
 
   const handleApply = async () => {
@@ -149,17 +134,18 @@ export default function ApplySlowItemDiscountDialog({
 
     setApplyError("");
 
-    // The POS action has already succeeded, or the discount is already
-    // attached. Only save the completion record; do not update the product.
+    // The discount is already attached, or the POS update
+    // succeeded previously. Only save AI Insights completion.
     if (posActionSucceeded || alreadyApplied) {
       await saveCompletion();
       return;
     }
 
     const updatedDiscountIds = Array.from(
-      new Set([...existingDiscountIds, discountId]),
+      new Set([...existingDiscountIds, String(discountId)]),
     );
 
+    // Step 1: Apply the discount to the POS product.
     try {
       await updateProductMutation.mutateAsync({
         productId: product.id,
@@ -168,17 +154,19 @@ export default function ApplySlowItemDiscountDialog({
           discountType: "applyEverytime",
         },
       });
-
-      // From this point onward, the POS action has succeeded.
-      setPosActionSucceeded(true);
-
-      // Persist the AI Insights completion separately.
-      await saveCompletion();
     } catch {
       setApplyError(
         "The discount couldn't be applied to this product. Please try again.",
       );
+      return;
     }
+
+    // Step 2: Remember that the POS action succeeded.
+    // A completion retry must never apply the discount again.
+    setPosActionSucceeded(true);
+
+    // Step 3: Save the AI Insights completion separately.
+    await saveCompletion();
   };
 
   const handleClose = () => {
@@ -371,8 +359,10 @@ export default function ApplySlowItemDiscountDialog({
         {completionWarning && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
+
             <div className="min-w-0">
               <p>{completionWarning}</p>
+
               <p className="mt-1 opacity-80">
                 Retrying will only save the AI Insights status. It will not
                 apply the discount again.

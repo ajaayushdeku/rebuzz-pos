@@ -1,546 +1,8 @@
-// /**
-//  * Slow Item Insights on the AI Insights page.
-//  *
-//  * The app decides which items are slow and why, from the sales report and the
-//  * menu; the model only writes what to do about them. Every figure on a card —
-//  * the "-27%", the "8/week", the stock tied up — is worked out here, and the
-//  * model's answer is joined back onto these facts by reference, so it cannot
-//  * rename an item or quote a number that was not given.
-//  *
-//  * Pure functions only, so all of it can be tested without a session.
-//  */
-
-// import {
-//   formatMoney,
-//   SECTION_WINDOW_DAYS,
-//   changePct,
-//   emojiOr,
-//   menuMarginPct,
-//   perWeek,
-//   productMatcher,
-//   salesByProduct,
-//   textOr,
-//   whole,
-//   type AiSectionResult,
-//   type MenuProduct,
-//   type SalesByItemRow,
-//   type SalesWindows,
-// } from "./shared";
-
-// /** Part of the cache key: bump when the prompt or the facts change. */
-// export const SLOW_ITEMS_VERSION = "v5";
-
-// // ── Facts ─────────────────────────────────────────────────────────────────
-
-// /** Why the app flagged an item. */
-// export type SlowKind = "drop" | "no-sales" | "low";
-
-// export interface SlowCandidate {
-//   /** Short id the model answers with, taken from the product id. */
-//   ref: string;
-//   productId: string;
-//   name: string;
-//   category: string | null;
-//   kind: SlowKind;
-//   price: number;
-//   costPrice: number;
-//   marginPct: number | null;
-//   units: number;
-//   previousUnits: number;
-//   sales: number;
-//   previousSales: number;
-//   /** Change in units sold. Null when nothing sold in the previous window. */
-//   unitsChangePct: number | null;
-//   perWeek: number;
-//   stock: number | null;
-//   /** Stock on hand at cost price, when both are known. */
-//   stockValue: number | null;
-//   description: string;
-// }
-
-// export interface SlowItemsFacts {
-//   windows: SalesWindows;
-//   menuSize: number;
-//   totalUnits: number;
-//   /** Items the slow ones could be paired with. */
-//   bestSellers: {
-//     name: string;
-//     units: number;
-//     perWeek: number;
-//     price: number;
-//   }[];
-//   candidates: SlowCandidate[];
-// }
-
-// /** An item needs this many sales before, for a fall to mean anything. */
-// const MIN_PREVIOUS_UNITS = 5;
-// /** A fall in units at least this steep. */
-// const DROP_PCT = -30;
-// /** A low seller: under this share of all units sold… */
-// const LOW_SHARE_PCT = 3;
-// /** …and under this many a week. */
-// const LOW_PER_WEEK = 3;
-
-// const MAX_CANDIDATES = 6;
-// const MAX_PER_KIND = 3;
-// const BEST_SELLERS = 5;
-
-// /**
-//  * Refs the model answers with, taken from the product ids.
-//  *
-//  * Not "s1, s2…" by position. The answer is cached for the day while sales keep
-//  * coming in, and positions shift as they do: the cached answer for "s1" would
-//  * then be joined onto whichever item was first by the evening — advice about
-//  * one item printed under another's name. A ref from the id always means the
-//  * same product. The last six characters are enough to tell a menu apart, and
-//  * the full id is used for any that collide.
-//  */
-// function stableRefs(productIds: string[]): string[] {
-//   const short = productIds.map((id) => `p${id.slice(-6)}`);
-//   return short.map((ref, i) =>
-//     short.indexOf(ref) === short.lastIndexOf(ref) ? ref : `p${productIds[i]}`,
-//   );
-// }
-
-// export function buildSlowItemsFacts(
-//   menu: MenuProduct[],
-//   current: SalesByItemRow[],
-//   previous: SalesByItemRow[],
-//   windows: SalesWindows,
-// ): SlowItemsFacts {
-//   const match = productMatcher(menu);
-//   const now = salesByProduct(current, match);
-//   const before = salesByProduct(previous, match);
-
-//   const totalUnits = [...now.values()].reduce((sum, s) => sum + s.units, 0);
-
-//   // Only what a customer can order today. An item switched off, or with no
-//   // price, is not a slow seller — it is not for sale.
-//   const onMenu = menu.filter((p) => p.isAvailable && p.price > 0);
-
-//   const drops: SlowCandidate[] = [];
-//   const noSales: SlowCandidate[] = [];
-//   const lows: SlowCandidate[] = [];
-
-//   for (const product of onMenu) {
-//     const cur = now.get(product.id) ?? { units: 0, sales: 0 };
-//     const prev = before.get(product.id) ?? { units: 0, sales: 0 };
-//     const unitsChange = changePct(cur.units, prev.units);
-//     const sharePct = totalUnits > 0 ? (cur.units / totalUnits) * 100 : 0;
-
-//     const kind: SlowKind | null =
-//       cur.units === 0
-//         ? "no-sales"
-//         : prev.units >= MIN_PREVIOUS_UNITS &&
-//             unitsChange !== null &&
-//             unitsChange <= DROP_PCT
-//           ? "drop"
-//           : sharePct < LOW_SHARE_PCT && perWeek(cur.units) < LOW_PER_WEEK
-//             ? "low"
-//             : null;
-
-//     if (!kind) continue;
-
-//     const candidate: SlowCandidate = {
-//       ref: "",
-//       productId: product.id,
-//       name: product.name,
-//       category: product.categoryName,
-//       kind,
-//       price: product.price,
-//       costPrice: product.costPrice,
-//       marginPct: menuMarginPct(product),
-//       units: cur.units,
-//       previousUnits: prev.units,
-//       sales: cur.sales,
-//       previousSales: prev.sales,
-//       unitsChangePct: unitsChange,
-//       perWeek: perWeek(cur.units),
-//       stock: product.stock,
-//       stockValue:
-//         product.stock !== null && product.stock > 0 && product.costPrice > 0
-//           ? product.stock * product.costPrice
-//           : null,
-//       description: product.description,
-//     };
-
-//     if (kind === "drop") drops.push(candidate);
-//     else if (kind === "no-sales") noSales.push(candidate);
-//     else lows.push(candidate);
-//   }
-
-//   // Worst first within each kind: the most sales lost, the most that used to
-//   // sell or the most money sitting on the shelf, the fewest sold.
-//   drops.sort((a, b) => b.previousSales - b.sales - (a.previousSales - a.sales));
-
-//   noSales.sort(
-//     (a, b) =>
-//       b.previousSales - a.previousSales ||
-//       (b.stockValue ?? 0) - (a.stockValue ?? 0),
-//   );
-
-//   lows.sort((a, b) => a.units - b.units);
-
-//   // A mix rather than one kind filling the list: three falls, three items
-//   // nobody ordered, then the quietest sellers, topped up from what is left.
-//   const picked = [
-//     ...drops.slice(0, MAX_PER_KIND),
-//     ...noSales.slice(0, MAX_PER_KIND),
-//   ];
-
-//   for (const rest of [
-//     lows,
-//     drops.slice(MAX_PER_KIND),
-//     noSales.slice(MAX_PER_KIND),
-//   ]) {
-//     for (const c of rest) {
-//       if (picked.length >= MAX_CANDIDATES) break;
-//       picked.push(c);
-//     }
-//   }
-
-//   const chosen = picked.slice(0, MAX_CANDIDATES);
-//   const refs = stableRefs(chosen.map((c) => c.productId));
-//   const candidates = chosen.map((c, i) => ({ ...c, ref: refs[i] }));
-
-//   const bestSellers = onMenu
-//     .map((p) => ({ p, units: now.get(p.id)?.units ?? 0 }))
-//     .filter(({ units }) => units > 0)
-//     .sort((a, b) => b.units - a.units)
-//     .slice(0, BEST_SELLERS)
-//     .map(({ p, units }) => ({
-//       name: p.name,
-//       units,
-//       perWeek: perWeek(units),
-//       price: p.price,
-//     }));
-
-//   return {
-//     windows,
-//     menuSize: onMenu.length,
-//     totalUnits,
-//     bestSellers,
-//     candidates,
-//   };
-// }
-
-// // ── Briefing ──────────────────────────────────────────────────────────────
-
-// export function slowItemsBriefing(
-//   facts: SlowItemsFacts,
-//   currencySymbol: string,
-// ): string {
-//   const money = (value: number) => formatMoney(currencySymbol, value);
-//   const { current, previous } = facts.windows;
-
-//   const finding = (c: SlowCandidate) => {
-//     if (c.kind === "no-sales") {
-//       return c.previousUnits > 0
-//         ? `no sales in the last ${SECTION_WINDOW_DAYS} days (${whole(c.previousUnits)} sold in the ${SECTION_WINDOW_DAYS} before)`
-//         : `no sales in the last ${SECTION_WINDOW_DAYS * 2} days`;
-//     }
-
-//     if (c.kind === "drop") {
-//       return `sales fell from ${perWeek(c.previousUnits)} a week to ${c.perWeek} a week (${whole(c.previousUnits)} sold in the ${SECTION_WINDOW_DAYS} days before, ${whole(c.units)} in the last ${SECTION_WINDOW_DAYS}), down ${dropPct(c)}%`;
-//     }
-
-//     return `low seller: ${whole(c.units)} sold, ${c.perWeek} a week`;
-//   };
-
-//   const lines = [
-//     `Window: last ${SECTION_WINDOW_DAYS} days, ${current.startDate} to ${current.endDate}. Compared with ${previous.startDate} to ${previous.endDate}.`,
-//     `Prices are menu prices before tax, in ${currencySymbol}.`,
-//     `Menu: ${facts.menuSize} items for sale. ${whole(facts.totalUnits)} units sold in the window.`,
-//     "",
-//     "Best sellers (possible pairings):",
-//     ...(facts.bestSellers.length > 0
-//       ? facts.bestSellers.map(
-//           (b) =>
-//             `- ${b.name}: ${whole(b.units)} sold, ${b.perWeek} a week, price ${money(b.price)}`,
-//         )
-//       : ["- none"]),
-//     "",
-//     "Slow items (ref · item · what the app found · price and margin · stock · menu description):",
-//     ...facts.candidates.map((c) => {
-//       const parts = [
-//         `${c.ref} · ${c.name}${c.category ? ` [${c.category}]` : ""}`,
-//         finding(c),
-//         c.marginPct === null
-//           ? `price ${money(c.price)}, margin unknown (no cost price)`
-//           : `price ${money(c.price)}, cost ${money(c.costPrice)}, margin ${c.marginPct}%`,
-//       ];
-
-//       if (c.stock !== null) {
-//         parts.push(
-//           c.stockValue !== null
-//             ? `${whole(c.stock)} in stock (${money(c.stockValue)} at cost)`
-//             : `${whole(c.stock)} in stock`,
-//         );
-//       }
-
-//       if (c.description) parts.push(`"${c.description.slice(0, 80)}"`);
-
-//       return `- ${parts.join(" · ")}`;
-//     }),
-//   ];
-
-//   return lines.join("\n");
-// }
-
-// // ── Instructions and answer format ────────────────────────────────────────
-
-// export const SLOW_ITEMS_PROMPT = `You advise the owner of a small shop, café or restaurant in Nepal that uses the Rebuzz POS. The app has already found the menu items that are selling slowly, with the facts for each. Write practical, realistic advice for the ones worth acting on.
-
-// Return at most 4 items, the ones where acting matters most first. Leave out an item when you have nothing useful to say about it.
-
-// For each item:
-// - ref: the item's ref exactly as given, e.g. p3caea5. Only refs from the list.
-// - icon: one emoji that fits the item.
-// - description: one short sentence explaining the problem, under 140 characters.
-// - solution: ONE clear, practical main recommendation. This is the primary action the owner should take. Keep it under 140 characters.
-// - tips: two or three small, supporting tips that help the owner carry out or improve the main solution. Each must be a short sentence under 100 characters.
-// - move: where the owner goes to carry out the main solution — "discount" (percentage or flat Rs offer), "freebie" (free item or buy-one-get-one offer), "reprice" (permanent menu price change), or "rework" (change the recipe or presentation).
-// - action: a short button label for setting up the main solution, under 30 characters.
-
-// Important distinction between solution and tips:
-// - The solution is the ONE main recommendation. It must match the selected move and be something the owner can act on.
-// - Tips are minor supporting improvements, NOT alternative solutions.
-// - Tips should help make the main solution more effective, easier to notice, or easier for customers to try.
-// - Good tips include improving menu visibility, displaying the offer, mentioning it to customers, checking presentation, keeping the item fresh, or asking customers for feedback.
-// - Do not put another discount, freebie, price change, recipe change, or major promotion in tips.
-// - Do not repeat the solution in different words in tips.
-// - Do not make tips sound like additional tasks that require significant time, money, or operational changes.
-// - Keep tips specific to the item and the chosen solution. Avoid generic advice.
-
-// Rules:
-// - Use only the facts given. Never invent numbers, items, sales forecasts or ingredients the facts do not mention.
-// - Only pair an item with a best seller listed in the facts, named exactly as written.
-// - A "discount" or a "freebie" is carried out in the app's offer builder, which makes four kinds of offer and no others: a percentage off, a flat Rs amount off, buy-one-get-one, and a free item. The main solution must be one of those. Never suggest a combo price, set menu, bundle SKU, loyalty multiplier or meal deal.
-// - "reprice" is a permanent change to the menu price. Use "discount" when the price reduction should run temporarily.
-// - When you say sales fell, give both sides in the same unit, then the percent: "fell from 94 a week to 6 a week (down 94%)", using the figures given.
-// - When a lot of stock is sitting unsold, say how much money is tied up.
-// - When the margin is unknown, do not judge the margin.
-// - Plain words for a busy owner. No markdown. The only emoji goes in icon.
-// - Never recommend removing an item from the menu. Do not use "remove" as the move.
-// - Prefer a discount for slow-selling items when a suitable offer makes sense. Use a freebie only when pairing it with a listed best seller is practical.
-// - Do not recommend a permanent price increase or price reduction without a clear reason supported by the supplied facts.
-// - If the facts do not support a specific main action, leave the item out rather than inventing an offer.
-// - The action button label must describe the main solution, not one of the supporting tips.`;
-
-// export const SLOW_ITEMS_SCHEMA = {
-//   type: "object",
-//   properties: {
-//     items: {
-//       type: "array",
-//       items: {
-//         type: "object",
-//         properties: {
-//           ref: { type: "string" },
-//           icon: { type: "string" },
-//           description: { type: "string" },
-//           solution: { type: "string" },
-//           tips: {
-//             type: "array",
-//             items: { type: "string" },
-//             minItems: 2,
-//             maxItems: 3,
-//           },
-//           move: {
-//             type: "string",
-//             enum: ["discount", "freebie", "reprice", "rework"],
-//           },
-//           action: { type: "string" },
-//         },
-//         required: [
-//           "ref",
-//           "icon",
-//           "description",
-//           "solution",
-//           "tips",
-//           "move",
-//           "action",
-//         ],
-//       },
-//     },
-//   },
-//   required: ["items"],
-// } as const;
-
-// // ── Answer ────────────────────────────────────────────────────────────────
-
-// export type SlowItemMove =
-//   | "discount"
-//   | "freebie"
-//   | "reprice"
-//   | "rework"
-//   | "remove";
-
-// const MOVES: readonly SlowItemMove[] = [
-//   "discount",
-//   "freebie",
-//   "reprice",
-//   "rework",
-//   "remove",
-// ];
-
-// /**
-//  * Moves that answers stored before v4 still carry.
-//  *
-//  * Translated rather than rejected: `parseSlowItems` drops an entry whose move it
-//  * does not recognise, so without this a card the owner had already read would
-//  * blank out when the page was reopened. The intent maps cleanly — pairing with
-//  * a best seller is a free-item offer, and pushing an item is a discount.
-//  */
-// const LEGACY_MOVES: Readonly<Record<string, SlowItemMove>> = {
-//   bundle: "freebie",
-//   promote: "discount",
-// };
-
-// export interface SlowItemInsight {
-//   id: string;
-//   productId: string;
-//   icon: string;
-//   name: string;
-//   kind: SlowKind;
-//   signal: string;
-//   context: string;
-//   description: string;
-//   solution: string;
-//   tips: string[];
-//   action: string;
-//   move: SlowItemMove;
-
-//   status?: "active" | "dismissed" | "applied";
-//   actionType?: "discount-applied" | "freebie-created";
-// }
-
-// const MAX_ITEMS = 4;
-
-// function weekly(value: number): string {
-//   return value < 1 ? "under 1/week" : `${value}/week`;
-// }
-
-// function dropPct(c: SlowCandidate): number {
-//   return Math.round(Math.abs(c.unitsChangePct ?? 0));
-// }
-
-// function weeklyChange(before: number, now: number): string {
-//   const side = (value: number) => (value < 1 ? "<1" : `${value}`);
-//   return `${side(before)} → ${side(now)}/week`;
-// }
-
-// function signalFor(c: SlowCandidate): { signal: string; context: string } {
-//   if (c.kind === "drop") {
-//     return {
-//       signal: `-${dropPct(c)}%`,
-//       context: weeklyChange(perWeek(c.previousUnits), c.perWeek),
-//     };
-//   }
-
-//   if (c.kind === "no-sales") {
-//     return {
-//       signal: "No sales",
-//       context:
-//         c.previousUnits > 0
-//           ? `${whole(c.previousUnits)} sold the month before`
-//           : `None in ${SECTION_WINDOW_DAYS * 2} days`,
-//     };
-//   }
-
-//   return { signal: "Low seller", context: weekly(c.perWeek) };
-// }
-
-// /**
-//  * The model's answer joined back onto the app's facts.
-//  *
-//  * Entries are matched by ref so the model cannot rename a product or attach
-//  * advice to a different product. Duplicate or unknown refs are discarded.
-//  */
-// const MAX_TIPS = 3;
-
-// export function parseSlowItems(
-//   value: unknown,
-//   candidates: SlowCandidate[],
-//   idPrefix: string,
-// ): SlowItemInsight[] {
-//   const list = (value as { items?: unknown } | null)?.items;
-//   if (!Array.isArray(list)) return [];
-
-//   const byRef = new Map(candidates.map((c) => [c.ref, c]));
-//   const seen = new Set<string>();
-//   const out: SlowItemInsight[] = [];
-
-//   for (const entry of list) {
-//     const e = (entry ?? {}) as Record<string, unknown>;
-//     const ref = typeof e.ref === "string" ? e.ref.trim() : "";
-//     const candidate = byRef.get(ref);
-
-//     if (!candidate || seen.has(ref)) continue;
-
-//     const description = textOr(e.description, 220);
-//     const solution = textOr(e.solution, 220);
-
-//     // Accept both the current `tips` array and the older singular `tip` shape.
-//     const rawTips = Array.isArray(e.tips) ? e.tips : [e.tip];
-
-//     const tips = rawTips
-//       .map((tip) => textOr(tip, 180))
-//       .filter((tip): tip is string => Boolean(tip))
-//       .slice(0, MAX_TIPS);
-
-//     const action = textOr(e.action, 40);
-//     const rawMove = typeof e.move === "string" ? e.move.trim() : "";
-
-//     const move = MOVES.includes(rawMove as SlowItemMove)
-//       ? (rawMove as SlowItemMove)
-//       : (LEGACY_MOVES[rawMove] ?? null);
-
-//     if (!description || !solution || tips.length === 0 || !action || !move) {
-//       continue;
-//     }
-
-//     seen.add(ref);
-
-//     out.push({
-//       id: `${idPrefix}-${ref}`,
-//       productId: candidate.productId,
-//       icon: emojiOr(e.icon, "🍽️"),
-//       name: candidate.name,
-//       kind: candidate.kind,
-//       ...signalFor(candidate),
-//       description,
-//       solution,
-//       tips,
-//       action,
-//       move,
-//     });
-
-//     if (out.length >= MAX_ITEMS) break;
-//   }
-
-//   return out;
-// }
-
-// export type SlowItemsResult = AiSectionResult<SlowItemInsight>;
-
-/**
- * Slow Item Insights on the AI Insights page.
- *
- * Normal products are analyzed at product level.
- * Products with variants are analyzed at individual variant level.
- *
- * Sales rows are matched to variants using itemName and the variant's
- * optionValues. The main POS backend and salesByItem API remain unchanged.
- *
- * The app calculates all figures. The model only recommends what to do.
- */
-
 import {
   formatMoney,
   SECTION_WINDOW_DAYS,
   changePct,
   emojiOr,
-  menuMarginPct,
   perWeek,
   productMatcher,
   salesByProduct,
@@ -553,11 +15,49 @@ import {
 } from "./shared";
 
 /** Part of the cache key: bump when the prompt or the facts change. */
-export const SLOW_ITEMS_VERSION = "v6";
+export const SLOW_ITEMS_VERSION = "v7";
 
 // ── Facts ─────────────────────────────────────────────────────────────────
 
 export type SlowKind = "drop" | "no-sales" | "low";
+
+export type SlowDiscountType = "percentage" | "flat";
+
+export interface SlowDiscountRecommendation {
+  type: SlowDiscountType;
+  value: number;
+}
+
+export type SlowActionType = "pricing" | "offer" | "discount";
+export type SlowExecutableActionType = SlowActionType;
+
+export type SlowOfferType =
+  | "percentage"
+  | "flat_amount"
+  | "bundle"
+  | "buy_one_get_one"
+  | "free_item";
+
+export interface SlowItemAction {
+  actionId: "primary" | "secondary";
+  type: SlowExecutableActionType;
+  status?: "pending" | "completed";
+
+  /** Used only by pricing actions. */
+  suggestedPrice: number | null;
+
+  /** Used only by offer actions. */
+  offer: {
+    type: SlowOfferType;
+    value: number | null;
+    productIds: string[];
+    buyQuantity: number | null;
+    getQuantity: number | null;
+  } | null;
+
+  /** Used only by direct discount actions. */
+  discount: SlowDiscountRecommendation | null;
+}
 
 export interface SlowCandidate {
   /** Stable reference used by the model. */
@@ -590,12 +90,16 @@ export interface SlowItemsFacts {
   windows: SalesWindows;
   menuSize: number;
   totalUnits: number;
+
+  /** Regular products only; these can safely be used as offer pairings. */
   bestSellers: {
+    productId: string;
     name: string;
     units: number;
     perWeek: number;
     price: number;
   }[];
+
   candidates: SlowCandidate[];
 }
 
@@ -677,7 +181,8 @@ function findVariantForSalesRow(
 
     return (
       suffix === target.normalizedVariantName ||
-      suffix.endsWith(` ${target.normalizedVariantName}`)
+      suffix ===
+        `${target.normalizedVariantName} ${target.normalizedVariantName}`
     );
   });
 
@@ -745,7 +250,14 @@ function stableRefs(keys: string[]): string[] {
 }
 
 function marginFromPrices(price: number, costPrice: number): number | null {
-  if (!Number.isFinite(price) || price <= 0) return null;
+  if (
+    !Number.isFinite(price) ||
+    !Number.isFinite(costPrice) ||
+    price <= 0 ||
+    costPrice <= 0
+  ) {
+    return null;
+  }
 
   return Math.round(((price - costPrice) / price) * 100);
 }
@@ -767,7 +279,6 @@ function buildCandidate(args: {
     kind,
     current,
     previous,
-    totalUnits,
     variantId,
     variantName,
     price,
@@ -978,30 +489,21 @@ export function buildSlowItemsFacts(
   }));
 
   // ── Best sellers ────────────────────────────────────────────────────
+  // Only regular products are included because the offer builder's
+  // productIds target products, not individual variants.
 
-  const normalBestSellers = normalProducts.map((product) => ({
-    name: product.name,
-    units: now.get(product.id)?.units ?? 0,
-    price: product.price,
-  }));
-
-  const variantBestSellers = variantTargets.map((target) => {
-    const key = `${target.product.id}:${target.variant.id}`;
-
-    return {
-      name: `${target.product.name} — ${variantLabel(
-        target.variant.optionValues,
-      )}`,
-      units: currentVariants.get(key)?.units ?? 0,
-      price: target.variant.price,
-    };
-  });
-
-  const bestSellers = [...normalBestSellers, ...variantBestSellers]
+  const bestSellers = normalProducts
+    .map((product) => ({
+      productId: product.id,
+      name: product.name,
+      units: now.get(product.id)?.units ?? 0,
+      price: product.price,
+    }))
     .filter(({ units }) => units > 0)
     .sort((a, b) => b.units - a.units)
     .slice(0, BEST_SELLERS)
-    .map(({ name, units, price }) => ({
+    .map(({ productId, name, units, price }) => ({
+      productId,
       name,
       units,
       perWeek: perWeek(units),
@@ -1045,11 +547,11 @@ export function slowItemsBriefing(
     `Prices are menu prices before tax, in ${currencySymbol}.`,
     `Menu: ${facts.menuSize} sellable items, including individual variants. ${whole(facts.totalUnits)} units sold in the window.`,
     "",
-    "Best sellers (possible pairings):",
+    "Best sellers (possible offer pairings; product IDs are trusted):",
     ...(facts.bestSellers.length > 0
       ? facts.bestSellers.map(
           (seller) =>
-            `- ${seller.name}: ${whole(seller.units)} sold, ${seller.perWeek} a week, price ${money(seller.price)}`,
+            `- ${seller.name} (productId ${seller.productId}): ${whole(seller.units)} sold, ${seller.perWeek} a week, price ${money(seller.price)}`,
         )
       : ["- none"]),
     "",
@@ -1104,59 +606,118 @@ For each item:
 - description: one short sentence explaining the problem, under 140 characters.
 - solution: ONE clear, practical main recommendation, under 140 characters.
 - tips: two or three small supporting tips, each under 100 characters.
-- move: "discount", "freebie", "reprice", or "rework".
-- action: a short button label for the main solution, under 30 characters.
-- suggestedPrice: a numeric selling price when recommending "reprice" for a variant. Do not include currency symbols.
+- actions: an array containing one or two executable actions. Each action must have the structure described below.
+- visibilitySuggestion: an optional short informational suggestion about improving visibility. It is not an executable action.
+
+ACTION STRUCTURE:
+
+Each action must contain:
+- actionId: "primary" for the first action and "secondary" for the second action.
+- type: "pricing", "offer", or "discount".
+- suggestedPrice: a numeric price for a pricing action; otherwise null.
+- offer: an offer object for an offer action; otherwise null.
+- discount: a direct discount object for a discount action; otherwise null.
+
+Action types:
+
+1. "pricing"
+- This is a permanent menu price change.
+- suggestedPrice must be a number.
+- The suggested price must be greater than the item's cost price.
+- Do not use this action for temporary promotions or discounts.
+- offer and discount must both be null.
+
+2. "discount"
+- This creates and applies a direct discount to the slow-selling product.
+- The discount object must contain:
+  - type: "percentage" or "flat".
+  - value: a numeric discount amount.
+- For percentage, value is the percentage off (e.g. 15 means 15%).
+- For flat, value is the fixed currency amount off in Rs.
+- Do not include currency symbols.
+- suggestedPrice and offer must both be null.
+- The resulting selling price must not fall below the item's cost price.
+- Do not recommend a direct discount when margin or cost is unknown.
+
+3. "offer"
+- This creates an offer through the app's offer builder.
+- The offer object must contain:
+  - type: "percentage", "flat_amount", "buy_one_get_one", "free_item", or "bundle".
+  - value: numeric value for percentage or flat_amount; otherwise null.
+  - productIds: an array of product IDs copied exactly from the listed best sellers. Never invent IDs.
+  - buyQuantity: a positive integer for buy_one_get_one; otherwise null.
+  - getQuantity: a positive integer for buy_one_get_one; otherwise null.
+- For percentage, value is the percentage off (greater than 0 and no more than 100).
+- For flat_amount, value is the fixed amount off in Rs, greater than 0 and less than the item's price.
+- For buy_one_get_one, use positive integer buyQuantity and getQuantity values.
+- For free_item, select exactly one suitable product from the listed best sellers in productIds.
+- For bundle, select two or three suitable products from the listed best sellers in productIds.
+- For percentage and flat_amount offers, productIds must be an empty array.
+- For non-BOGO offers, buyQuantity and getQuantity must be null.
+- suggestedPrice and discount must both be null.
+
+ACTION RULES:
+
+- Return at least one executable action for every item.
+- Return no more than two executable actions per item.
+- If two actions are returned, the first must have actionId "primary" and the second "secondary".
+- If only one action is returned, its actionId must be "primary".
+- Do not repeat an action type within the same item.
+- Choose actions that work together. For example, a temporary discount and a separate permanent price change are usually conflicting; do not recommend both for the same item.
+- The solution must describe the primary action.
+- Tips are supporting improvements, NOT alternative executable actions.
+- visibilitySuggestion is informational only. It does not count as an executable action.
+- Do not put a discount, offer, or price change inside tips or visibilitySuggestion.
 
 VARIANT PRODUCT RULES:
 
-Some candidates represent individual variants of a parent product.
-These candidates include a variantId and variant name.
+Some candidates represent individual variants of a parent product. These candidates include a variantId and variant name.
 
 Treat each variant as an independent item:
 - Use only the price, cost, sales, and margin supplied for that variant.
 - Never use or infer the parent product's price or cost.
 - Never recommend changing the parent product's price.
-- When recommending repricing, target only the supplied variant.
-- For a variant repricing recommendation, ALWAYS return suggestedPrice as a number.
+- A pricing action must target only the supplied variant.
+- For a variant pricing action, ALWAYS return suggestedPrice as a number.
 - The suggested price must be higher than the supplied variant cost price.
 - Never invent or modify a variantId.
-
-ACTION RESTRICTIONS FOR VARIANT PRODUCTS:
-- Never recommend "discount" for a variant. Discounts apply to all variants of the parent product.
-- You may recommend "reprice" for an individual variant.
-- You may recommend "freebie" when a practical offer makes sense.
-- Do not suggest a parent-level price change.
-- If a suitable variant-level action is not supported by the facts, leave the item out.
+- Do not recommend direct discounts or offer-builder actions for variants because those actions cannot safely target one individual variant.
+- If a suitable variant-level pricing action is not supported by the facts, leave the item out.
 
 NORMAL PRODUCT RULES:
-- Normal products may use discount, freebie, reprice, or rework when supported by the facts.
-- A discount or freebie is carried out in the app's offer builder.
-- The offer builder supports percentage off, flat Rs amount off, buy-one-get-one, and a free item.
-- Never suggest a combo price, set menu, bundle SKU, loyalty multiplier or meal deal.
+
+- Normal products may use pricing, offer, or discount actions when supported by the facts.
+- The offer builder supports percentage off, flat Rs amount off, buy-one-get-one, free item, and bundle offers.
+- Only pair an item with a best seller listed in the facts, using its productId exactly.
+- Never recommend a combo price, set menu, loyalty multiplier or meal deal outside the supported offer types.
+
+DISCOUNT AND PRICING RULES:
+
+- A direct discount must be reasonable and supported by the item's sales and margin facts.
+- Percentage discounts must be greater than 0 and no more than 100.
+- Flat discounts must be greater than 0 and less than the item's selling price.
+- Never recommend a discount that reduces the selling price below cost.
+- Do not recommend a direct discount when cost or margin is unknown.
+- Do not recommend a permanent price increase or reduction without a clear reason supported by the supplied facts.
 
 Important distinction between solution and tips:
-- The solution is the ONE main recommendation. It must match the selected move.
+- The solution is the ONE main recommendation. It must match the primary action.
 - Tips are minor supporting improvements, NOT alternative solutions.
-- Good tips include improving menu visibility, displaying the offer, mentioning it to customers, checking presentation, keeping the item fresh, or asking customers for feedback.
-- Do not put another discount, freebie, price change, recipe change, or major promotion in tips.
+- Good tips include displaying an offer, mentioning it to customers, checking presentation, keeping the item fresh, or asking customers for feedback.
+- Do not put another discount, offer, price change, recipe change, or major promotion in tips.
 - Do not repeat the solution in different words in tips.
 - Keep tips specific to the item and chosen solution.
 
 Other rules:
 - Use only the facts given. Never invent numbers, items, sales forecasts or ingredients.
-- Only pair an item with a best seller listed in the facts, named exactly as written.
-- "reprice" is a permanent menu price change. Use "discount" when a price reduction should run temporarily.
 - When you say sales fell, give both sides in the same unit, then the percent.
 - When a lot of stock is sitting unsold, say how much money is tied up, but only when stock value is supplied.
 - When margin is unknown, do not judge the margin.
 - Plain words for a busy owner. No markdown. The only emoji goes in icon.
 - Never recommend removing an item from the menu.
-- Prefer a discount for normal slow-selling items when a suitable offer makes sense.
-- Use a freebie only when pairing with a listed best seller is practical.
-- Do not recommend a permanent price increase or reduction without a clear reason supported by the supplied facts.
-- If the facts do not support a specific main action, leave the item out.
-- The action button label must describe the main solution, not a supporting tip.`;
+- Prefer a suitable offer or direct discount for normal slow-selling items when supported by the facts.
+- Use a free item only when pairing with a listed best seller is practical.
+- If the facts do not support a specific main action, leave the item out.`;
 
 export const SLOW_ITEMS_SCHEMA = {
   type: "object",
@@ -1176,12 +737,83 @@ export const SLOW_ITEMS_SCHEMA = {
             minItems: 2,
             maxItems: 3,
           },
-          move: {
-            type: "string",
-            enum: ["discount", "freebie", "reprice", "rework"],
+          actions: {
+            type: "array",
+            minItems: 1,
+            maxItems: 2,
+            items: {
+              type: "object",
+              properties: {
+                actionId: {
+                  type: "string",
+                  enum: ["primary", "secondary"],
+                },
+                type: {
+                  type: "string",
+                  enum: ["pricing", "offer", "discount"],
+                },
+                suggestedPrice: {
+                  type: ["number", "null"],
+                },
+                offer: {
+                  type: ["object", "null"],
+                  properties: {
+                    type: {
+                      type: "string",
+                      enum: [
+                        "percentage",
+                        "flat_amount",
+                        "buy_one_get_one",
+                        "free_item",
+                        "bundle",
+                      ],
+                    },
+                    value: {
+                      type: ["number", "null"],
+                    },
+                    productIds: {
+                      type: "array",
+                      items: { type: "string" },
+                    },
+                    buyQuantity: {
+                      type: ["integer", "null"],
+                    },
+                    getQuantity: {
+                      type: ["integer", "null"],
+                    },
+                  },
+                  required: [
+                    "type",
+                    "value",
+                    "productIds",
+                    "buyQuantity",
+                    "getQuantity",
+                  ],
+                },
+                discount: {
+                  type: ["object", "null"],
+                  properties: {
+                    type: {
+                      type: "string",
+                      enum: ["percentage", "flat"],
+                    },
+                    value: { type: "number" },
+                  },
+                  required: ["type", "value"],
+                },
+              },
+              required: [
+                "actionId",
+                "type",
+                "suggestedPrice",
+                "offer",
+                "discount",
+              ],
+            },
           },
-          action: { type: "string" },
-          suggestedPrice: { type: "number" },
+          visibilitySuggestion: {
+            type: ["string", "null"],
+          },
         },
         required: [
           "ref",
@@ -1189,8 +821,8 @@ export const SLOW_ITEMS_SCHEMA = {
           "description",
           "solution",
           "tips",
-          "move",
-          "action",
+          "actions",
+          "visibilitySuggestion",
         ],
       },
     },
@@ -1200,32 +832,11 @@ export const SLOW_ITEMS_SCHEMA = {
 
 // ── Answer ────────────────────────────────────────────────────────────────
 
-export type SlowItemMove =
-  | "discount"
-  | "freebie"
-  | "reprice"
-  | "rework"
-  | "remove";
-
-const MOVES: readonly SlowItemMove[] = [
-  "discount",
-  "freebie",
-  "reprice",
-  "rework",
-  "remove",
-];
-
-const LEGACY_MOVES: Readonly<Record<string, SlowItemMove>> = {
-  bundle: "freebie",
-  promote: "discount",
-};
-
 export interface SlowItemInsight {
   id: string;
   productId: string;
   variantId?: string;
   variantName?: string;
-  suggestedPrice?: number;
 
   icon: string;
   name: string;
@@ -1235,15 +846,16 @@ export interface SlowItemInsight {
   description: string;
   solution: string;
   tips: string[];
-  action: string;
-  move: SlowItemMove;
+  actions: SlowItemAction[];
+  visibilitySuggestion: string | null;
 
   status?: "active" | "dismissed" | "applied";
-  actionType?: "discount-applied" | "freebie-created" | "price-updated";
 }
 
 const MAX_ITEMS = 4;
 const MAX_TIPS = 3;
+const MAX_ACTIONS = 2;
+const MAX_OFFER_PRODUCTS = 3;
 
 function weekly(value: number): string {
   return value < 1 ? "under 1/week" : `${value}/week`;
@@ -1288,16 +900,275 @@ function signalFor(candidate: SlowCandidate): {
   };
 }
 
+function isFinitePositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function parseSuggestedPrice(
+  value: unknown,
+  candidate: SlowCandidate,
+): number | null {
+  if (
+    !isFinitePositive(value) ||
+    value <= candidate.costPrice ||
+    value === candidate.price
+  ) {
+    return null;
+  }
+
+  return value;
+}
+
+function parseDirectDiscount(
+  value: unknown,
+  candidate: SlowCandidate,
+): SlowDiscountRecommendation | null {
+  if (candidate.variantId || candidate.costPrice <= 0) return null;
+
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const type = raw.type;
+  const amount = raw.value;
+
+  if ((type !== "percentage" && type !== "flat") || !isFinitePositive(amount)) {
+    return null;
+  }
+
+  if (type === "percentage") {
+    if (amount > 100) return null;
+
+    const resultingPrice = candidate.price * (1 - amount / 100);
+
+    if (resultingPrice < candidate.costPrice) return null;
+  }
+
+  if (type === "flat") {
+    if (amount >= candidate.price) return null;
+
+    const resultingPrice = candidate.price - amount;
+
+    if (resultingPrice < candidate.costPrice) return null;
+  }
+
+  return {
+    type,
+    value: amount,
+  };
+}
+
+function parseOffer(
+  value: unknown,
+  candidate: SlowCandidate,
+  allowedProductIds: Set<string>,
+): SlowItemAction["offer"] | null {
+  if (
+    candidate.variantId ||
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const type = raw.type;
+
+  const allowedTypes: SlowOfferType[] = [
+    "percentage",
+    "flat_amount",
+    "buy_one_get_one",
+    "free_item",
+    "bundle",
+  ];
+
+  if (
+    typeof type !== "string" ||
+    !allowedTypes.includes(type as SlowOfferType)
+  ) {
+    return null;
+  }
+
+  const offerType = type as SlowOfferType;
+  const valueAmount = raw.value;
+  const rawProductIds = raw.productIds;
+  const buyQuantity = raw.buyQuantity;
+  const getQuantity = raw.getQuantity;
+
+  if (!Array.isArray(rawProductIds)) return null;
+
+  if (
+    rawProductIds.some(
+      (productId) =>
+        typeof productId !== "string" ||
+        !allowedProductIds.has(productId) ||
+        productId === candidate.productId,
+    )
+  ) {
+    return null;
+  }
+
+  const productIds = [...new Set(rawProductIds as string[])];
+
+  if (productIds.length !== rawProductIds.length) return null;
+  if (productIds.length > MAX_OFFER_PRODUCTS) return null;
+
+  if (offerType === "percentage") {
+    if (
+      !isFinitePositive(valueAmount) ||
+      valueAmount > 100 ||
+      productIds.length !== 0 ||
+      buyQuantity !== null ||
+      getQuantity !== null
+    ) {
+      return null;
+    }
+  } else if (offerType === "flat_amount") {
+    if (
+      !isFinitePositive(valueAmount) ||
+      valueAmount >= candidate.price ||
+      candidate.costPrice <= 0 ||
+      candidate.price - valueAmount < candidate.costPrice ||
+      productIds.length !== 0 ||
+      buyQuantity !== null ||
+      getQuantity !== null
+    ) {
+      return null;
+    }
+  } else if (offerType === "buy_one_get_one") {
+    if (
+      valueAmount !== null ||
+      productIds.length !== 1 ||
+      !Number.isInteger(buyQuantity) ||
+      !Number.isInteger(getQuantity) ||
+      (buyQuantity as number) <= 0 ||
+      (getQuantity as number) <= 0
+    ) {
+      return null;
+    }
+  } else if (offerType === "free_item") {
+    if (
+      valueAmount !== null ||
+      productIds.length !== 1 ||
+      buyQuantity !== null ||
+      getQuantity !== null
+    ) {
+      return null;
+    }
+  } else if (offerType === "bundle") {
+    if (
+      valueAmount !== null ||
+      productIds.length < 2 ||
+      productIds.length > MAX_OFFER_PRODUCTS ||
+      buyQuantity !== null ||
+      getQuantity !== null
+    ) {
+      return null;
+    }
+  }
+
+  return {
+    type: offerType,
+    value:
+      offerType === "percentage" || offerType === "flat_amount"
+        ? (valueAmount as number)
+        : null,
+    productIds,
+    buyQuantity:
+      offerType === "buy_one_get_one" ? (buyQuantity as number) : null,
+    getQuantity:
+      offerType === "buy_one_get_one" ? (getQuantity as number) : null,
+  };
+}
+
+function parseAction(
+  value: unknown,
+  expectedActionId: "primary" | "secondary",
+  candidate: SlowCandidate,
+  allowedProductIds: Set<string>,
+): SlowItemAction | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+
+  if (raw.actionId !== expectedActionId) return null;
+
+  const type = raw.type;
+
+  if (type !== "pricing" && type !== "offer" && type !== "discount") {
+    return null;
+  }
+
+  if (type === "pricing") {
+    const suggestedPrice = parseSuggestedPrice(raw.suggestedPrice, candidate);
+
+    if (
+      suggestedPrice === null ||
+      raw.offer !== null ||
+      raw.discount !== null
+    ) {
+      return null;
+    }
+
+    return {
+      actionId: expectedActionId,
+      type,
+      suggestedPrice,
+      offer: null,
+      discount: null,
+    };
+  }
+
+  if (type === "discount") {
+    const discount = parseDirectDiscount(raw.discount, candidate);
+
+    if (!discount || raw.suggestedPrice !== null || raw.offer !== null) {
+      return null;
+    }
+
+    return {
+      actionId: expectedActionId,
+      type,
+      suggestedPrice: null,
+      offer: null,
+      discount,
+    };
+  }
+
+  const offer = parseOffer(raw.offer, candidate, allowedProductIds);
+
+  if (!offer || raw.suggestedPrice !== null || raw.discount !== null) {
+    return null;
+  }
+
+  return {
+    actionId: expectedActionId,
+    type,
+    suggestedPrice: null,
+    offer,
+    discount: null,
+  };
+}
+
 /**
  * Join the model's answer back onto the app's facts.
  *
  * The model only supplies a ref and recommendation. Product and variant IDs
- * always come from the trusted candidate data.
+ * always come from the trusted candidate data. Offer pairing IDs are accepted
+ * only when they match the trusted best-seller IDs supplied to this parser.
+ *
+ * Pass facts.bestSellers.map((item) => item.productId) as the fourth argument
+ * so valid offer pairings can be accepted.
  */
 export function parseSlowItems(
   value: unknown,
   candidates: SlowCandidate[],
   idPrefix: string,
+  bestSellerProductIds: string[] = [],
 ): SlowItemInsight[] {
   const list = (value as { items?: unknown } | null)?.items;
 
@@ -1306,6 +1177,8 @@ export function parseSlowItems(
   const byRef = new Map(
     candidates.map((candidate) => [candidate.ref, candidate]),
   );
+
+  const allowedProductIds = new Set(bestSellerProductIds);
 
   const seen = new Set<string>();
   const out: SlowItemInsight[] = [];
@@ -1320,47 +1193,48 @@ export function parseSlowItems(
     const description = textOr(e.description, 220);
     const solution = textOr(e.solution, 220);
 
-    const rawTips = Array.isArray(e.tips) ? e.tips : [e.tip];
+    const rawTips = Array.isArray(e.tips) ? e.tips : [];
 
     const tips = rawTips
       .map((tip) => textOr(tip, 180))
       .filter((tip): tip is string => Boolean(tip))
       .slice(0, MAX_TIPS);
 
-    const action = textOr(e.action, 40);
-    const rawMove = typeof e.move === "string" ? e.move.trim() : "";
+    if (!description || !solution || tips.length === 0) continue;
 
-    const move = MOVES.includes(rawMove as SlowItemMove)
-      ? (rawMove as SlowItemMove)
-      : (LEGACY_MOVES[rawMove] ?? null);
+    const rawActions = Array.isArray(e.actions) ? e.actions : [];
 
-    if (!description || !solution || tips.length === 0 || !action || !move) {
+    if (rawActions.length < 1 || rawActions.length > MAX_ACTIONS) {
       continue;
     }
 
-    // Variant products cannot receive parent-level discounts.
-    if (candidate.variantId && move === "discount") {
-      continue;
-    }
+    const actions: SlowItemAction[] = [];
+    const seenActionTypes = new Set<SlowActionType>();
 
-    // A variant repricing recommendation must contain a valid suggested price.
-    let suggestedPrice: number | undefined;
+    let invalidActions = false;
 
-    if (candidate.variantId && move === "reprice") {
-      const rawSuggestedPrice = e.suggestedPrice;
+    for (let index = 0; index < rawActions.length; index += 1) {
+      const expectedActionId = index === 0 ? "primary" : "secondary";
 
-      if (
-        typeof rawSuggestedPrice !== "number" ||
-        !Number.isFinite(rawSuggestedPrice) ||
-        rawSuggestedPrice <= 0 ||
-        rawSuggestedPrice <= candidate.costPrice ||
-        rawSuggestedPrice === candidate.price
-      ) {
-        continue;
+      const parsedAction = parseAction(
+        rawActions[index],
+        expectedActionId,
+        candidate,
+        allowedProductIds,
+      );
+
+      if (!parsedAction || seenActionTypes.has(parsedAction.type)) {
+        invalidActions = true;
+        break;
       }
 
-      suggestedPrice = rawSuggestedPrice;
+      seenActionTypes.add(parsedAction.type);
+      actions.push(parsedAction);
     }
+
+    if (invalidActions || actions.length === 0) continue;
+
+    const visibilitySuggestion = textOr(e.visibilitySuggestion, 160) ?? null;
 
     seen.add(ref);
 
@@ -1373,7 +1247,6 @@ export function parseSlowItems(
             variantName: candidate.variantName,
           }
         : {}),
-      ...(suggestedPrice !== undefined ? { suggestedPrice } : {}),
       icon: emojiOr(e.icon, "🍽️"),
       name: candidate.name,
       kind: candidate.kind,
@@ -1381,8 +1254,8 @@ export function parseSlowItems(
       description,
       solution,
       tips,
-      action,
-      move,
+      actions,
+      visibilitySuggestion,
     });
 
     if (out.length >= MAX_ITEMS) break;

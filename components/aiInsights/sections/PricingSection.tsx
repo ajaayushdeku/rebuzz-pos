@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ArrowDownRight,
+  ArrowRight,
   ArrowUpRight,
   BadgePercent,
   CheckCircle2,
@@ -648,6 +649,7 @@ function PricingCard({
 }
 
 /** Modal for reviewing and updating a product's selling price. */
+
 function UpdateSellingPriceModal({
   open,
   item,
@@ -667,26 +669,33 @@ function UpdateSellingPriceModal({
 }) {
   useEffect(() => {
     if (!open) return;
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !isSaving) onClose();
     };
+
     window.addEventListener("keydown", onKeyDown);
+
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, isSaving]);
 
   const money = useMoney();
 
   const currentPrice = item.facts.price;
+  const suggestedPrice = item.suggestedPrice ?? 0;
   const newPrice = Number(value);
 
   const isValid =
     value.trim() !== "" && Number.isFinite(newPrice) && newPrice > 0;
 
   const difference = newPrice - currentPrice;
+
   const differencePct =
     currentPrice > 0 ? (difference / currentPrice) * 100 : 0;
 
-  const canSave = isValid && Math.abs(difference) > 0.000001 && !isSaving;
+  const hasDifference = isValid && Math.abs(difference) > 0.000001;
+
+  const canSave = hasDifference && !isSaving;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[100] flex justify-end">
@@ -700,7 +709,8 @@ function UpdateSellingPriceModal({
             : "animate-out slide-out-to-right fill-mode-forwards duration-300"
         }`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-white/10">
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-white/10">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
               <Tags size={19} />
@@ -725,36 +735,82 @@ function UpdateSellingPriceModal({
             onClick={onClose}
             disabled={isSaving}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+            className="
+              rounded-lg p-1.5 text-gray-400
+              transition-colors hover:bg-gray-100 hover:text-gray-700
+              disabled:cursor-not-allowed disabled:opacity-50
+              dark:hover:bg-white/10 dark:hover:text-white
+            "
           >
             <X size={17} />
           </button>
         </div>
 
+        {/* Form */}
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
-            <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-              <div>
-                <p className="text-xs font-medium text-gray-500 dark:text-[#9aa6bd]">
-                  Current selling price
+          {/* Scrollable body */}
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            {/* Current price → AI Suggested price */}
+            <div className="relative overflow-hidden rounded-xl bg-white dark:bg-white/[0.025]">
+              <div className="border-b border-gray-100 px-2 pb-3 dark:border-white/[0.07]">
+                <p className="text-xs font-bold text-gray-800 dark:text-[#e8ecf4]">
+                  Price recommendation
                 </p>
 
-                <p className="mt-1 text-base font-bold tabular-nums text-gray-800 dark:text-[#e8ecf4]">
-                  {money(currentPrice)}
+                <p className="mt-0.5 text-[10px] text-gray-500 dark:text-[#9aa6bd]">
+                  Compare your current price with the AI recommendation.
                 </p>
               </div>
 
-              <div className="text-right">
-                <p className="text-xs font-medium text-gray-500 dark:text-[#9aa6bd]">
-                  AI suggestion
-                </p>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-4">
+                {/* Current price */}
+                <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.08] dark:bg-white/[0.035]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
 
-                <p className="mt-1 text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                  {money(item.suggestedPrice ?? 0)}
-                </p>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-[#9aa6bd]">
+                      Current
+                    </p>
+                  </div>
+
+                  <p className="mt-2 truncate text-lg font-bold tabular-nums text-gray-800 dark:text-[#e8ecf4]">
+                    {money(currentPrice)}
+                  </p>
+
+                  <p className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
+                    Existing price
+                  </p>
+                </div>
+
+                {/* Direction */}
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[#244074] shadow-sm dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300">
+                  <ArrowRight size={17} />
+                </div>
+
+                {/* Suggested price */}
+                <div className="relative min-w-0 overflow-hidden rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100/70 p-3 dark:border-blue-400/20 dark:from-blue-500/[0.13] dark:via-indigo-500/[0.10] dark:to-blue-400/[0.06]">
+                  <div className="absolute -right-5 -top-5 h-16 w-16 rounded-full bg-blue-400/10 blur-xl" />
+
+                  <div className="relative flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                      Suggested
+                    </p>
+                  </div>
+
+                  <p className="relative mt-2 truncate text-lg font-bold tabular-nums text-blue-900 dark:text-blue-200">
+                    {money(suggestedPrice)}
+                  </p>
+
+                  <p className="relative mt-1 text-[10px] text-blue-600/80 dark:text-blue-300/70">
+                    AI recommended price
+                  </p>
+                </div>
               </div>
             </div>
 
+            {/* New price input */}
             <div>
               <label
                 htmlFor="new-selling-price"
@@ -763,19 +819,32 @@ function UpdateSellingPriceModal({
                 New selling price
               </label>
 
-              <input
-                id="new-selling-price"
-                type="number"
-                min="0.01"
-                step="0.01"
-                inputMode="decimal"
-                autoFocus
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                placeholder="Enter new selling price"
-                disabled={isSaving}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold tabular-nums text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 disabled:opacity-60 dark:border-white/15 dark:bg-white/[0.04] dark:text-[#e8ecf4]"
-              />
+              <div className="flex h-11 items-center overflow-hidden rounded-xl border border-gray-200 bg-white transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 dark:border-white/15 dark:bg-white/[0.04]">
+                <span className="flex h-full shrink-0 items-center border-r border-gray-100 bg-gray-50 px-3 text-xs font-semibold text-gray-500 dark:border-white/10 dark:bg-white/[0.035] dark:text-[#9aa6bd]">
+                  {money(0).replace(/[\d.,\s]/g, "")}
+                </span>
+
+                <input
+                  id="new-selling-price"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  autoFocus
+                  value={value}
+                  onChange={(event) => onChange(event.target.value)}
+                  placeholder="Enter new selling price"
+                  disabled={isSaving}
+                  className="
+                    h-full min-w-0 flex-1 bg-transparent px-3
+                    text-sm font-semibold tabular-nums
+                    text-gray-900 outline-none
+                    placeholder:font-normal placeholder:text-gray-400
+                    disabled:opacity-60
+                    dark:text-[#e8ecf4]
+                  "
+                />
+              </div>
 
               {value.trim() !== "" && !isValid && (
                 <p className="mt-1.5 text-[11px] text-red-500">
@@ -784,50 +853,86 @@ function UpdateSellingPriceModal({
               )}
             </div>
 
-            {isValid && Math.abs(difference) > 0.000001 && (
-              <div className="flex items-center justify-between rounded-xl bg-blue-50/80 px-4 py-3 dark:bg-blue-400/[0.08]">
-                <div>
-                  <p className="text-xs font-medium text-gray-600 dark:text-[#a9b4c7]">
-                    Price difference
-                  </p>
+            {/* Live price difference */}
+            {hasDifference && (
+              <div className="overflow-hidden rounded-xl border border-blue-100 bg-blue-50/60 dark:border-blue-400/15 dark:bg-blue-400/[0.055]">
+                <div className="flex items-center justify-between border-b border-blue-100/80 px-4 py-2.5 dark:border-blue-400/10">
+                  <div>
+                    <p className="text-xs font-bold text-gray-800 dark:text-[#e8ecf4]">
+                      Price difference
+                    </p>
 
-                  <p
-                    className={`mt-1 text-sm font-bold tabular-nums ${
-                      difference > 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
-                  >
-                    {difference > 0 ? "+" : "-"}
-                    {money(Math.abs(difference))}
-                  </p>
+                    <p className="mt-0.5 text-[10px] text-gray-500 dark:text-[#9aa6bd]">
+                      Compared with the current selling price
+                    </p>
+                  </div>
+
+                  <span className="rounded-md bg-white/80 px-2 py-1 text-[10px] font-semibold text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
+                    Live preview
+                  </span>
                 </div>
 
-                <span
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums ${
-                    difference > 0
-                      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
-                      : "bg-red-100 text-red-700 dark:bg-red-400/10 dark:text-red-300"
-                  }`}
-                >
-                  {difference > 0 ? "+" : ""}
-                  {differencePct.toFixed(1)}%
-                </span>
+                <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-[#9aa6bd]">
+                      {difference > 0
+                        ? "Selling price increase"
+                        : "Selling price decrease"}
+                    </p>
+
+                    <p
+                      className={`mt-1 text-xl font-bold tabular-nums ${
+                        difference > 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {difference > 0 ? "+" : "-"}
+                      {money(Math.abs(difference))}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`flex shrink-0 flex-col items-center justify-center rounded-lg px-3.5 py-2 ${
+                      difference > 0
+                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                        : "bg-red-100 text-red-700 dark:bg-red-400/10 dark:text-red-300"
+                    }`}
+                  >
+                    <p className="text-[9px] font-semibold uppercase tracking-wide opacity-70">
+                      Change
+                    </p>
+
+                    <p className="mt-0.5 text-sm font-bold tabular-nums">
+                      {difference > 0 ? "+" : ""}
+                      {differencePct.toFixed(1)}%
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
 
+            {/* Informational note */}
             <p className="text-[11px] leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
               Only the selling price will be updated. Your cost price, stock,
               discounts and other product details will remain unchanged.
             </p>
           </div>
 
+          {/* Fixed footer */}
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-gray-100 px-5 py-4 dark:border-white/10">
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="h-9 rounded-lg border border-gray-200 px-4 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-[#cbd5e1] dark:hover:bg-white/[0.06]"
+              className="
+                h-9 rounded-lg border border-gray-200 px-4
+                text-xs font-semibold text-gray-600
+                transition-colors hover:bg-gray-50
+                disabled:cursor-not-allowed disabled:opacity-50
+                dark:border-white/10 dark:text-[#cbd5e1]
+                dark:hover:bg-white/[0.06]
+              "
             >
               Cancel
             </button>
@@ -835,7 +940,13 @@ function UpdateSellingPriceModal({
             <button
               type="submit"
               disabled={!canSave}
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#244074] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1d3561] disabled:cursor-not-allowed disabled:opacity-50"
+              className="
+                inline-flex h-9 items-center justify-center gap-2
+                rounded-lg bg-[#244074] px-4
+                text-xs font-semibold text-white
+                transition-colors hover:bg-[#1d3561]
+                disabled:cursor-not-allowed disabled:opacity-50
+              "
             >
               {isSaving ? (
                 <>

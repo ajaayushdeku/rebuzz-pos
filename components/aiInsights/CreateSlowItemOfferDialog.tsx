@@ -18,7 +18,7 @@ import OfferConditions from "@/components/offers/OfferConditions";
 import OfferWhenItRuns from "@/components/offers/OfferWhenItRuns";
 import OfferPromoCode from "@/components/offers/OfferPromoCode";
 
-import { completeSlowItemAction } from "@/services/apiAiInsights.client";
+import { useCompleteInsightAction } from "@/hooks/usePeriodInsights";
 import { createSuggestedPromoCode } from "@/lib/offers/offerCreationDraft";
 
 import type { SlowItemInsight } from "@/lib/ai-insights/sections/slowItems";
@@ -83,6 +83,7 @@ function SlowItemOfferForm({
   onCompleted,
 }: Props) {
   const { patchForm, handleSave } = useOfferForm();
+  const completeMutation = useCompleteInsightAction();
 
   const initialized = useRef(false);
 
@@ -92,7 +93,6 @@ function SlowItemOfferForm({
   const [isCompleting, setIsCompleting] = useState(false);
   const [completionError, setCompletionError] = useState("");
 
-  // Keep the locally held ID synchronized with the parent.
   useEffect(() => {
     if (pendingOfferId) {
       setOfferId(pendingOfferId);
@@ -100,7 +100,6 @@ function SlowItemOfferForm({
     }
   }, [pendingOfferId]);
 
-  // Prefill the existing offer form once for this selected slow item.
   useEffect(() => {
     if (initialized.current) return;
 
@@ -109,15 +108,20 @@ function SlowItemOfferForm({
     const dates = getDefaultOfferDates();
 
     patchForm({
-      name: `${item.name} free-item offer`,
-
+      name: `${item.variantName ? `${item.name} · ${item.variantName}` : item.name} free-item offer`,
+      offerScope: "order",
       discountKind: "free-item",
+      isUiOnlyOffer: false,
       type: "freeItem",
       value: 0,
 
       freeProduct: item.productId,
-      freeProductVariantId: undefined,
+      freeProductVariantId: item.variantId || undefined,
+
       items: [],
+      productItems: [],
+      rewardProduct: "",
+      rewardProductVariantId: undefined,
 
       minSpend: 100,
       perCustomerLimit: 10,
@@ -146,13 +150,17 @@ function SlowItemOfferForm({
     setCompletionError("");
 
     try {
-      await completeSlowItemAction({
+      await completeMutation.mutateAsync({
         kind,
         id: periodId,
+        section: "slow-items",
         promptVersion,
         suggestionId: item.id,
-        actionType: "freebie-created",
+        actionId: "create-promotion",
+        actionType: "promotion-created",
+        expectedActionCount: 1,
         productId: item.productId,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
         offerId: id,
       });
 
@@ -169,13 +177,11 @@ function SlowItemOfferForm({
   };
 
   const handleCreateOrRetry = async () => {
-    // If an offer already exists, retry only the completion PATCH.
     if (offerId) {
       await completeOffer(offerId);
       return;
     }
 
-    // Only create the offer from the final step.
     if (activeStep !== STEPS.length - 1) return;
 
     setIsSaving(true);
@@ -186,8 +192,6 @@ function SlowItemOfferForm({
 
       if (!createdOffer?._id) return;
 
-      // Preserve the ID immediately so a failed PATCH never creates
-      // another offer when the user retries.
       setOfferId(createdOffer._id);
       onOfferCreated(createdOffer._id);
 
@@ -255,15 +259,6 @@ function SlowItemOfferForm({
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
-              {/* <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                className="rounded-xl px-4 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:text-[#c3ccdc] dark:hover:bg-white/10"
-              >
-                Close
-              </button> */}
-
               {!offerId && activeStep > 0 && (
                 <button
                   type="button"
@@ -302,7 +297,6 @@ function SlowItemOfferForm({
       }
     >
       <div className="space-y-6">
-        {/* Progress section */}
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -320,7 +314,6 @@ function SlowItemOfferForm({
             </span>
           </div>
 
-          {/* Progress bar */}
           <div
             className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10"
             role="progressbar"
@@ -335,7 +328,6 @@ function SlowItemOfferForm({
             />
           </div>
 
-          {/* Step indicators */}
           <div className="grid grid-cols-3 gap-2">
             {STEPS.map((step, index) => {
               const isActive = activeStep === index;
@@ -377,7 +369,6 @@ function SlowItemOfferForm({
           </div>
         </div>
 
-        {/* Step content */}
         {offerId ? (
           <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50/60 px-6 py-8 text-center dark:border-emerald-400/20 dark:bg-emerald-400/5">
             {completionError ? (

@@ -64,6 +64,13 @@ import TopItemsSection from "./sections/TopItemsSection";
 import type { NoSalesItemInsight } from "@/lib/ai-insights/sections/noSalesItems";
 import NoSalesItemsSection from "./sections/NoSalesItemsSection";
 import CreateInsightOfferDialog from "./CreateInsightOfferDialog";
+import {
+  fetchProductVariant,
+  updateProduct,
+  updateProductVariant,
+} from "@/services/product/apiProduct.client";
+import { useQueryClient } from "@tanstack/react-query";
+import PriceChangingModal from "./PriceChangingModal";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -78,6 +85,23 @@ type SelectedNoSalesOffer = {
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
+};
+
+type SelectedNoSalesPricing = {
+  item: NoSalesItemInsight;
+  action: NoSalesItemInsight["actions"][number];
+  kind: PeriodKind;
+  periodId: string;
+  promptVersion: string;
+};
+
+type PendingNoSalesPricingCompletion = {
+  suggestionId: string;
+  actionId: "primary" | "secondary";
+  productId: string;
+  variantId?: string;
+  previousValue: number;
+  appliedValue: number;
 };
 
 type PendingSuggestionStatusBase = {
@@ -106,6 +130,8 @@ type SelectedMenuSuggestion = {
 };
 
 export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
+  const queryClient = useQueryClient();
+
   const keyStatus = useAiKeyStatus();
   const needsKey = keyStatus.data?.configured === false;
 
@@ -126,11 +152,24 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const completeSalesRecommendationMutation =
     useCompleteSalesRecommendationAction();
 
-  const completeSlowItemMutation = useCompleteSlowItemAction();
+  // const completeSlowItemMutation = useCompleteSlowItemAction();
   const completeInsightActionMutation = useCompleteInsightAction();
 
   const [selectedNoSalesOffer, setSelectedNoSalesOffer] =
     useState<SelectedNoSalesOffer | null>(null);
+
+  const [selectedNoSalesPricing, setSelectedNoSalesPricing] =
+    useState<SelectedNoSalesPricing | null>(null);
+
+  const [noSalesPricingDialogOpen, setNoSalesPricingDialogOpen] =
+    useState(false);
+
+  const [noSalesNewPrice, setNoSalesNewPrice] = useState("");
+
+  const [isUpdatingNoSalesPrice, setIsUpdatingNoSalesPrice] = useState(false);
+
+  const [pendingNoSalesPricingCompletion, setPendingNoSalesPricingCompletion] =
+    useState<PendingNoSalesPricingCompletion | null>(null);
 
   const [noSalesOfferDialogOpen, setNoSalesOfferDialogOpen] = useState(false);
   const [pendingNoSalesOfferId, setPendingNoSalesOfferId] = useState<
@@ -201,16 +240,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
 
-    if (action.type !== "offer" || !action.offer) {
-      toast.error("This action does not contain a valid offer.");
-      return;
-    }
-
-    if (action.offer.type === "bundle") {
-      toast.error("Bundle offer creation is not supported yet.");
-      return;
-    }
-
     if (!periodId) {
       toast.error("Couldn't identify the selected analytics period.");
       return;
@@ -225,6 +254,59 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
 
     if (!promptVersion) {
       toast.error("Couldn't identify this saved suggestion.");
+      return;
+    }
+
+    // Pricing action → open repricing dialog.
+    if (action.type === "pricing") {
+      if (
+        action.suggestedPrice == null ||
+        !Number.isFinite(action.suggestedPrice) ||
+        action.suggestedPrice <= 0
+      ) {
+        toast.error("This action does not contain a valid suggested price.");
+        return;
+      }
+
+      const isSameAction =
+        selectedNoSalesPricing?.item.id === item.id &&
+        selectedNoSalesPricing?.action.actionId === action.actionId &&
+        selectedNoSalesPricing?.kind === kind &&
+        selectedNoSalesPricing?.periodId === periodId;
+
+      if (pendingNoSalesPricingCompletion && !isSameAction) {
+        toast.error(
+          "Please finish tracking the previously updated price first.",
+        );
+        return;
+      }
+
+      if (!isSameAction) {
+        setPendingNoSalesPricingCompletion(null);
+
+        setSelectedNoSalesPricing({
+          item,
+          action,
+          kind,
+          periodId,
+          promptVersion,
+        });
+
+        setNoSalesNewPrice(String(action.suggestedPrice));
+      }
+
+      setNoSalesPricingDialogOpen(true);
+      return;
+    }
+
+    // Offer action → preserve the existing offer workflow.
+    if (action.type !== "offer" || !action.offer) {
+      toast.error("This action does not contain a valid offer.");
+      return;
+    }
+
+    if (action.offer.type === "bundle") {
+      toast.error("Bundle offer creation is not supported yet.");
       return;
     }
 
@@ -252,6 +334,188 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
 
     setNoSalesOfferDialogOpen(true);
+  };
+
+  const handleApplyNoSalesPrice = async () => {
+    const selected = selectedNoSalesPricing;
+
+    if (!selected) return;
+
+    if (!isAdmin) {
+      toast.error("Only the business admin can apply insight actions.");
+      return;
+    }
+
+    const parsedPrice = Number(noSalesNewPrice);
+
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      toast.error("Enter a valid selling price.");
+      return;
+    }
+
+    const priceWasAlreadyUpdated = Boolean(pendingNoSalesPricingCompletion);
+
+    setIsUpdatingNoSalesPrice(true);
+
+    try {
+      let completion = pendingNoSalesPricingCompletion;
+
+      if (!priceWasAlreadyUpdated) {
+        const product = products.find(
+          (entry) => entry.id === selected.item.productId,
+        );
+
+        if (!product) {
+          toast.error("The recommended product could not be found.");
+          return;
+        }
+
+        const variantId = selected.item.variantId ?? undefined;
+
+        // Variant repricing.
+        if (variantId) {
+          const variantConfig = await fetchProductVariant(product.id);
+
+          const targetVariant = variantConfig.variantItems.find(
+            (variant) => variant._id === variantId,
+          );
+
+          if (!targetVariant) {
+            toast.error("The recommended variant could not be found.");
+            return;
+          }
+
+          const previousValue = Number(targetVariant.price);
+          const costPrice = Number(targetVariant.costPrice);
+
+          if (!Number.isFinite(previousValue) || !Number.isFinite(costPrice)) {
+            toast.error("Couldn't validate the variant's current price.");
+            return;
+          }
+
+          if (parsedPrice === previousValue) {
+            toast.error("The new price is the same as the current price.");
+            return;
+          }
+
+          if (parsedPrice < costPrice) {
+            toast.error("The selling price cannot be below the variant cost.");
+            return;
+          }
+
+          const updatedVariantItems = variantConfig.variantItems.map(
+            (variant) =>
+              variant._id === variantId
+                ? { ...variant, price: parsedPrice }
+                : variant,
+          );
+
+          await updateProductVariant(product.id, {
+            options: variantConfig.options,
+            variantItems: updatedVariantItems,
+          });
+
+          completion = {
+            suggestionId: selected.item.id,
+            actionId: selected.action.actionId,
+            productId: product.id,
+            variantId,
+            previousValue,
+            appliedValue: parsedPrice,
+          };
+        } else {
+          // Regular product repricing.
+          const previousValue = Number(product.price);
+          const costPrice = Number(product.costPrice);
+
+          if (!Number.isFinite(previousValue) || !Number.isFinite(costPrice)) {
+            toast.error("Couldn't validate the product's current price.");
+            return;
+          }
+
+          if (parsedPrice === previousValue) {
+            toast.error("The new price is the same as the current price.");
+            return;
+          }
+
+          if (parsedPrice < costPrice) {
+            toast.error("The selling price cannot be below the product cost.");
+            return;
+          }
+
+          // Do not reprice a parent product if it has variants.
+          if (product.variants?.length) {
+            toast.error(
+              "This product has variants. Select a specific variant to reprice.",
+            );
+            return;
+          }
+
+          await updateProduct(product.id, {
+            price: parsedPrice,
+          });
+
+          completion = {
+            suggestionId: selected.item.id,
+            actionId: selected.action.actionId,
+            productId: product.id,
+            previousValue,
+            appliedValue: parsedPrice,
+          };
+        }
+
+        // Save pending completion immediately after the price update succeeds.
+        // If tracking fails, retry only the completion step.
+        setPendingNoSalesPricingCompletion(completion);
+      }
+
+      if (!completion) {
+        toast.error("Couldn't prepare the price update completion record.");
+        return;
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products-list"] }),
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+      ]);
+
+      await completeInsightActionMutation.mutateAsync({
+        kind: selected.kind,
+        id: selected.periodId,
+        section: "no-sales-items",
+        promptVersion: selected.promptVersion,
+        suggestionId: completion.suggestionId,
+        actionId: completion.actionId,
+        actionType: "price-updated",
+        expectedActionCount: selected.item.actions.length === 2 ? 2 : 1,
+        productId: completion.productId,
+        variantId: completion.variantId,
+        previousValue: completion.previousValue,
+        appliedValue: completion.appliedValue,
+      });
+
+      setPendingNoSalesPricingCompletion(null);
+      setSelectedNoSalesPricing(null);
+      setNoSalesPricingDialogOpen(false);
+
+      toast.success(
+        completion.variantId
+          ? "Variant price updated successfully."
+          : "Product price updated successfully.",
+      );
+    } catch (error) {
+      console.error("Failed to apply No Sales Items repricing:", error);
+
+      if (pendingNoSalesPricingCompletion) {
+        toast.error(
+          "The price was updated, but completion tracking failed. Retry to finish tracking.",
+        );
+      } else {
+        toast.error("Couldn't update the selling price.");
+      }
+    } finally {
+      setIsUpdatingNoSalesPrice(false);
+    }
   };
 
   const handleNoSalesOfferCompleted = async (offerId: string) => {
@@ -722,7 +986,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           products={products}
           productsLoading={productsLoading}
           isAdmin={isAdmin}
-          completeMutation={completeSlowItemMutation}
+          completeMutation={completeInsightActionMutation}
           resultType={slowItems.data?.resultType}
           explanation={
             typeof slowItems.data?.extra?.explanation === "string"
@@ -1200,6 +1464,24 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           pendingOfferId={pendingNoSalesOfferId}
           onOfferCreated={setPendingNoSalesOfferId}
           onCompleted={handleNoSalesOfferCompleted}
+        />
+      )}
+
+      {selectedNoSalesPricing && noSalesPricingDialogOpen && (
+        <PriceChangingModal
+          open={Boolean(selectedNoSalesPricing && noSalesPricingDialogOpen)}
+          productName={selectedNoSalesPricing?.item.productName ?? ""}
+          variantName={selectedNoSalesPricing?.item.variantName}
+          currentPrice={selectedNoSalesPricing?.item.price ?? ""}
+          suggestedPrice={Number(
+            selectedNoSalesPricing.action.suggestedPrice ?? 0,
+          )}
+          value={noSalesNewPrice}
+          onChange={setNoSalesNewPrice}
+          onApply={handleApplyNoSalesPrice}
+          onClose={() => setNoSalesPricingDialogOpen(false)}
+          isLoading={isUpdatingNoSalesPrice}
+          pendingCompletion={Boolean(pendingNoSalesPricingCompletion)}
         />
       )}
 

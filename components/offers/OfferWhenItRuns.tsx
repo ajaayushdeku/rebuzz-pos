@@ -401,7 +401,7 @@ export default function OfferWhenItRuns() {
                     disabled={!customEvent || aiFilling || !!aiLock}
                     aria-label={aiLock ? "AI fill is locked" : "AI fill"}
                     style={aiLock ? undefined : { background: GEMINI_GRADIENT }}
-                    className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-bold text-white transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9177c7] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 dark:focus-visible:ring-offset-[#161d2e] ${
+                    className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl  px-3.5 text-[13px] font-bold text-white transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9177c7] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 dark:focus-visible:ring-offset-[#161d2e] ${
                       aiLock
                         ? "border-[#dadce0] bg-[#f1f3f4] text-[#9aa0a6] dark:border-white/15 dark:text-[#9aa6bd] dark:bg-white/10"
                         : "border-transparent"

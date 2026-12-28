@@ -32,6 +32,7 @@ import {
   CardAction,
   SectionHeader,
   SectionRefreshButton,
+  useMoney,
 } from "../parts";
 
 type NoSalesItemsSectionProps = {
@@ -69,7 +70,10 @@ const ACTION_CONFIG = {
   }
 >;
 
-function formatOfferValue(action: NoSalesAction): string {
+function formatOfferValue(
+  action: NoSalesAction,
+  money: (amount: number) => string,
+): string {
   const offer = action.offer;
 
   if (!offer) return "";
@@ -79,7 +83,7 @@ function formatOfferValue(action: NoSalesAction): string {
       return `${offer.value}% discount`;
 
     case "flat_amount":
-      return `${offer.value} discount`;
+      return `${money(Number(offer.value))} discount`;
 
     case "bundle":
       return `Bundle with ${offer.productIds.length} selected ${
@@ -136,6 +140,8 @@ export default function NoSalesItemsSection({
   explanation,
   recommendations = [],
 }: NoSalesItemsSectionProps) {
+  const money = useMoney();
+
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
 
   return (
@@ -430,7 +436,9 @@ export default function NoSalesItemsSection({
                               </div>
 
                               <p className="truncate text-[16px] font-extrabold tracking-[-0.4px] text-[#344054] dark:text-[#edf2fa]">
-                                {item.price ?? "—"}
+                                {item.price != null
+                                  ? money(Number(item.price))
+                                  : "—"}
                               </p>
                             </div>
 
@@ -694,7 +702,11 @@ export default function NoSalesItemsSection({
                                                 </p>
 
                                                 <p className="mt-0.5 text-sm font-bold text-amber-900 dark:text-amber-200">
-                                                  {action.suggestedPrice}
+                                                  {money(
+                                                    Number(
+                                                      action.suggestedPrice,
+                                                    ),
+                                                  )}
                                                 </p>
                                               </div>
 
@@ -728,7 +740,10 @@ export default function NoSalesItemsSection({
                                               </div>
 
                                               <p className="mt-1.5 text-sm font-bold text-purple-900 dark:text-purple-200">
-                                                {formatOfferValue(action)}
+                                                {formatOfferValue(
+                                                  action,
+                                                  money,
+                                                )}
                                               </p>
 
                                               {action.offer.type ===

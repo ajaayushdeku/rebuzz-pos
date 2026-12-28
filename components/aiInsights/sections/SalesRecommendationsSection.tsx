@@ -307,9 +307,9 @@ export default function SalesRecommendationsSection({
   const [selectedPromotion, setSelectedPromotion] =
     useState<SalesRecommendation | null>(null);
   const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
-  const promotionDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const promotionDialogCloseTimer = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   useEffect(
     () => () => {
@@ -526,18 +526,21 @@ export default function SalesRecommendationsSection({
     setCatalogItemToCreate(item);
   };
 
-  const closeActionModal = useCallback((force = false) => {
-    if (isUpdatingProduct && !force) return;
+  const closeActionModal = useCallback(
+    (force = false) => {
+      if (isUpdatingProduct && !force) return;
 
-    setActionModalOpen(false);
-    if (actionModalCloseTimer.current)
-      clearTimeout(actionModalCloseTimer.current);
-    actionModalCloseTimer.current = setTimeout(() => {
-      setSelectedAction(null);
-      setNewValue("");
-      actionModalCloseTimer.current = null;
-    }, 350);
-  }, [isUpdatingProduct]);
+      setActionModalOpen(false);
+      if (actionModalCloseTimer.current)
+        clearTimeout(actionModalCloseTimer.current);
+      actionModalCloseTimer.current = setTimeout(() => {
+        setSelectedAction(null);
+        setNewValue("");
+        actionModalCloseTimer.current = null;
+      }, 350);
+    },
+    [isUpdatingProduct],
+  );
 
   useEffect(() => {
     if (!actionModalOpen) return;
@@ -1324,9 +1327,7 @@ export default function SalesRecommendationsSection({
 
       {/* Update price / cost modal */}
       {selectedAction && (
-        <div
-          className="pointer-events-none fixed inset-0 z-[120] flex justify-end"
-        >
+        <div className="pointer-events-none fixed inset-0 z-[120] flex justify-end">
           <div
             role="dialog"
             aria-modal="false"
@@ -1559,10 +1560,6 @@ export default function SalesRecommendationsSection({
           productId={selectedDiscount.product.id}
           productName={selectedDiscount.product.name}
           discountId={selectedDiscountId}
-          kind={periodKind}
-          periodId={periodId}
-          promptVersion={promptVersion}
-          suggestionId={selectedDiscount.item.id}
           onClose={closeApplyDiscount}
           onSaveCompletion={async () => {
             await completeMutation.mutateAsync({

@@ -12,6 +12,7 @@ import type {
   Offer,
   OfferFormData,
 } from "@/services/apiOffers.client";
+import { dealById } from "@/components/offers/offerDealConfig";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -357,6 +358,87 @@ function firstProblem(form: OfferFormState): string | null {
   return null;
 }
 
+export type OfferWizardStep = 1 | 2 | 3 | 4 | 5;
+
+export function validateOfferStep(
+  form: OfferFormState,
+  step: OfferWizardStep,
+): string | null {
+  if (step === 1) {
+    if (!form.offerScope) return "Choose where the offer should apply";
+
+    if (!form.discountKind) return "Choose an offer type";
+
+    if (form.isUiOnlyOffer) {
+      return "This offer type is not supported for saving yet";
+    }
+
+    if (!form.name.trim()) {
+      return "Enter an offer title";
+    }
+
+    const deal = dealById(form.discountKind);
+
+    if (deal?.value && form.value <= 0) {
+      return "Enter the discount value";
+    }
+
+    if (form.type === "percent" && form.value >= 100 && deal?.value) {
+      return "A percentage discount has to be under 100";
+    }
+
+    if (
+      [
+        "product-percentage",
+        "product-fixed",
+        "bundle-discount",
+        "free-item-purchase",
+      ].includes(form.discountKind) &&
+      form.productItems.length === 0
+    ) {
+      return "Select at least one qualifying product";
+    }
+
+    if (form.discountKind === "free-item-purchase" && !form.rewardProduct) {
+      return "Choose the free reward item";
+    }
+
+    if (form.discountKind === "bogo" && form.items.length === 0) {
+      return "Select at least one eligible item";
+    }
+
+    if (form.discountKind === "free-item" && !form.freeProduct) {
+      return "Choose the free item";
+    }
+
+    if (form.discountKind === "spend-x-get-y") {
+      if (form.minSpend <= 0) {
+        return "Enter the minimum spend required for this offer";
+      }
+
+      if (form.rewardType === "freeItem" && !form.rewardProduct) {
+        return "Choose the reward item";
+      }
+
+      if (form.rewardType !== "freeItem" && form.rewardValue <= 0) {
+        return "Enter the reward discount";
+      }
+
+      if (form.rewardType === "percent" && form.rewardValue >= 100) {
+        return "The reward percentage has to be under 100";
+      }
+    }
+  }
+
+  if (step === 3) {
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
+      return "The end date cannot be before the start date";
+    }
+  }
+
+  return null;
+}
+
 // ── Context ───────────────────────────────────────────────────────────────────
 interface OfferFormContextValue {
   form: OfferFormState;
@@ -368,6 +450,7 @@ interface OfferFormContextValue {
   resetForm: () => void;
   isSaving: boolean;
   handleSave: () => Promise<Offer | null>;
+  validateStep: (step: OfferWizardStep) => boolean;
 }
 
 const OfferFormContext = createContext<OfferFormContextValue | null>(null);
@@ -409,6 +492,20 @@ export function OfferFormProvider({ children }: { children: React.ReactNode }) {
     setForm(INITIAL_STATE);
   }, []);
 
+  const validateStep = useCallback(
+    (step: OfferWizardStep): boolean => {
+      const problem = validateOfferStep(form, step);
+
+      if (problem) {
+        toast.error(problem);
+        return false;
+      }
+
+      return true;
+    },
+    [form],
+  );
+
   const handleSave = useCallback(async (): Promise<Offer | null> => {
     const problem = firstProblem(form);
 
@@ -439,6 +536,7 @@ export function OfferFormProvider({ children }: { children: React.ReactNode }) {
         resetForm,
         isSaving: isPending,
         handleSave,
+        validateStep,
       }}
     >
       {children}

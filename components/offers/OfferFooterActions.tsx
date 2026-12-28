@@ -1,39 +1,65 @@
 "use client";
 
-// import toast from "react-hot-toast";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useOfferForm } from "@/providers/OfferFormContext";
 
-/**
- * The two ways out of the builder.
- *
- * Right-aligned under the last step rather than beside the preview: the
- * preview is something to read, and a Create button parked in it invites a
- * click before the steps have been filled in.
- */
-export default function OfferFooterActions() {
-  const { handleSave, isSaving } = useOfferForm();
+type Props = {
+  currentStep: 1 | 2 | 3 | 4 | 5;
+  onBack: () => void;
+  onContinue: () => void;
+};
 
-  // Stacked and full-width on a phone, with Create lowest — it is the action
-  // being reached for, and the nearest the thumb.
+export default function OfferFooterActions({
+  currentStep,
+  onBack,
+  onContinue,
+}: Props) {
+  const { handleSave, isSaving, validateStep } = useOfferForm();
+
+  const isReview = currentStep === 5;
+
+  const handleContinue = () => {
+    if (!validateStep(currentStep)) return;
+    onContinue();
+  };
+
+  const handleCreate = async () => {
+    // Final full-form validation remains inside handleSave.
+    await handleSave();
+  };
+
   return (
-    <div className="flex flex-col gap-2.5 sm:ml-12 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
-      {/* <button
-        type="button"
-        onClick={()  => toast.success("Saved as draft")}
-        disabled={isSaving}
-        className="h-10 w-full cursor-pointer rounded-xl bg-gray-100 px-6 sm:w-auto text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#c3ccdc] dark:bg-white/10"
-      >
-        Save as draft
-      </button> */}
-
+    <div className="flex flex-col-reverse gap-2.5 border-t border-[#e8eaed] pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
       <button
         type="button"
-        onClick={handleSave}
-        disabled={isSaving}
-        className="h-10 w-full cursor-pointer rounded-xl bg-emerald-600 px-6 sm:w-auto text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+        onClick={onBack}
+        disabled={currentStep === 1 || isSaving}
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#dadce0] bg-white px-5 text-sm font-semibold text-[#5f6368] transition hover:bg-[#f8f9fa] disabled:invisible dark:border-white/10 dark:bg-white/5 dark:text-[#c3ccdc] dark:hover:bg-white/10 sm:w-auto"
       >
-        {isSaving ? "Creating..." : "Create offer"}
+        <ArrowLeft size={16} />
+        Back
       </button>
+
+      {isReview ? (
+        <button
+          type="button"
+          onClick={handleCreate}
+          disabled={isSaving}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          <Check size={16} />
+          {isSaving ? "Creating..." : "Create offer"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={handleContinue}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#244074] px-7 text-sm font-semibold text-white transition hover:bg-[#1b3159] sm:w-auto"
+        >
+          Continue
+          <ArrowRight size={16} />
+        </button>
+      )}
     </div>
   );
 }

@@ -13,18 +13,15 @@ import {
   X,
   TrendingDown,
   Activity,
-  Gift,
   Percent,
   Tags,
-  Pencil,
-  Check,
-  Loader2,
   TriangleAlert,
+  Gift,
 } from "lucide-react";
 
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
 import type { AiSectionState } from "@/hooks/useAiSection";
-import { useCompleteSlowItemAction } from "@/hooks/usePeriodInsights";
+import { useCompleteInsightAction } from "@/hooks/usePeriodInsights";
 
 import type { Product } from "@/lib/types/product";
 import {
@@ -38,7 +35,7 @@ import { useWindowPhrase } from "@/components/aiInsights/periodLabel";
 
 import type {
   SlowItemInsight,
-  SlowItemMove,
+  SlowItemAction,
   SlowKind,
 } from "@/lib/ai-insights/sections/slowItems";
 
@@ -52,12 +49,22 @@ import {
 } from "../parts";
 
 import { CreateDiscountDialog } from "@/components/invoice/CreateDiscount";
-import CreateSlowItemOfferDialog from "../CreateSlowItemOfferDialog";
+import CreateInsightOfferDialog from "../CreateInsightOfferDialog";
 import ApplySlowItemDiscountDialog from "../ApplySlowItemDiscountDialog";
-import { useDiscounts } from "@/hooks/useDiscounts";
-import toast from "react-hot-toast";
 
-/** Each kind of slow item: its label and the card's accent. */
+import { useDiscounts } from "@/hooks/useDiscounts";
+import { useCurrency } from "@/providers/CurrencyContext";
+import { formatCurrencySymbolOnly } from "@/utils/helper";
+
+import toast from "react-hot-toast";
+import PriceChangingModal from "../PriceChangingModal";
+
+/* -------------------------------------------------------------------------- */
+/* Configuration                                                              */
+/* -------------------------------------------------------------------------- */
+
+type ExpectedActionCount = 1 | 2;
+
 const KIND: Record<
   SlowKind,
   {
@@ -105,33 +112,69 @@ const KIND: Record<
   },
 };
 
-/** Where each recommended action is carried out. */
-const MOVE_HREF: Record<
-  Exclude<SlowItemMove, "discount" | "freebie">,
-  string
-> = {
-  reprice: "/records/products",
-  rework: "/records/products",
-  remove: "/records/products",
-};
+/**
+ * Completion is tracked per recommendation action, not per recommendation.
+ */
+const getActionKey = (itemId: string, actionId: string) =>
+  `${itemId}:${actionId}`;
+
+/**
+ * The completion API accepts only 1 or 2 expected actions.
+ *
+ * The backend parser already enforces this limit, but validate it here
+ * as well so invalid data cannot be submitted accidentally.
+ */
+function getExpectedActionCount(
+  actions: SlowItemAction[],
+): ExpectedActionCount {
+  if (actions.length !== 1 && actions.length !== 2) {
+    throw new Error("An insight must contain one or two executable actions.");
+  }
+
+  return actions.length;
+}
 
 type DiscountItem = {
   productId: string;
   productName: string;
-  discountRate: number | null;
+  discountRate: number;
+  discountType: "percentage" | "fixed";
   kind: PeriodKind;
   periodId: string;
   promptVersion: string;
   suggestionId: string;
+  actionId: string;
+  expectedActionCount: ExpectedActionCount;
+};
+
+type SelectedDiscountItem = DiscountItem & {
+  discountId: string;
+};
+
+type SelectedOffer = {
+  item: SlowItemInsight;
+  action: SlowItemAction;
+};
+
+type SelectedReprice = {
+  item: SlowItemInsight;
+  action: SlowItemAction;
 };
 
 type PendingRepriceCompletion = {
   suggestionId: string;
+  actionId: string;
+  expectedActionCount: ExpectedActionCount;
   productId: string;
+  variantId?: string;
   previousValue: number;
   appliedValue: number;
   isVariant: boolean;
 };
+
+/* -------------------------------------------------------------------------- */
+/* Component                                                                  */
+/* -------------------------------------------------------------------------- */
 
 export default function SlowItemsSection({
   items,
@@ -157,7 +200,7 @@ export default function SlowItemsSection({
   products: Product[];
   productsLoading: boolean;
   isAdmin: boolean;
-  completeMutation: ReturnType<typeof useCompleteSlowItemAction>;
+  completeMutation: ReturnType<typeof useCompleteInsightAction>;
   explanation?: string | null;
   recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
@@ -165,30 +208,158 @@ export default function SlowItemsSection({
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
 
   const { refetch: refetchDiscounts } = useDiscounts();
+  const { currency } = useCurrency();
+  const queryClient = useQueryClient();
 
   const [isBodyExpanded, setIsBodyExpanded] = useState(true);
 
-  // Existing discount flow.
-  const [selectedDiscountItem, setSelectedDiscountItem] = useState<
-    (DiscountItem & { discountId: string }) | null
-  >(null);
+  /* ------------------------------------------------------------------------ */
+  /* Completed action tracking                                                */
+  /* ------------------------------------------------------------------------ */
+
+  const [completedActionKeys, setCompletedActionKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const isActionCompleted = (item: SlowItemInsight, action: SlowItemAction) => {
+    return (
+      action.status === "completed" ||
+      completedActionKeys.has(getActionKey(item.id, action.actionId))
+    );
+  };
+
+  const isItemCompleted = (item: SlowItemInsight) => {
+    if (item.status === "applied") return true;
+
+    return (
+      item.actions.length > 0 &&
+      item.actions.every((action) => isActionCompleted(item, action))
+    );
+  };
+
+  const markActionCompleted = (
+    item: SlowItemInsight,
+    action: SlowItemAction,
+  ) => {
+    setCompletedActionKeys((previous) => {
+      const next = new Set(previous);
+      next.add(getActionKey(item.id, action.actionId));
+      return next;
+    });
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* Common offer modal                                                       */
+  /* ------------------------------------------------------------------------ */
+
+  const [selectedOffer, setSelectedOffer] = useState<SelectedOffer | null>(
+    null,
+  );
+
+  const [pendingOfferIds, setPendingOfferIds] = useState<
+    Record<string, string>
+  >({});
+
+  const handleOpenOffer = (item: SlowItemInsight, action: SlowItemAction) => {
+    if (!isAdmin) {
+      toast.error("Only administrators can create offers.");
+      return;
+    }
+
+    if (action.type !== "offer" || !action.offer) {
+      toast.error("The offer recommendation is unavailable.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Recommendation information is unavailable.");
+      return;
+    }
+
+    if (item.variantId) {
+      toast.error(
+        "Offer recommendations for individual variants are not supported here.",
+      );
+      return;
+    }
+
+    if (productsLoading) {
+      toast("Products are still loading. Please try again.");
+      return;
+    }
+
+    const product = products.find((entry) => entry.id === item.productId);
+
+    if (!product) {
+      toast.error("The recommended product could not be found.");
+      return;
+    }
+
+    if (isActionCompleted(item, action)) return;
+
+    setSelectedOffer({ item, action });
+  };
+
+  const closeOfferDialog = () => {
+    setSelectedOffer(null);
+  };
+
+  const handleOfferCompleted = async (
+    item: SlowItemInsight,
+    action: SlowItemAction,
+    offerId: string,
+  ) => {
+    await completeMutation.mutateAsync({
+      kind,
+      id: periodId,
+      section: "slow-items",
+      promptVersion,
+      suggestionId: item.id,
+      actionId: action.actionId,
+      actionType: "promotion-created",
+      expectedActionCount: getExpectedActionCount(item.actions),
+      productId: item.productId,
+      offerId,
+    });
+
+    markActionCompleted(item, action);
+
+    setPendingOfferIds((previous) => {
+      const next = { ...previous };
+      delete next[getActionKey(item.id, action.actionId)];
+      return next;
+    });
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* Discount creation and application                                       */
+  /* ------------------------------------------------------------------------ */
+
+  const [selectedDiscountItem, setSelectedDiscountItem] =
+    useState<SelectedDiscountItem | null>(null);
+
   const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
+
   const discountDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
 
   useEffect(
     () => () => {
-      if (discountDialogCloseTimer.current)
+      if (discountDialogCloseTimer.current) {
         clearTimeout(discountDialogCloseTimer.current);
+      }
     },
     [],
   );
 
   const closeDiscountDialog = () => {
     setDiscountDialogOpen(false);
-    if (discountDialogCloseTimer.current)
+
+    if (discountDialogCloseTimer.current) {
       clearTimeout(discountDialogCloseTimer.current);
+    }
+
     discountDialogCloseTimer.current = setTimeout(() => {
       setSelectedDiscountItem(null);
       discountDialogCloseTimer.current = null;
@@ -199,76 +370,198 @@ export default function SlowItemsSection({
     null,
   );
 
-  // Freebie offer modal.
-  const [freebieItem, setFreebieItem] = useState<SlowItemInsight | null>(null);
+  const getSlowDiscountName = (
+    productName: string,
+    discountType: "percentage" | "fixed",
+    discountRate: number,
+  ) => {
+    const discountLabel =
+      discountType === "percentage"
+        ? `${discountRate}%`
+        : `Fixed ${discountRate}`;
 
-  const [isFreebieDialogOpen, setIsFreebieDialogOpen] = useState(false);
-  const freebieDialogCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-
-  useEffect(
-    () => () => {
-      if (freebieDialogCloseTimer.current)
-        clearTimeout(freebieDialogCloseTimer.current);
-    },
-    [],
-  );
-
-  const closeFreebieDialog = () => {
-    setIsFreebieDialogOpen(false);
-    if (freebieDialogCloseTimer.current)
-      clearTimeout(freebieDialogCloseTimer.current);
-    freebieDialogCloseTimer.current = setTimeout(() => {
-      setFreebieItem(null);
-      freebieDialogCloseTimer.current = null;
-    }, 350);
+    return `${productName} - Slow Item Discount (${discountLabel})`;
   };
 
-  // Retain created offer IDs so completion can be retried without
-  // creating another offer.
-  const [pendingFreebieOffers, setPendingFreebieOffers] = useState<
-    Record<string, string>
-  >({});
+  const getDiscountConfiguration = (
+    action: SlowItemAction,
+  ): Pick<DiscountItem, "discountRate" | "discountType"> | null => {
+    const recommendation = action.discount;
 
-  // Track successful completions immediately in the UI.
-  const [completedFreebieIds, setCompletedFreebieIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+    if (!recommendation) {
+      toast.error(
+        "The discount recommendation is missing its discount amount. Please refresh your insights.",
+      );
+      return null;
+    }
 
-  // Track successfully applied discounts immediately in the UI.
-  const [completedDiscountIds, setCompletedDiscountIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+    const value = Number(recommendation.value);
 
-  const queryClient = useQueryClient();
+    if (!Number.isFinite(value) || value <= 0) {
+      toast.error("The recommended discount amount is invalid.");
+      return null;
+    }
 
-  // Reprice modal.
-  const [repriceItem, setRepriceItem] = useState<SlowItemInsight | null>(null);
+    if (recommendation.type === "percentage") {
+      if (value > 100) {
+        toast.error("The recommended percentage discount cannot exceed 100%.");
+        return null;
+      }
+
+      return {
+        discountRate: value,
+        discountType: "percentage",
+      };
+    }
+
+    if (recommendation.type === "flat") {
+      return {
+        discountRate: value,
+        discountType: "fixed",
+      };
+    }
+
+    toast.error("The recommended discount type is not supported.");
+    return null;
+  };
+
+  const handleDiscountSuggestion = async (
+    item: SlowItemInsight,
+    action: SlowItemAction,
+  ) => {
+    if (!isAdmin) {
+      toast.error("Only administrators can create discounts.");
+      return;
+    }
+
+    if (!periodId || !promptVersion) {
+      toast.error("Recommendation information is unavailable.");
+      return;
+    }
+
+    if (productsLoading) {
+      toast("Products are still loading. Please try again.");
+      return;
+    }
+
+    if (isActionCompleted(item, action)) return;
+
+    if (item.variantId) {
+      toast.error(
+        "Discount recommendations for individual variants are not supported here.",
+      );
+      return;
+    }
+
+    const product = products.find((entry) => entry.id === item.productId);
+
+    if (!product) {
+      toast.error("The recommended product could not be found.");
+      return;
+    }
+
+    if (product.variants?.length) {
+      toast.error(
+        "This product has variants. A product-wide discount cannot be created from this recommendation.",
+      );
+      return;
+    }
+
+    const discountConfiguration = getDiscountConfiguration(action);
+
+    if (!discountConfiguration) return;
+
+    const { discountRate, discountType } = discountConfiguration;
+
+    if (discountType === "fixed") {
+      const productPrice = Number(product.price);
+
+      if (!Number.isFinite(productPrice) || productPrice <= 0) {
+        toast.error(
+          "The product's current selling price could not be verified.",
+        );
+        return;
+      }
+
+      if (discountRate >= productPrice) {
+        toast.error(
+          "The fixed discount must be lower than the product's selling price.",
+        );
+        return;
+      }
+    }
+
+    const discountName = getSlowDiscountName(
+      item.name,
+      discountType,
+      discountRate,
+    );
+
+    const { data: discounts, error } = await refetchDiscounts();
+
+    if (error || !discounts) {
+      toast.error("Could not verify existing discounts. Please try again.");
+      return;
+    }
+
+    const existingDiscount = discounts.find(
+      (discount) =>
+        discount.name.trim().toLowerCase() ===
+          discountName.trim().toLowerCase() &&
+        discount.type === discountType &&
+        Number(discount.rate) === discountRate,
+    );
+
+    const discountItem: DiscountItem = {
+      productId: item.productId,
+      productName: item.name,
+      discountRate,
+      discountType,
+      kind,
+      periodId,
+      promptVersion,
+      suggestionId: item.id,
+      actionId: action.actionId,
+      expectedActionCount: getExpectedActionCount(item.actions),
+    };
+
+    if (existingDiscount) {
+      setItemForDiscount(null);
+
+      if (discountDialogCloseTimer.current) {
+        clearTimeout(discountDialogCloseTimer.current);
+      }
+
+      setSelectedDiscountItem({
+        ...discountItem,
+        discountId: existingDiscount._id,
+      });
+
+      setDiscountDialogOpen(true);
+      return;
+    }
+
+    setSelectedDiscountItem(null);
+    setItemForDiscount(discountItem);
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* Repricing                                                                */
+  /* ------------------------------------------------------------------------ */
+
+  const [repriceSelection, setRepriceSelection] =
+    useState<SelectedReprice | null>(null);
+
   const [newPrice, setNewPrice] = useState("");
   const [isUpdatingPrice, setIsUpdatingPrice] = useState(false);
 
-  // Preserve successful price updates when recommendation completion fails.
-  // Retrying only completes the recommendation; it never updates the price again.
   const [pendingRepriceCompletion, setPendingRepriceCompletion] =
     useState<PendingRepriceCompletion | null>(null);
-
-  const [completedRepriceIds, setCompletedRepriceIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-
-  const handleFreebieSuggestion = (item: SlowItemInsight) => {
-    if (freebieDialogCloseTimer.current)
-      clearTimeout(freebieDialogCloseTimer.current);
-    setFreebieItem(item);
-    setIsFreebieDialogOpen(true);
-  };
 
   const getRepriceProduct = (item: SlowItemInsight) => {
     return products.find((product) => product.id === item.productId);
   };
 
-  /** Finds the exact variant referenced by the AI recommendation. */
   const getRepriceVariant = (item: SlowItemInsight) => {
     if (!item.variantId) return undefined;
 
@@ -277,7 +570,7 @@ export default function SlowItemsSection({
     return product?.variants?.find((variant) => variant.id === item.variantId);
   };
 
-  const handleOpenReprice = (item: SlowItemInsight) => {
+  const handleOpenReprice = (item: SlowItemInsight, action: SlowItemAction) => {
     if (!isAdmin) {
       toast.error("Only administrators can update product prices.");
       return;
@@ -292,6 +585,8 @@ export default function SlowItemsSection({
       toast.error("Recommendation information is unavailable.");
       return;
     }
+
+    if (isActionCompleted(item, action)) return;
 
     const product = getRepriceProduct(item);
 
@@ -310,24 +605,15 @@ export default function SlowItemsSection({
         return;
       }
     } else if (product.variants?.length) {
-      // Never update the parent product price when the product has variants.
-      if (item.move === "reprice") {
-        toast.error(
-          "This recommendation does not identify a specific variant. Please refresh your insights.",
-        );
-      } else {
-        toast.error(
-          "This product has variants. A specific variant is required for repricing.",
-        );
-      }
-
+      toast.error(
+        "This product has variants. A specific variant is required for repricing.",
+      );
       return;
     }
 
-    setRepriceItem(item);
+    setRepriceSelection({ item, action });
 
-    // Pre-fill the AI-suggested price when it is valid.
-    const suggestedPrice = Number(item.suggestedPrice);
+    const suggestedPrice = Number(action.suggestedPrice);
 
     setNewPrice(
       Number.isFinite(suggestedPrice) && suggestedPrice > 0
@@ -339,23 +625,23 @@ export default function SlowItemsSection({
   };
 
   const handleApplyReprice = async () => {
-    if (!repriceItem || isUpdatingPrice) return;
+    if (!repriceSelection || isUpdatingPrice) return;
 
     if (!isAdmin) {
       toast.error("Only administrators can update product prices.");
       return;
     }
 
-    const product = getRepriceProduct(repriceItem);
+    const { item, action } = repriceSelection;
+    const product = getRepriceProduct(item);
 
     if (!product) {
       toast.error("The recommended product could not be found.");
       return;
     }
 
-    const isVariant = Boolean(repriceItem.variantId);
+    const isVariant = Boolean(item.variantId);
 
-    // A product with variants must always have a specific variant ID.
     if (!isVariant && product.variants?.length) {
       toast.error(
         "This product has variants, but the recommendation does not identify which one to update.",
@@ -363,7 +649,7 @@ export default function SlowItemsSection({
       return;
     }
 
-    if (isVariant && !getRepriceVariant(repriceItem)) {
+    if (isVariant && !getRepriceVariant(item)) {
       toast.error(
         "The recommended variant could not be found. Please refresh your insights.",
       );
@@ -372,15 +658,11 @@ export default function SlowItemsSection({
 
     setIsUpdatingPrice(true);
 
-    // A local flag is important here: React state updates are asynchronous.
-    // This ensures errors after a successful price update are handled as
-    // completion failures, even before React has rendered the pending state.
     let priceWasUpdated = Boolean(pendingRepriceCompletion);
 
     try {
       let completion = pendingRepriceCompletion;
 
-      // Only validate and update the price when this is not a completion retry.
       if (!completion) {
         const appliedValue = Number(newPrice);
 
@@ -395,12 +677,11 @@ export default function SlowItemsSection({
         let previousValue: number;
         let costPrice: number;
 
-        if (isVariant && repriceItem.variantId) {
-          // Fetch the latest variant configuration before updating.
+        if (isVariant && item.variantId) {
           const variantConfig = await fetchProductVariant(product.id);
 
           const targetVariant = variantConfig.variantItems.find(
-            (variant) => variant._id === repriceItem.variantId,
+            (variant) => variant._id === item.variantId,
           );
 
           if (!targetVariant) {
@@ -432,11 +713,9 @@ export default function SlowItemsSection({
             );
           }
 
-          // Preserve every existing variant property and change only
-          // the selected variant's selling price.
           const updatedVariantItems = variantConfig.variantItems.map(
             (variant) =>
-              variant._id === repriceItem.variantId
+              variant._id === item.variantId
                 ? {
                     ...variant,
                     price: appliedValue,
@@ -477,13 +756,14 @@ export default function SlowItemsSection({
           });
         }
 
-        // The price update has succeeded. Save completion data immediately,
-        // before invalidation or the completion API call can fail.
         priceWasUpdated = true;
 
         completion = {
-          suggestionId: repriceItem.id,
+          suggestionId: item.id,
+          actionId: action.actionId,
+          expectedActionCount: getExpectedActionCount(item.actions),
           productId: product.id,
+          ...(item.variantId ? { variantId: item.variantId } : {}),
           previousValue,
           appliedValue,
           isVariant,
@@ -491,7 +771,6 @@ export default function SlowItemsSection({
 
         setPendingRepriceCompletion(completion);
 
-        // Refresh product data after preserving the pending completion.
         await Promise.all([
           queryClient.invalidateQueries({
             queryKey: ["products-list"],
@@ -502,26 +781,25 @@ export default function SlowItemsSection({
         ]);
       }
 
-      // Keep the existing backend completion contract unchanged.
       await completeMutation.mutateAsync({
         kind,
         id: periodId,
+        section: "slow-items",
         promptVersion,
         suggestionId: completion.suggestionId,
+        actionId: completion.actionId,
         actionType: "price-updated",
+        expectedActionCount: completion.expectedActionCount,
         productId: completion.productId,
+        ...(completion.variantId ? { variantId: completion.variantId } : {}),
         previousValue: completion.previousValue,
         appliedValue: completion.appliedValue,
       });
 
-      setCompletedRepriceIds((previous) => {
-        const next = new Set(previous);
-        next.add(repriceItem.id);
-        return next;
-      });
+      markActionCompleted(item, action);
 
       setPendingRepriceCompletion(null);
-      setRepriceItem(null);
+      setRepriceSelection(null);
       setNewPrice("");
 
       toast.success(
@@ -547,83 +825,66 @@ export default function SlowItemsSection({
     }
   };
 
-  /** Extracts a valid percentage from text such as "Offer 15% off". */
-  const extractDiscountRate = (action: string): number | null => {
-    const match = action.match(/(\d+(?:\.\d+)?)\s*%\s*off/i);
+  /* ------------------------------------------------------------------------ */
+  /* Action presentation                                                      */
+  /* ------------------------------------------------------------------------ */
 
-    if (!match) return null;
+  const getActionLabel = (action: SlowItemAction) => {
+    switch (action.type) {
+      case "pricing":
+        return "Update Price";
 
-    const rate = Number(match[1]);
+      case "discount":
+        return "Create & Apply discount";
 
-    return rate > 0 && rate <= 100 ? rate : null;
+      case "offer":
+        return "Create Offer";
+
+      default:
+        return "View Recommendation";
+    }
   };
 
-  const handleDiscountSuggestion = async (item: SlowItemInsight) => {
-    if (!periodId || !promptVersion) {
-      return;
+  const getActionIcon = (action: SlowItemAction) => {
+    switch (action.type) {
+      case "pricing":
+        return Tags;
+
+      case "discount":
+        return Percent;
+
+      case "offer":
+        return Gift;
+
+      default:
+        return Lightbulb;
     }
-
-    // Variant discounts are not supported by this product-wide flow.
-    if (item.variantId) {
-      toast.error(
-        "Discount recommendations for individual variants are not supported here.",
-      );
-      return;
-    }
-
-    const discountName = `${item.name} - Slow Item Discount`;
-
-    // Fetch the latest discounts before checking for duplicates.
-    const { data: discounts, error } = await refetchDiscounts();
-
-    // Don't create a duplicate if we couldn't verify existing discounts.
-    if (error || !discounts) {
-      return;
-    }
-
-    const existingDiscount = discounts.find(
-      (discount) =>
-        discount.name.trim().toLowerCase() ===
-        discountName.trim().toLowerCase(),
-    );
-
-    // console.log("Existing Discount Name:", discountName);
-    // console.log("Existing Discount id:", existingDiscount);
-
-    if (existingDiscount) {
-      // Reuse the existing discount directly.
-      setItemForDiscount(null);
-      if (discountDialogCloseTimer.current)
-        clearTimeout(discountDialogCloseTimer.current);
-
-      setSelectedDiscountItem({
-        productId: item.productId,
-        productName: item.name,
-        discountRate: extractDiscountRate(item.action),
-        discountId: existingDiscount._id,
-        kind,
-        periodId,
-        promptVersion,
-        suggestionId: item.id,
-      });
-      setDiscountDialogOpen(true);
-
-      return;
-    }
-
-    // No existing discount: open the creation dialog.
-    setSelectedDiscountItem(null);
-
-    setItemForDiscount({
-      productId: item.productId,
-      productName: item.name,
-      discountRate: extractDiscountRate(item.action),
-      kind,
-      periodId,
-      promptVersion,
-      suggestionId: item.id,
-    });
   };
+
+  const handleActionClick = (item: SlowItemInsight, action: SlowItemAction) => {
+    if (isActionCompleted(item, action)) return;
+
+    switch (action.type) {
+      case "pricing":
+        handleOpenReprice(item, action);
+        break;
+
+      case "discount":
+        void handleDiscountSuggestion(item, action);
+        break;
+
+      case "offer":
+        handleOpenOffer(item, action);
+        break;
+
+      default:
+        toast("This recommendation does not have an executable action.");
+    }
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* Render                                                                   */
+  /* ------------------------------------------------------------------------ */
 
   return (
     <section>
@@ -743,14 +1004,12 @@ export default function SlowItemsSection({
             >
               <CardGrid>
                 {items.map((item) => {
-                  const move = item.move;
                   const isDismissed = item.status === "dismissed";
+                  const isApplied = isItemCompleted(item);
 
-                  const isApplied =
-                    item.status === "applied" ||
-                    completedFreebieIds.has(item.id) ||
-                    completedDiscountIds.has(item.id) ||
-                    completedRepriceIds.has(item.id);
+                  const completedCount = item.actions.filter((action) =>
+                    isActionCompleted(item, action),
+                  ).length;
 
                   return (
                     <article
@@ -785,6 +1044,15 @@ export default function SlowItemsSection({
                                   Completed
                                 </span>
                               )}
+
+                              {!isApplied &&
+                                completedCount > 0 &&
+                                !isDismissed && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-300">
+                                    {completedCount}/{item.actions.length}{" "}
+                                    actions
+                                  </span>
+                                )}
 
                               {isDismissed && (
                                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
@@ -825,7 +1093,6 @@ export default function SlowItemsSection({
                         {/* Performance snapshot */}
                         <div className="overflow-hidden rounded-xl border border-[#e7eaf0] bg-white/55 dark:border-white/[0.07] dark:bg-white/[0.025]">
                           <div className="grid grid-cols-2 divide-x divide-[#e7eaf0] dark:divide-white/[0.08]">
-                            {/* Sales signal */}
                             <div className="min-w-0 px-3.5 py-3">
                               <div className="mb-2 flex items-center gap-1.5">
                                 <TrendingDown
@@ -844,7 +1111,6 @@ export default function SlowItemsSection({
                               </p>
                             </div>
 
-                            {/* Sales pace */}
                             <div className="min-w-0 px-3.5 py-3">
                               <div className="mb-2 flex items-center gap-1.5">
                                 <Activity
@@ -883,21 +1149,52 @@ export default function SlowItemsSection({
                         {/* Recommended solution */}
                         <div className="overflow-hidden rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-white dark:border-emerald-400/20 dark:from-emerald-400/[0.09] dark:via-[#1b2432] dark:to-[#1b2432]">
                           <div className="p-3.5">
-                            <div className="mb-2 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
-                                  <Sparkles size={13} />
-                                </div>
-
-                                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
-                                  Recommended solution
-                                </p>
+                            <div className="mb-2 flex items-center gap-2">
+                              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                                <Sparkles size={13} />
                               </div>
+
+                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
+                                Recommended solution
+                              </p>
                             </div>
 
                             <p className="text-[13px] font-semibold leading-[1.7] text-[#344054] dark:text-[#dce8e2]">
                               {item.solution}
                             </p>
+
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {item.actions
+                                .filter(
+                                  (action) =>
+                                    action.type === "discount" &&
+                                    action.discount,
+                                )
+                                .map((action) => {
+                                  const discount = action.discount!;
+
+                                  return (
+                                    <div
+                                      key={action.actionId}
+                                      className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-400/20 dark:bg-emerald-400/10"
+                                    >
+                                      <Percent
+                                        size={14}
+                                        className="shrink-0 text-emerald-700 dark:text-emerald-300"
+                                      />
+
+                                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                                        Recommended discount:{" "}
+                                        {discount.type === "percentage"
+                                          ? `${discount.value}% off`
+                                          : `${formatCurrencySymbolOnly(
+                                              currency.symbol,
+                                            )}${discount.value} off`}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                            </div>
                           </div>
                         </div>
 
@@ -934,56 +1231,119 @@ export default function SlowItemsSection({
                           </div>
                         )}
 
-                        {/* Action */}
-                        <div className="mt-auto border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
+                        {/* Informational visibility suggestion */}
+                        {item.visibilitySuggestion && (
+                          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 dark:border-blue-400/15 dark:bg-blue-400/[0.045]">
+                            <div className="mb-2 flex items-center gap-2">
+                              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300">
+                                <Lightbulb size={13} />
+                              </div>
+
+                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-blue-800 dark:text-blue-300">
+                                Visibility suggestion
+                              </p>
+                            </div>
+
+                            <p className="text-[12px] leading-[1.7] text-[#526477] dark:text-[#b2bdce]">
+                              {item.visibilitySuggestion}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Independent actions */}
+                        <div className="mt-auto space-y-2 border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
                           {isApplied ? (
                             <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
                               <CheckCircle2 size={15} aria-hidden />
-                              {item.actionType === "discount-applied" ||
-                              completedDiscountIds.has(item.id)
-                                ? "Discount applied"
-                                : item.actionType === "freebie-created" ||
-                                    completedFreebieIds.has(item.id)
-                                  ? "Free-item offer created"
-                                  : "Action completed"}
+                              All recommended actions completed
                             </div>
                           ) : isDismissed ? (
                             <div className="flex items-center justify-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
                               <CheckCircle2 size={15} aria-hidden />
                               Suggestion dismissed
                             </div>
-                          ) : move === "freebie" ? (
-                            <CardAction
-                              icon={Gift}
-                              onClick={() => handleFreebieSuggestion(item)}
-                            >
-                              {pendingFreebieOffers[item.id]
-                                ? "Finish offer setup"
-                                : item.action}
-                            </CardAction>
-                          ) : move === "discount" && item.variantId ? (
-                            <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
-                              <TriangleAlert size={14} />
-                              Variant discounts are not supported here
+                          ) : item.actions.length === 0 ? (
+                            <div className="flex items-center justify-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                              <Lightbulb size={15} />
+                              No executable action available
                             </div>
-                          ) : move === "discount" ? (
-                            <CardAction
-                              icon={Percent}
-                              onClick={() => handleDiscountSuggestion(item)}
-                            >
-                              {item.action}
-                            </CardAction>
-                          ) : move === "reprice" ? (
-                            <CardAction
-                              icon={Tags}
-                              onClick={() => handleOpenReprice(item)}
-                            >
-                              {item.action}
-                            </CardAction>
                           ) : (
-                            <CardAction icon={Lightbulb} href={MOVE_HREF[move]}>
-                              {item.action}
-                            </CardAction>
+                            item.actions.map((action) => {
+                              const completed = isActionCompleted(item, action);
+
+                              const actionKey = getActionKey(
+                                item.id,
+                                action.actionId,
+                              );
+
+                              const ActionIcon = getActionIcon(action);
+
+                              const isUnsupportedVariantDiscount =
+                                action.type === "discount" &&
+                                Boolean(item.variantId);
+
+                              return (
+                                <div
+                                  key={action.actionId}
+                                  className="space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#8993a3] dark:text-[#9ba9bc]">
+                                      {action.actionId === "primary"
+                                        ? "Primary action"
+                                        : "Secondary action"}
+                                    </span>
+
+                                    {completed && (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                        <CheckCircle2 size={11} />
+                                        Completed
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {completed ? (
+                                    <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                      <CheckCircle2 size={14} />
+                                      {getActionLabel(action)} completed
+                                    </div>
+                                  ) : isUnsupportedVariantDiscount ? (
+                                    <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
+                                      <TriangleAlert size={14} />
+                                      Variant discounts are not supported here
+                                    </div>
+                                  ) : (
+                                    <CardAction
+                                      icon={ActionIcon}
+                                      onClick={() =>
+                                        handleActionClick(item, action)
+                                      }
+                                    >
+                                      {getActionLabel(action)}
+                                    </CardAction>
+                                  )}
+
+                                  {action.type === "pricing" &&
+                                    action.suggestedPrice != null && (
+                                      <p className="text-center text-[11px] text-[#8993a3] dark:text-[#9ba9bc]">
+                                        Suggested price:{" "}
+                                        {formatCurrencySymbolOnly(
+                                          currency.symbol,
+                                        )}
+                                        {action.suggestedPrice}
+                                      </p>
+                                    )}
+
+                                  {action.type === "offer" &&
+                                    pendingOfferIds[actionKey] && (
+                                      <p className="text-center text-[11px] text-amber-700 dark:text-amber-300">
+                                        An offer has already been created.
+                                        Finish saving this recommendation.
+                                      </p>
+                                    )}
+                                </div>
+                              );
+                            })
                           )}
                         </div>
                       </div>
@@ -996,334 +1356,168 @@ export default function SlowItemsSection({
         </div>
       </div>
 
-      {/* Slow-item reprice modal. */}
-      {repriceItem && (
-        <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[3px]"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !isUpdatingPrice) {
-              setRepriceItem(null);
-              setPendingRepriceCompletion(null);
-              setNewPrice("");
-            }
-          }}
-        >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-2xl dark:border-white/10 dark:bg-[#182338]">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-[#edf0f4] px-5 py-4 dark:border-white/[0.08]">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
-                  <Pencil size={17} />
-                </div>
+      {/* ------------------------------------------------------------------ */}
+      {/* Repricing modal                                                     */}
+      {/* ------------------------------------------------------------------ */}
 
-                <div>
-                  <h3 className="text-sm font-bold text-[#202938] dark:text-[#edf2fa]">
-                    Update selling price
-                  </h3>
-                  <p className="mt-0.5 text-[11px] text-[#8993a3] dark:text-[#9ba9bc]">
-                    Change the price of this slow-moving item.
-                  </p>
-                </div>
-              </div>
+      {repriceSelection &&
+        (() => {
+          const { item, action } = repriceSelection;
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isUpdatingPrice) {
-                    setRepriceItem(null);
-                    setPendingRepriceCompletion(null);
-                    setNewPrice("");
-                  }
-                }}
-                disabled={isUpdatingPrice}
-                aria-label="Close modal"
-                className="rounded-lg p-2 text-[#8993a3] transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
-              >
-                <X size={17} />
-              </button>
-            </div>
+          const product = getRepriceProduct(item);
+          const variant = getRepriceVariant(item);
 
-            {/* Content */}
-            <div className="space-y-4 p-5">
-              {/* Product and optional variant details */}
-              {(() => {
-                const product = getRepriceProduct(repriceItem);
-                const variant = getRepriceVariant(repriceItem);
+          const currentPrice = item.variantId ? variant?.price : product?.price;
 
-                return (
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8993a3]">
-                      Product
-                    </p>
+          const suggestedPrice = Number(action.suggestedPrice);
 
-                    <p className="mt-1 text-sm font-semibold text-[#344054] dark:text-[#edf2fa]">
-                      {product?.name ?? repriceItem.name}
-                    </p>
+          return (
+            <PriceChangingModal
+              open={!!repriceSelection}
+              productName={product?.name ?? item.name}
+              variantName={
+                item.variantId
+                  ? variant?.optionValues.join(" · ") ||
+                    item.variantName ||
+                    "Selected variant"
+                  : null
+              }
+              currentPrice={Number(currentPrice ?? 0)}
+              suggestedPrice={
+                Number.isFinite(suggestedPrice) && suggestedPrice > 0
+                  ? suggestedPrice
+                  : 0
+              }
+              value={newPrice}
+              onChange={setNewPrice}
+              onApply={handleApplyReprice}
+              onClose={() => {
+                if (!isUpdatingPrice) {
+                  setRepriceSelection(null);
+                  setPendingRepriceCompletion(null);
+                  setNewPrice("");
+                }
+              }}
+              isLoading={isUpdatingPrice}
+              pendingCompletion={Boolean(pendingRepriceCompletion)}
+            />
+          );
+        })()}
 
-                    {repriceItem.variantId && (
-                      <div className="mt-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#8993a3]">
-                          Variant
-                        </p>
+      {/* ------------------------------------------------------------------ */}
+      {/* Common offer creation modal                                         */}
+      {/* ------------------------------------------------------------------ */}
 
-                        <p className="mt-1 text-sm font-semibold text-[#244074] dark:text-blue-300">
-                          {variant?.optionValues.join(" · ") ||
-                            repriceItem.variantName ||
-                            "Selected variant"}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Current and cost prices */}
-              {(() => {
-                const product = getRepriceProduct(repriceItem);
-                const variant = getRepriceVariant(repriceItem);
-
-                const currentPrice = repriceItem.variantId
-                  ? variant?.price
-                  : product?.price;
-
-                // Do not fall back to the parent product's cost price
-                // when repricing a specific variant.
-                const costPrice = repriceItem.variantId
-                  ? variant?.costPrice
-                  : product?.costPrice;
-
-                return (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-[#e7eaf0] bg-[#fafbfd] p-3 dark:border-white/[0.08] dark:bg-white/[0.025]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8993a3]">
-                        Current price
-                      </p>
-
-                      <p className="mt-1 text-base font-bold text-[#344054] dark:text-[#edf2fa]">
-                        {currentPrice ?? "—"}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-[#e7eaf0] bg-[#fafbfd] p-3 dark:border-white/[0.08] dark:bg-white/[0.025]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8993a3]">
-                        Cost price
-                      </p>
-
-                      <p className="mt-1 text-base font-bold text-[#344054] dark:text-[#edf2fa]">
-                        {costPrice ?? "—"}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Suggested price */}
-              {Number(repriceItem.suggestedPrice) > 0 && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07]">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                      AI suggested price
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-emerald-800 dark:text-emerald-200">
-                      {repriceItem.suggestedPrice}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNewPrice(String(repriceItem.suggestedPrice))
-                    }
-                    disabled={isUpdatingPrice || !!pendingRepriceCompletion}
-                    className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-400/20 dark:bg-white/5 dark:text-emerald-300 dark:hover:bg-emerald-400/10"
-                  >
-                    Use suggestion
-                  </button>
-                </div>
-              )}
-
-              {/* New selling price */}
-              <div>
-                <label
-                  htmlFor="slow-item-new-price"
-                  className="mb-2 block text-xs font-semibold text-[#526477] dark:text-[#b2bdce]"
-                >
-                  New selling price
-                </label>
-
-                <input
-                  id="slow-item-new-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={newPrice}
-                  onChange={(event) => setNewPrice(event.target.value)}
-                  disabled={isUpdatingPrice || !!pendingRepriceCompletion}
-                  placeholder="Enter new selling price"
-                  autoFocus
-                  className="w-full rounded-xl border border-[#dfe4ec] bg-white px-3.5 py-3 text-sm font-semibold text-[#202938] outline-none transition placeholder:font-normal placeholder:text-[#aab2bf] focus:border-[#244074] focus:ring-2 focus:ring-[#244074]/10 disabled:opacity-60 dark:border-white/10 dark:bg-[#111b2c] dark:text-white dark:placeholder:text-[#64748b]"
-                />
-              </div>
-
-              <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-400/15 dark:bg-blue-400/[0.06]">
-                <div className="flex items-start gap-2.5">
-                  <Lightbulb
-                    size={15}
-                    className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-300"
-                  />
-
-                  <p className="text-[11px] leading-relaxed text-blue-800 dark:text-blue-200">
-                    Make sure the new selling price is higher than the{" "}
-                    {repriceItem.variantId ? "variant's" : "product's"} cost
-                    price. The updated price will be reflected in your product
-                    catalog.
-                  </p>
-                </div>
-              </div>
-
-              {/* Completion retry notice */}
-              {pendingRepriceCompletion && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-400/20 dark:bg-amber-400/10">
-                  <TriangleAlert
-                    size={16}
-                    className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300"
-                  />
-
-                  <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
-                    The{" "}
-                    {pendingRepriceCompletion.isVariant ? "variant" : "product"}{" "}
-                    price has already been updated. Retrying will only save the
-                    recommendation completion.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex justify-end gap-2 border-t border-[#edf0f4] px-5 py-4 dark:border-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isUpdatingPrice) {
-                    setRepriceItem(null);
-                    setPendingRepriceCompletion(null);
-                    setNewPrice("");
-                  }
-                }}
-                disabled={isUpdatingPrice}
-                className="rounded-xl border border-[#e1e5ec] px-4 py-2.5 text-xs font-semibold text-[#526477] transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-[#b2bdce] dark:hover:bg-white/5"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleApplyReprice}
-                disabled={isUpdatingPrice}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#244074] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1b315b] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isUpdatingPrice ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    {pendingRepriceCompletion ? "Saving..." : "Updating..."}
-                  </>
-                ) : pendingRepriceCompletion ? (
-                  <>
-                    <Check size={14} />
-                    Retry completion
-                  </>
-                ) : (
-                  <>
-                    <Check size={14} />
-                    Apply new price
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Inline free-item offer creation. */}
-      {freebieItem && (
-        <CreateSlowItemOfferDialog
-          key={freebieItem.id}
-          open={isFreebieDialogOpen}
-          onClose={closeFreebieDialog}
-          item={freebieItem}
-          kind={kind}
-          periodId={periodId}
-          promptVersion={promptVersion}
-          pendingOfferId={pendingFreebieOffers[freebieItem.id] ?? null}
+      {selectedOffer && (
+        <CreateInsightOfferDialog
+          key={`${selectedOffer.item.id}-${selectedOffer.action.actionId}`}
+          open={true}
+          onClose={closeOfferDialog}
+          itemName={selectedOffer.item.name}
+          productId={selectedOffer.item.productId}
+          variantId={null}
+          offer={selectedOffer.action.offer!}
+          pendingOfferId={
+            pendingOfferIds[
+              getActionKey(selectedOffer.item.id, selectedOffer.action.actionId)
+            ] ?? null
+          }
           onOfferCreated={(offerId) => {
-            setPendingFreebieOffers((previous) => ({
+            const key = getActionKey(
+              selectedOffer.item.id,
+              selectedOffer.action.actionId,
+            );
+
+            setPendingOfferIds((previous) => ({
               ...previous,
-              [freebieItem.id]: offerId,
+              [key]: offerId,
             }));
           }}
-          onCompleted={() => {
-            setCompletedFreebieIds((previous) => {
-              const next = new Set(previous);
-              next.add(freebieItem.id);
-              return next;
-            });
-
-            setPendingFreebieOffers((previous) => {
-              const next = { ...previous };
-              delete next[freebieItem.id];
-              return next;
-            });
-
-            closeFreebieDialog();
+          onCompleted={async (offerId) => {
+            await handleOfferCompleted(
+              selectedOffer.item,
+              selectedOffer.action,
+              offerId,
+            );
           }}
         />
       )}
 
-      {/* Existing discount creation dialog. */}
+      {/* ------------------------------------------------------------------ */}
+      {/* Discount creation dialog                                            */}
+      {/* ------------------------------------------------------------------ */}
+
       {itemForDiscount && (
         <CreateDiscountDialog
+          key={`${itemForDiscount.suggestionId}-${itemForDiscount.actionId}`}
           open={true}
           onOpenChange={(nextOpen) => {
-            if (!nextOpen) setItemForDiscount(null);
+            if (!nextOpen) {
+              setItemForDiscount(null);
+            }
           }}
-          initialName={`${itemForDiscount.productName} - Slow Item Discount`}
-          initialRate={itemForDiscount.discountRate ?? 0}
-          initialType="percentage"
+          initialName={getSlowDiscountName(
+            itemForDiscount.productName,
+            itemForDiscount.discountType,
+            itemForDiscount.discountRate,
+          )}
+          initialRate={itemForDiscount.discountRate}
+          initialType={itemForDiscount.discountType}
           onCreated={(discountId) => {
-            console.log("ID received from CreateDiscountDialog:", discountId);
-
-            if (discountDialogCloseTimer.current)
+            if (discountDialogCloseTimer.current) {
               clearTimeout(discountDialogCloseTimer.current);
+            }
+
             setSelectedDiscountItem({
               ...itemForDiscount,
               discountId,
             });
-            setDiscountDialogOpen(true);
 
+            setDiscountDialogOpen(true);
             setItemForDiscount(null);
           }}
         />
       )}
 
-      {/* Existing discount application dialog. */}
+      {/* ------------------------------------------------------------------ */}
+      {/* Existing discount application dialog                               */}
+      {/* ------------------------------------------------------------------ */}
+
       {selectedDiscountItem && (
         <ApplySlowItemDiscountDialog
           open={discountDialogOpen}
           onClose={closeDiscountDialog}
-          onApplied={() => {
-            setCompletedDiscountIds((previous) => {
-              const next = new Set(previous);
-              next.add(selectedDiscountItem.suggestionId);
-              return next;
-            });
-          }}
           productId={selectedDiscountItem.productId}
           productName={selectedDiscountItem.productName}
           discountId={selectedDiscountItem.discountId}
-          kind={selectedDiscountItem.kind}
-          periodId={selectedDiscountItem.periodId}
-          promptVersion={selectedDiscountItem.promptVersion}
-          suggestionId={selectedDiscountItem.suggestionId}
+          onSaveCompletion={async () => {
+            await completeMutation.mutateAsync({
+              kind: selectedDiscountItem.kind,
+              id: selectedDiscountItem.periodId,
+              section: "slow-items",
+              promptVersion: selectedDiscountItem.promptVersion,
+              suggestionId: selectedDiscountItem.suggestionId,
+              actionId: selectedDiscountItem.actionId,
+              actionType: "discount-created",
+              expectedActionCount: selectedDiscountItem.expectedActionCount,
+              productId: selectedDiscountItem.productId,
+              discountId: selectedDiscountItem.discountId,
+            });
+          }}
+          onApplied={() => {
+            setCompletedActionKeys((previous) => {
+              const next = new Set(previous);
+
+              next.add(
+                getActionKey(
+                  selectedDiscountItem.suggestionId,
+                  selectedDiscountItem.actionId,
+                ),
+              );
+
+              return next;
+            });
+          }}
         />
       )}
     </section>
