@@ -8,12 +8,10 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CountryFlag from "@/components/ui/CountryFlag";
 import { CURRENCY_OPTIONS, type CurrencyOption } from "@/lib/config/currencies";
 import PageHeader from "@/components/ui/PageHeader";
+import { cn } from "@/lib/utils";
 
 /**
  * Shown above the full list, in this order.
- *
- * Nearly every business on the app uses one of these three, and finding them
- * otherwise means scrolling past a hundred rows or knowing what to type.
  */
 const POPULAR_CODES = ["NPR", "USD", "INR"];
 
@@ -25,39 +23,69 @@ const POPULAR = POPULAR_CODES.map((code) =>
  * One selectable currency — flag, code and name, with the symbol on a rail
  * down the right.
  *
- * Shared by the popular shortcuts and the full list so the two cannot drift
- * apart visually.
+ * The currently active currency receives a subtle highlight and an
+ * "Active" indicator.
  */
 function CurrencyRow({
   option,
   onSelect,
+  isActive,
 }: {
   option: CurrencyOption;
   onSelect: (code: string) => void;
+  isActive: boolean;
 }) {
   return (
     <button
+      type="button"
       onClick={() => onSelect(option.code)}
-      className="flex w-full items-stretch gap-3 overflow-hidden rounded-lg border border-gray-100 text-left transition-colors hover:border-gray-200 hover:bg-gray-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/5"
+      aria-pressed={isActive}
+      className={cn(
+        "flex w-full items-stretch gap-3 overflow-hidden rounded-lg border text-left transition-all duration-200",
+        isActive
+          ? "border-[#244074]/30 bg-[#244074]/[0.06] ring-1 ring-[#244074]/10 dark:border-blue-400/30 dark:bg-blue-400/[0.08] dark:ring-blue-400/10"
+          : "border-gray-100 hover:border-gray-200 hover:bg-gray-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/5",
+      )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3">
-        {/* The flag repeats the code beside it, so it is decorative to a
-            screen reader rather than read out twice. */}
+        {/* Currency flag */}
         <CountryFlag countryCode={option.countryCode} label="" />
 
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-gray-800 dark:text-[#e8ecf4]">
-            {option.code}
-          </p>
+          <div className="flex items-center gap-2">
+            <p
+              className={cn(
+                "text-sm font-semibold",
+                isActive
+                  ? "text-[#244074] dark:text-blue-300"
+                  : "text-gray-800 dark:text-[#e8ecf4]",
+              )}
+            >
+              {option.code}
+            </p>
+
+            {isActive && (
+              <span className="rounded-full bg-[#244074]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#244074] dark:bg-blue-400/15 dark:text-blue-300">
+                Active
+              </span>
+            )}
+          </div>
+
           <p className="truncate text-xs text-gray-600 dark:text-[#9aa6bd]">
             {option.name} — {option.country}
           </p>
         </div>
       </div>
 
-      {/* Symbol rail — stretches the row's full height, so the column of
-          symbols reads as one strip down the list. */}
-      <span className="flex w-14 shrink-0 items-center justify-center self-stretch border-l border-gray-100 bg-gray-50/70 text-base text-[13px] font-semibold text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-[#9aa6bd]">
+      {/* Symbol rail */}
+      <span
+        className={cn(
+          "flex w-14 shrink-0 items-center justify-center self-stretch border-l text-[13px] font-semibold transition-colors",
+          isActive
+            ? "border-[#244074]/10 bg-[#244074]/[0.06] text-[#244074] dark:border-blue-400/10 dark:bg-blue-400/[0.06] dark:text-blue-300"
+            : "border-gray-100 bg-gray-50/70 text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-[#9aa6bd]",
+        )}
+      >
         {option.symbol}
       </span>
     </button>
@@ -65,7 +93,8 @@ function CurrencyRow({
 }
 
 export default function CurrencyPage() {
-  const { setCurrency } = useCurrency();
+  const { currency, setCurrency } = useCurrency();
+
   const [search, setSearch] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<CurrencyOption | null>(
     null,
@@ -85,26 +114,28 @@ export default function CurrencyPage() {
 
   const handleSelect = (code: string) => {
     const found = CURRENCY_OPTIONS.find((c) => c.code === code);
+
     if (found) setConfirmTarget(found);
   };
 
   const handleConfirm = async () => {
     if (!confirmTarget) return;
+
     setSaving(true);
 
     try {
-      // Saved to the business first — the context reverts itself if the API
-      // refuses, so a reload would otherwise show the old currency back.
+      // Save to the business first.
       await setCurrency(confirmTarget.code);
+
       toast.success(`Currency changed to ${confirmTarget.code}`);
 
-      // The dialog stays on its pending state until the reload takes over;
-      // closing first would flash the list back for a moment.
+      // Reload so all amounts render using the new currency.
       window.location.reload();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to change currency",
       );
+
       setSaving(false);
       setConfirmTarget(null);
     }
@@ -112,7 +143,7 @@ export default function CurrencyPage() {
 
   return (
     <div className="min-h-screen bg-surface-page px-6 py-5 sm:py-8 md:px-10 dark:bg-[#0f1420]">
-      <div className="w-full mx-auto">
+      <div className="mx-auto w-full">
         <PageHeader
           title="Change Currency"
           subtitle="Select your preferred currency"
@@ -124,48 +155,55 @@ export default function CurrencyPage() {
             size={14}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-[#7b869b]"
           />
+
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by currency, code or country..."
-            className="w-full pl-9 pr-4 py-2.5 text-[13px] border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:placeholder:text-[#7b869b]"
+            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-4 text-[13px] transition focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-[#e8ecf4] dark:placeholder:text-[#7b869b]"
           />
         </div>
 
-        {/* Popular — hidden while searching, where a fixed three rows above
-            the results would only be in the way. */}
+        {/* Popular currencies */}
         {!search && (
           <div className="mb-5">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-[#7b869b]">
               Popular
             </p>
+
             <div className="space-y-1.5">
               {POPULAR.map((c) => (
-                <CurrencyRow key={c.code} option={c} onSelect={handleSelect} />
+                <CurrencyRow
+                  key={c.code}
+                  option={c}
+                  onSelect={handleSelect}
+                  isActive={currency.code === c.code}
+                />
               ))}
             </div>
           </div>
         )}
 
+        {/* Results heading */}
         <div className="mb-2 flex items-baseline justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-[#7b869b]">
             {search ? "Results" : "All currencies"}
           </p>
+
           <p className="text-[11px] text-gray-400 dark:text-[#7b869b]">
             {filtered.length} of {CURRENCY_OPTIONS.length}
           </p>
         </div>
 
-        {/* List — the popular three appear here too, so the full list stays
-            complete rather than having three arbitrary gaps in it. */}
-        <div
-          className="space-y-1.5 max-h-96 overflow-y-auto pr-1    scrollbar-hide
-    [-ms-overflow-style:none]
-    [scrollbar-width:none]
-    [&::-webkit-scrollbar]:hidden"
-        >
+        {/* All currencies */}
+        <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1 scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {filtered.map((c) => (
-            <CurrencyRow key={c.code} option={c} onSelect={handleSelect} />
+            <CurrencyRow
+              key={c.code}
+              option={c}
+              onSelect={handleSelect}
+              isActive={currency.code === c.code}
+            />
           ))}
 
           {filtered.length === 0 && (
@@ -182,8 +220,6 @@ export default function CurrencyPage() {
         onClose={() => !saving && setConfirmTarget(null)}
         tone="primary"
         variant="drawer"
-        // The flag stands in for the icon badge — the currency's identity is
-        // the whole point of the prompt.
         badge={
           confirmTarget ? (
             <CountryFlag
@@ -208,7 +244,6 @@ export default function CurrencyPage() {
             ? `${confirmTarget.country} — ${confirmTarget.name}`
             : undefined
         }
-        // warning="The page will reload so every amount re-renders in the new currency."
         confirmLabel="Confirm"
         pendingLabel="Changing..."
         confirmIcon={Check}

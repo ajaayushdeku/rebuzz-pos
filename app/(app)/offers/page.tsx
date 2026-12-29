@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ListChecks, Smartphone } from "lucide-react";
+import { Check, ChevronDown, ListChecks, Smartphone } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { OfferFormProvider, useOfferForm } from "@/providers/OfferFormContext";
@@ -183,83 +183,289 @@ function OfferProgress({
   furthestStep: OfferWizardStep;
   onStepClick: (step: OfferWizardStep) => void;
 }) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+
+  const progress = Math.round(((currentStep - 1) / (STEPS.length - 1)) * 100);
+
   return (
-    <div className="rounded-2xl border border-[#e8eaed] bg-white p-3 dark:border-white/10 dark:bg-[#171e2b] sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-[#202124] dark:text-[#e8ecf4]">
-            Create your offer
-          </p>
-          <p className="mt-0.5 text-xs text-[#80868b] dark:text-[#9ba8bb]">
-            Step {currentStep} of {STEPS.length}
-          </p>
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-2xl border border-[#dce5f3]",
+        "bg-gradient-to-br from-white via-[#f8faff] to-[#eef4ff]",
+        "shadow-[0_4px_20px_rgba(36,64,116,0.06)]",
+        "transition-all duration-300",
+        "dark:border-white/10 dark:from-[#192438] dark:via-[#172235] dark:to-[#1b2b45]",
+      )}
+    >
+      {/* Decorative background accents */}
+      <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-blue-400/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-16 left-1/3 h-32 w-32 rounded-full bg-indigo-400/10 blur-3xl" />
+
+      <div className="relative p-3.5 sm:p-5">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3">
+          {/* Title */}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#244074] to-[#4268a5] text-white shadow-[0_3px_10px_rgba(36,64,116,0.2)] dark:from-blue-400 dark:to-blue-300 dark:text-[#101827]">
+              <ListChecks size={17} strokeWidth={2.2} />
+            </span>
+
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold tracking-tight text-[#202124] dark:text-[#e8ecf4]">
+                Build your offer
+              </p>
+
+              <p className="mt-0.5 truncate text-[11px] font-medium text-[#8290a4] dark:text-[#9ba8bb]">
+                {isCollapsed
+                  ? `Step ${currentStep} of ${STEPS.length} · ${
+                      STEPS.find((step) => step.id === currentStep)?.label
+                    }`
+                  : "A few quick steps to get your offer ready"}
+              </p>
+            </div>
+          </div>
+
+          {/* Progress display + collapse toggle */}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Animated progress display */}
+            <div className="relative grid h-[56px] place-items-center">
+              {/* Expanded: Circular progress badge */}
+              <div
+                className={cn(
+                  "absolute right-0 flex h-[56px] bg-red-300 items-center gap-2.5 overflow-hidden rounded-2xl border border-[#dce5f3] bg-white/90 px-3 py-2 shadow-[0_2px_8px_rgba(36,64,116,0.04)]",
+                  "transition-all duration-300 ease-in-out",
+                  "dark:border-white/10 dark:bg-white/[0.04]",
+                  isCollapsed
+                    ? "pointer-events-none w-0 scale-90 border-transparent px-0 opacity-0"
+                    : "w-[130px] scale-100 opacity-100",
+                )}
+                aria-hidden={isCollapsed}
+              >
+                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#edf3ff] dark:bg-blue-400/10">
+                  <svg
+                    viewBox="0 0 36 36"
+                    className="h-9 w-9 -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      className="text-[#dce5f3] dark:text-white/10"
+                    />
+
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={2 * Math.PI * 14}
+                      strokeDashoffset={
+                        2 * Math.PI * 14 - (progress / 100) * (2 * Math.PI * 14)
+                      }
+                      className="text-[#244074] transition-all duration-700 ease-out dark:text-blue-300"
+                    />
+                  </svg>
+
+                  <span className="absolute text-[10px] font-bold tabular-nums text-[#244074] dark:text-blue-300">
+                    {progress}%
+                  </span>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8290a4] dark:text-[#9ba8bb]">
+                    Step
+                  </p>
+
+                  <p className="mt-0.5 text-sm font-bold tabular-nums leading-none text-[#244074] dark:text-blue-300">
+                    {String(currentStep).padStart(2, "0")}
+                    <span className="mx-1 text-[#b4bfce] dark:text-white/25">
+                      /
+                    </span>
+                    <span className="text-[#8290a4] dark:text-[#9ba8bb]">
+                      {String(STEPS.length).padStart(2, "0")}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Collapsed: Percentage badge */}
+              <div
+                className={cn(
+                  "absolute right-0 flex h-9 items-center justify-center rounded-lg border border-[#dce5f3] bg-white/90 px-3 text-xs font-bold tabular-nums text-[#244074] shadow-[0_2px_8px_rgba(36,64,116,0.04)]",
+                  "transition-all duration-300 ease-in-out",
+                  "dark:border-white/10 dark:bg-white/[0.04] dark:text-blue-300",
+                  isCollapsed
+                    ? "pointer-events-auto scale-100 opacity-100"
+                    : "pointer-events-none scale-90 opacity-0",
+                )}
+                aria-hidden={!isCollapsed}
+              >
+                {progress}%
+              </div>
+            </div>
+
+            {/* Collapse / Expand button */}
+            <button
+              type="button"
+              onClick={() => setIsCollapsed((prev) => !prev)}
+              aria-expanded={!isCollapsed}
+              aria-label={
+                isCollapsed
+                  ? "Expand offer progress"
+                  : "Collapse offer progress"
+              }
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#dce5f3] bg-white/80 text-[#61738e] transition-all duration-200 hover:border-[#b9cce8] hover:bg-[#edf3ff] hover:text-[#244074] active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#9ba8bb] dark:hover:bg-blue-400/10 dark:hover:text-blue-300"
+            >
+              <ChevronDown
+                size={16}
+                className={cn(
+                  "transition-transform duration-300 ease-in-out",
+                  !isCollapsed && "rotate-180",
+                )}
+              />
+            </button>
+          </div>
         </div>
 
-        <span className="text-xs font-medium text-[#5f6368] dark:text-[#aab6c8]">
-          {Math.round((currentStep / STEPS.length) * 100)}% complete
-        </span>
-      </div>
-
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#edf0f4] dark:bg-white/10">
+        {/* Collapsed progress track */}
         <div
-          className="h-full rounded-full bg-[#244074] transition-all duration-300 dark:bg-blue-400"
-          style={{
-            width: `${(currentStep / STEPS.length) * 100}%`,
-          }}
-        />
-      </div>
+          className={cn(
+            "grid transition-all duration-300 ease-in-out",
+            isCollapsed
+              ? "mt-3 grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0",
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="h-1.5 overflow-hidden rounded-full bg-[#dfe6f0] dark:bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#244074] via-[#4779c5] to-[#16a37a] transition-all duration-700 ease-out"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        </div>
 
-      <div className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2">
-        {STEPS.map((step) => {
-          const isActive = currentStep === step.id;
-          const isCompleted = step.id < currentStep;
-          const isReachable = step.id <= furthestStep;
+        {/* Expanded step navigation */}
+        <div
+          className={cn(
+            "grid transition-all duration-300 ease-in-out",
+            isCollapsed
+              ? "grid-rows-[0fr] opacity-0"
+              : "mt-5 grid-rows-[1fr] opacity-100",
+          )}
+        >
+          <div className="overflow-hidden">
+            {/* Progress track */}
+            <div className="relative px-2">
+              {/* Track background */}
+              <div className="absolute left-[10%] right-[10%] top-5 h-[3px] overflow-hidden rounded-full bg-[#dfe6f0] dark:bg-white/10">
+                {/* Animated completed track */}
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#244074] via-[#4779c5] to-[#16a37a] transition-all duration-700 ease-out"
+                  style={{
+                    width: `${progress}%`,
+                  }}
+                />
+              </div>
 
-          return (
-            <button
-              key={step.id}
-              type="button"
-              onClick={() => {
-                if (isReachable) onStepClick(step.id);
-              }}
-              disabled={!isReachable}
-              aria-current={isActive ? "step" : undefined}
-              className={cn(
-                "group flex min-w-0 flex-col items-center gap-2 rounded-xl px-1 py-2 transition-colors",
-                isReachable
-                  ? "cursor-pointer hover:bg-[#f5f7fa] dark:hover:bg-white/5"
-                  : "cursor-not-allowed opacity-45",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
-                  isActive &&
-                    "border-[#244074] bg-[#244074] text-white dark:border-blue-400 dark:bg-blue-400 dark:text-[#101827]",
-                  isCompleted && "border-emerald-600 bg-emerald-600 text-white",
-                  !isActive &&
-                    !isCompleted &&
-                    "border-[#dadce0] bg-white text-[#80868b] dark:border-white/15 dark:bg-white/5 dark:text-[#9ba8bb]",
-                )}
-              >
-                {isCompleted ? <Check size={15} strokeWidth={2.5} /> : step.id}
-              </span>
+              <div className="relative grid grid-cols-5">
+                {STEPS.map((step) => {
+                  const isActive = currentStep === step.id;
+                  const isCompleted = step.id < currentStep;
+                  const isReachable = step.id <= furthestStep;
 
-              <span
-                className={cn(
-                  "w-full truncate text-center text-[10px] font-medium sm:text-xs",
-                  isActive
-                    ? "text-[#244074] dark:text-blue-300"
-                    : isCompleted
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-[#80868b] dark:text-[#9ba8bb]",
-                )}
-              >
-                {step.label}
-              </span>
-            </button>
-          );
-        })}
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => {
+                        if (isReachable) onStepClick(step.id);
+                      }}
+                      disabled={!isReachable}
+                      aria-current={isActive ? "step" : undefined}
+                      aria-label={`${step.label}${
+                        isCompleted
+                          ? ", completed"
+                          : isActive
+                            ? ", current step"
+                            : ""
+                      }`}
+                      className={cn(
+                        "group flex min-w-0 flex-col items-center gap-2.5 outline-none",
+                        isReachable ? "cursor-pointer" : "cursor-not-allowed",
+                      )}
+                    >
+                      {/* Step indicator */}
+                      <span className="relative flex h-10 w-10 items-center justify-center">
+                        {/* Active glow */}
+                        {isActive && (
+                          <span className="absolute inset-0 animate-ping rounded-full bg-[#4779c5]/20 [animation-duration:2.2s]" />
+                        )}
+
+                        <span
+                          className={cn(
+                            "relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold transition-all duration-300 ease-out",
+                            isActive &&
+                              "scale-110 border-[#244074] bg-[#244074] text-white shadow-[0_0_0_5px_rgba(36,64,116,0.12),0_4px_12px_rgba(36,64,116,0.25)] dark:border-blue-400 dark:bg-blue-400 dark:text-[#101827] dark:shadow-[0_0_0_5px_rgba(96,165,250,0.12)]",
+                            isCompleted &&
+                              "border-emerald-500 bg-emerald-500 text-white shadow-[0_3px_8px_rgba(16,185,129,0.2)]",
+                            !isActive &&
+                              !isCompleted &&
+                              "border-[#d7dfeb] bg-white text-[#9aa6b7] group-hover:border-[#9aacc8] group-hover:text-[#61738e] dark:border-white/15 dark:bg-[#202d42] dark:text-[#8493a9] dark:group-hover:border-white/30",
+                            !isReachable && "opacity-55",
+                          )}
+                        >
+                          {isCompleted ? (
+                            <Check
+                              size={16}
+                              strokeWidth={3}
+                              className="animate-in zoom-in duration-300"
+                            />
+                          ) : (
+                            step.id
+                          )}
+                        </span>
+                      </span>
+
+                      {/* Step label */}
+                      <span
+                        className={cn(
+                          "max-w-full truncate text-center text-[10px] font-semibold transition-all duration-300 sm:text-xs",
+                          isActive && "text-[#244074] dark:text-blue-300",
+                          isCompleted &&
+                            "text-emerald-700 dark:text-emerald-400",
+                          !isActive &&
+                            !isCompleted &&
+                            "text-[#8b98aa] group-hover:text-[#536783] dark:text-[#8998ad] dark:group-hover:text-[#c0cde0]",
+                        )}
+                      >
+                        {step.label}
+                      </span>
+
+                      {/* Active indicator */}
+                      <span
+                        className={cn(
+                          "h-1 w-1 rounded-full transition-all duration-300",
+                          isActive
+                            ? "w-4 bg-[#244074] dark:bg-blue-400"
+                            : "bg-transparent",
+                        )}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

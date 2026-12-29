@@ -30,12 +30,16 @@ import toast from "react-hot-toast";
 
 import type { AiSectionState } from "@/hooks/useAiSection";
 import { productKeys } from "@/hooks/useProducts";
+import { useDiscounts } from "@/hooks/useDiscounts";
 import { useWindowPhrase } from "@/components/aiInsights/periodLabel";
+
 import {
   PRICING_WEEKS,
+  type PricingAction,
   type PricingInsight,
   type PricingKind,
 } from "@/lib/ai-insights/sections/pricing";
+
 import {
   AiSectionBody,
   CardAction,
@@ -47,20 +51,24 @@ import {
   SectionRefreshButton,
   SectionMoreButton,
 } from "../parts";
+
 import {
-  fetchProductsListClient,
   fetchProductVariant,
   updateProductVariant,
-  removeProductDiscounts,
   updateProduct,
+  fetchProductsListClient,
+  removeProductDiscounts,
 } from "@/services/product/apiProduct.client";
-import { useDiscounts } from "@/hooks/useDiscounts";
-import { Discount } from "@/services/apiDiscounts.client";
+
+import type { Discount } from "@/services/apiDiscounts.client";
+
 import {
-  useApplyPricingSuggestion,
+  useCompleteInsightAction,
   useDismissPricingSuggestion,
 } from "@/hooks/usePeriodInsights";
+
 import type { PeriodKind } from "@/services/apiPeriodInsights.client";
+import ManageDiscountModal from "../ManageDiscountModal";
 
 /** Each kind of finding: its label, a small icon, and the card's accent. */
 const KIND: Record<
@@ -333,31 +341,33 @@ function PricingCard({
   item,
   onDismiss,
   onApplyPrice,
-  isUpdatingPrice,
   onManageDiscounts,
-  isLoadingDiscounts,
+  isUpdatingPrice,
+  isRemovingDiscount,
+  completedActionKeys,
 }: {
   item: PricingInsight;
   onDismiss: (id: string) => void;
-  onApplyPrice: (item: PricingInsight) => void;
+  onApplyPrice: (item: PricingInsight, action: PricingAction) => void;
+  onManageDiscounts: (item: PricingInsight, action: PricingAction) => void;
   isUpdatingPrice: boolean;
-  onManageDiscounts: (item: PricingInsight) => void;
-  isLoadingDiscounts: boolean;
+  isRemovingDiscount: boolean;
+  completedActionKeys: Set<string>;
 }) {
   const money = useMoney();
   const f = item.facts;
   const kind = KIND[f.kind];
   const metrics = useMetrics(item);
-  const price = item.suggestedPrice;
-  const discount = item.suggestedDiscount;
-
-  const up = price !== null && price > f.price;
-  const hasSuggestion = price !== null || discount !== null;
-
+  const actions = item.actions ?? [];
   const isDismissed = item.status === "dismissed";
   const isApplied = item.status === "applied";
   const isCompleted = isDismissed || isApplied;
 
+  const isActionCompleted = (action: PricingAction) =>
+    action.status === "completed" ||
+    completedActionKeys.has(`${item.id}:${action.actionId}`);
+
+  const hasSuggestion = actions.length > 0;
   const supportingTips = item.tips ?? [];
 
   return (
@@ -489,7 +499,7 @@ function PricingCard({
           </div>
 
           <p className="text-[12px] leading-[1.7] text-[#566174] dark:text-[#c4cede]">
-            {item.verdict}
+            {item.description}
           </p>
         </div>
 
@@ -500,6 +510,7 @@ function PricingCard({
               <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                 <Sparkles size={13} />
               </div>
+
               <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-800 dark:text-emerald-300">
                 Recommended solution
               </span>
@@ -509,41 +520,56 @@ function PricingCard({
               {item.solution}
             </p>
 
-            {/* Suggested pricing figures */}
+            {/* Suggested pricing actions */}
             {hasSuggestion && (
               <div className="mt-3 space-y-2 border-t border-emerald-200/70 pt-3 dark:border-emerald-400/15">
-                {price !== null && (
-                  <SuggestedRow
-                    label="Suggested price"
-                    was={money(f.price)}
-                    className={
-                      up
-                        ? "text-emerald-700 dark:text-emerald-300"
-                        : "text-blue-700 dark:text-blue-300"
-                    }
-                  >
-                    {up ? (
-                      <ArrowUpRight size={15} aria-hidden />
-                    ) : (
-                      <ArrowDownRight size={15} aria-hidden />
-                    )}
-                    {money(price)}
-                  </SuggestedRow>
-                )}
+                {actions.map((action) => (
+                  <div key={action.actionId} className="space-y-1.5">
+                    {action.type === "pricing" &&
+                      action.suggestedPrice !== null && (
+                        <SuggestedRow
+                          label={
+                            action.actionId === "primary"
+                              ? "Primary price"
+                              : "Additional price"
+                          }
+                          was={money(f.price)}
+                          className={
+                            action.suggestedPrice > f.price
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-blue-700 dark:text-blue-300"
+                          }
+                        >
+                          {action.suggestedPrice > f.price ? (
+                            <ArrowUpRight size={15} aria-hidden />
+                          ) : (
+                            <ArrowDownRight size={15} aria-hidden />
+                          )}
+                          {money(action.suggestedPrice)}
+                        </SuggestedRow>
+                      )}
 
-                {discount !== null && (
-                  <SuggestedRow
-                    label="Suggested discount"
-                    was={
-                      f.kind === "discount"
-                        ? `${money(f.avgDiscount)} off`
-                        : undefined
-                    }
-                    className="text-blue-700 dark:text-blue-300"
-                  >
-                    {discount === 0 ? "None" : `${money(discount)} off`}
-                  </SuggestedRow>
-                )}
+                    {action.type === "discount" && (
+                      <SuggestedRow
+                        label={
+                          action.actionId === "primary"
+                            ? "Primary action"
+                            : "Additional action"
+                        }
+                        className="!text-xs !font-semibold text-blue-700 dark:text-blue-300"
+                      >
+                        Review assigned discounts
+                      </SuggestedRow>
+                    )}
+
+                    {isActionCompleted(action) && (
+                      <p className="text-right text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 size={11} className="mr-1 inline" />
+                        Completed
+                      </p>
+                    )}
+                  </div>
+                ))}
 
                 {item.breakEvenUnitsPct !== null && (
                   <p className="flex items-start gap-1.5 pt-1 text-[11px] leading-relaxed text-[#5f6368] dark:text-[#a9b4c7]">
@@ -589,58 +615,93 @@ function PricingCard({
           </div>
         )}
 
-        {/* Action */}
-        <div className="mt-auto border-t border-[#e9edf2] pt-3 dark:border-white/[0.08]">
-          {isApplied ? (
-            <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-3 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-              <CheckCircle2 size={14} aria-hidden />
-              {item.actionType === "price-updated"
-                ? "Price updated"
-                : "Discount removed"}
-            </div>
-          ) : isDismissed ? (
+        {/* Actions */}
+        <div className="mt-auto space-y-2 border-t border-[#e9edf2] pt-3 dark:border-white/[0.08]">
+          {isDismissed ? (
             <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa]/70 px-3 py-3 text-xs font-medium text-[#6b7280] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#a9b4c7]">
               <CheckCircle2 size={14} aria-hidden />
               Dismissed
             </div>
-          ) : price !== null && f.productId ? (
-            <button
-              type="button"
-              onClick={() => onApplyPrice(item)}
-              disabled={isUpdatingPrice}
-              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432] cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <Tags size={15} aria-hidden />
-                Apply new price
-              </span>
-              <ArrowUpRight
-                size={16}
-                className="transition-transform group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
-                aria-hidden
-              />
-            </button>
-          ) : discount !== null && f.productId ? (
-            <button
-              type="button"
-              onClick={() => onManageDiscounts(item)}
-              disabled={isLoadingDiscounts}
-              className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432] cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <BadgePercent size={15} aria-hidden />
-                Update discount
-              </span>
-              <ArrowUpRight
-                size={16}
-                className="transition-transform group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
-                aria-hidden
-              />
-            </button>
+          ) : actions.length === 0 ? (
+            <CardAction href="/records/products">View in products</CardAction>
           ) : (
-            <CardAction href="/records/products" primary={hasSuggestion}>
-              View in products
-            </CardAction>
+            actions.map((action) => {
+              const completed = isActionCompleted(action);
+
+              const canApplyPrice =
+                action.type === "pricing" &&
+                action.suggestedPrice !== null &&
+                !!f.productId;
+
+              const canManageDiscounts =
+                action.type === "discount" && !!f.productId;
+
+              if (completed) {
+                return (
+                  <div
+                    key={action.actionId}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300"
+                  >
+                    <CheckCircle2 size={14} aria-hidden />
+                    {action.actionId === "primary"
+                      ? "Primary action completed"
+                      : "Additional action completed"}
+                  </div>
+                );
+              }
+
+              if (canApplyPrice) {
+                return (
+                  <button
+                    key={action.actionId}
+                    type="button"
+                    onClick={() => onApplyPrice(item, action)}
+                    disabled={isUpdatingPrice || isApplied}
+                    className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl bg-[#244074] px-4 py-3 text-[12px] font-semibold text-white transition-all hover:bg-[#1d3561] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244074]/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1b2432] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Tags size={15} aria-hidden />
+                      {action.actionId === "primary"
+                        ? "Apply primary price"
+                        : "Apply additional price"}
+                    </span>
+
+                    <ArrowUpRight
+                      size={16}
+                      className="transition-transform group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </button>
+                );
+              }
+
+              if (canManageDiscounts) {
+                return (
+                  <button
+                    key={action.actionId}
+                    type="button"
+                    onClick={() => onManageDiscounts(item, action)}
+                    disabled={isRemovingDiscount || isApplied}
+                    className="group/button inline-flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-[12px] font-semibold text-blue-800 transition-all hover:border-blue-300 hover:bg-blue-100 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:ring-offset-2 dark:border-blue-400/20 dark:bg-blue-400/[0.08] dark:text-blue-200 dark:hover:bg-blue-400/[0.14] dark:focus-visible:ring-offset-[#1b2432]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <BadgePercent size={15} aria-hidden />
+                      {action.actionId === "primary"
+                        ? "Review primary discount"
+                        : "Review additional discount"}
+                    </span>
+
+                    <ArrowRight
+                      size={16}
+                      className="transition-transform group-hover/button:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </button>
+                );
+              }
+
+              return null;
+            })
           )}
         </div>
       </div>
@@ -649,10 +710,10 @@ function PricingCard({
 }
 
 /** Modal for reviewing and updating a product's selling price. */
-
 function UpdateSellingPriceModal({
   open,
   item,
+  action,
   value,
   isSaving,
   onChange,
@@ -661,6 +722,7 @@ function UpdateSellingPriceModal({
 }: {
   open: boolean;
   item: PricingInsight;
+  action: PricingAction;
   value: string;
   isSaving: boolean;
   onChange: (value: string) => void;
@@ -682,7 +744,7 @@ function UpdateSellingPriceModal({
   const money = useMoney();
 
   const currentPrice = item.facts.price;
-  const suggestedPrice = item.suggestedPrice ?? 0;
+  const suggestedPrice = action.suggestedPrice ?? 0;
   const newPrice = Number(value);
 
   const isValid =
@@ -735,12 +797,7 @@ function UpdateSellingPriceModal({
             onClick={onClose}
             disabled={isSaving}
             aria-label="Close modal"
-            className="
-              rounded-lg p-1.5 text-gray-400
-              transition-colors hover:bg-gray-100 hover:text-gray-700
-              disabled:cursor-not-allowed disabled:opacity-50
-              dark:hover:bg-white/10 dark:hover:text-white
-            "
+            className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X size={17} />
           </button>
@@ -748,7 +805,6 @@ function UpdateSellingPriceModal({
 
         {/* Form */}
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          {/* Scrollable body */}
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
             {/* Current price → AI Suggested price */}
             <div className="relative overflow-hidden rounded-xl bg-white dark:bg-white/[0.025]">
@@ -763,7 +819,6 @@ function UpdateSellingPriceModal({
               </div>
 
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-4">
-                {/* Current price */}
                 <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.08] dark:bg-white/[0.035]">
                   <div className="flex items-center gap-1.5">
                     <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
@@ -782,12 +837,10 @@ function UpdateSellingPriceModal({
                   </p>
                 </div>
 
-                {/* Direction */}
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[#244074] shadow-sm dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300">
                   <ArrowRight size={17} />
                 </div>
 
-                {/* Suggested price */}
                 <div className="relative min-w-0 overflow-hidden rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100/70 p-3 dark:border-blue-400/20 dark:from-blue-500/[0.13] dark:via-indigo-500/[0.10] dark:to-blue-400/[0.06]">
                   <div className="absolute -right-5 -top-5 h-16 w-16 rounded-full bg-blue-400/10 blur-xl" />
 
@@ -835,14 +888,7 @@ function UpdateSellingPriceModal({
                   onChange={(event) => onChange(event.target.value)}
                   placeholder="Enter new selling price"
                   disabled={isSaving}
-                  className="
-                    h-full min-w-0 flex-1 bg-transparent px-3
-                    text-sm font-semibold tabular-nums
-                    text-gray-900 outline-none
-                    placeholder:font-normal placeholder:text-gray-400
-                    disabled:opacity-60
-                    dark:text-[#e8ecf4]
-                  "
+                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm font-semibold tabular-nums text-gray-900 outline-none placeholder:font-normal placeholder:text-gray-400 disabled:opacity-60 dark:text-[#e8ecf4]"
                 />
               </div>
 
@@ -912,7 +958,6 @@ function UpdateSellingPriceModal({
               </div>
             )}
 
-            {/* Informational note */}
             <p className="text-[11px] leading-relaxed text-gray-500 dark:text-[#9aa6bd]">
               Only the selling price will be updated. Your cost price, stock,
               discounts and other product details will remain unchanged.
@@ -925,14 +970,7 @@ function UpdateSellingPriceModal({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="
-                h-9 rounded-lg border border-gray-200 px-4
-                text-xs font-semibold text-gray-600
-                transition-colors hover:bg-gray-50
-                disabled:cursor-not-allowed disabled:opacity-50
-                dark:border-white/10 dark:text-[#cbd5e1]
-                dark:hover:bg-white/[0.06]
-              "
+              className="h-9 rounded-lg border border-gray-200 px-4 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:text-[#cbd5e1] dark:hover:bg-white/[0.06]"
             >
               Cancel
             </button>
@@ -940,13 +978,7 @@ function UpdateSellingPriceModal({
             <button
               type="submit"
               disabled={!canSave}
-              className="
-                inline-flex h-9 items-center justify-center gap-2
-                rounded-lg bg-[#244074] px-4
-                text-xs font-semibold text-white
-                transition-colors hover:bg-[#1d3561]
-                disabled:cursor-not-allowed disabled:opacity-50
-              "
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#244074] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1d3561] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving ? (
                 <>
@@ -959,210 +991,6 @@ function UpdateSellingPriceModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  );
-}
-
-/** Modal for reviewing and removing an assigned product discount. */
-function ManageDiscountModal({
-  open,
-  item,
-  discounts,
-  isLoading,
-  isRemoving,
-  onClose,
-  onRemove,
-}: {
-  open: boolean;
-  item: PricingInsight;
-  discounts: Discount[];
-  isLoading: boolean;
-  isRemoving: boolean;
-  onClose: () => void;
-  onRemove: (discountId: string) => void;
-}) {
-  const money = useMoney();
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  return (
-    <div className="pointer-events-none fixed inset-0 z-[100] flex justify-end">
-      <div
-        role="dialog"
-        aria-modal="false"
-        aria-labelledby="manage-discount-title"
-        className={`pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-l border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#171e2c] sm:w-[min(88vw,34rem)] lg:w-[min(42vw,36rem)] ${
-          open
-            ? "animate-in slide-in-from-right duration-300"
-            : "animate-out slide-out-to-right fill-mode-forwards duration-300"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-white/10">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
-              <BadgePercent size={19} />
-            </div>
-
-            <div className="min-w-0">
-              <h3
-                id="manage-discount-title"
-                className="text-sm font-bold text-gray-900 dark:text-[#e8ecf4]"
-              >
-                Update discount
-              </h3>
-              <p className="mt-1 truncate text-xs text-gray-500 dark:text-[#9aa6bd]">
-                {item.facts.name}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isRemoving}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
-          >
-            <X size={17} />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5">
-          <div>
-            <p className="text-xs font-semibold text-gray-800 dark:text-[#e8ecf4]">
-              Assigned discounts
-            </p>
-            <p className="mt-1 text-[11px] text-gray-500 dark:text-[#9aa6bd]">
-              Select a discount to remove it from this product.
-            </p>
-          </div>
-
-          {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-gray-500 dark:text-[#9aa6bd]">
-              <Loader2 size={16} className="animate-spin" />
-              Loading assigned discounts...
-            </div>
-          ) : discounts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center dark:border-white/10">
-              <BadgePercent className="mx-auto h-7 w-7 text-gray-300 dark:text-[#657188]" />
-              <p className="mt-2 text-xs font-semibold text-gray-700 dark:text-[#cbd5e1]">
-                No discounts assigned
-              </p>
-              <p className="mt-1 text-[11px] text-gray-500 dark:text-[#9aa6bd]">
-                This product has no matching assigned discounts.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {discounts.map((discount) => {
-                const confirming = confirmingId === discount._id;
-
-                return (
-                  <div
-                    key={discount._id}
-                    className="rounded-xl border border-gray-200 p-3 dark:border-white/10 dark:bg-white/[0.02]"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300">
-                          <BadgePercent size={17} />
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-gray-800 dark:text-[#e8ecf4]">
-                            {discount.name}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-[#9aa6bd]">
-                            {discount.type === "percentage"
-                              ? `${discount.rate}% off`
-                              : `${money(discount.rate)} off`}
-                            <span className="mx-1.5">·</span>
-                            <span
-                              className={
-                                discount.isEnabled
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-gray-400"
-                              }
-                            >
-                              {discount.isEnabled ? "Active" : "Disabled"}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {!confirming && (
-                        <button
-                          type="button"
-                          disabled={isRemoving}
-                          onClick={() => setConfirmingId(discount._id)}
-                          className="shrink-0 rounded-lg border border-red-200 px-3 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:border-red-400/20 dark:text-red-300 dark:hover:bg-red-400/10"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-
-                    {confirming && (
-                      <div className="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
-                        <p className="text-[11px] text-gray-600 dark:text-[#cbd5e1]">
-                          Remove <strong>{discount.name}</strong> from this
-                          product?
-                        </p>
-
-                        <div className="mt-2.5 flex justify-end gap-2">
-                          <button
-                            type="button"
-                            disabled={isRemoving}
-                            onClick={() => setConfirmingId(null)}
-                            className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:text-[#a9b4c7] dark:hover:bg-white/10"
-                          >
-                            Cancel
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={isRemoving}
-                            onClick={() => onRemove(discount._id)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-                          >
-                            {isRemoving ? (
-                              <>
-                                <Loader2 size={12} className="animate-spin" />
-                                Removing...
-                              </>
-                            ) : (
-                              "Confirm removal"
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex shrink-0 justify-end border-t border-gray-100 px-5 py-4 dark:border-white/10">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isRemoving}
-            className="h-9 rounded-lg border border-gray-200 px-4 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-[#cbd5e1] dark:hover:bg-white/[0.06]"
-          >
-            Done
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -1197,9 +1025,25 @@ export default function PricingSection({
 
   const queryClient = useQueryClient();
   const dismissPricing = useDismissPricingSuggestion();
-  const applyPricing = useApplyPricingSuggestion();
+  const completePricingAction = useCompleteInsightAction();
 
+  const { data: availableDiscounts = [], isLoading: isLoadingDiscounts } =
+    useDiscounts();
+
+  // Shared selected insight for both price and discount workflows.
   const [selectedItem, setSelectedItem] = useState<PricingInsight | null>(null);
+
+  const [selectedPriceAction, setSelectedPriceAction] =
+    useState<PricingAction | null>(null);
+
+  const [selectedDiscountAction, setSelectedDiscountAction] =
+    useState<PricingAction | null>(null);
+
+  const [completedActionKeys, setCompletedActionKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  // Selling-price modal state.
   const [priceModalOpen, setPriceModalOpen] = useState(false);
   const priceModalCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -1207,11 +1051,8 @@ export default function PricingSection({
 
   const [priceDraft, setPriceDraft] = useState("");
   const [isUpdatingPrice, setIsUpdatingPrice] = useState(false);
-  const { data: availableDiscounts = [], isLoading: isDiscountsLoading } =
-    useDiscounts();
 
-  const [selectedDiscountItem, setSelectedDiscountItem] =
-    useState<PricingInsight | null>(null);
+  // Assigned-discount modal state.
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const discountModalCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -1224,22 +1065,139 @@ export default function PricingSection({
 
   useEffect(
     () => () => {
-      if (priceModalCloseTimer.current)
+      if (priceModalCloseTimer.current) {
         clearTimeout(priceModalCloseTimer.current);
-      if (discountModalCloseTimer.current)
+      }
+
+      if (discountModalCloseTimer.current) {
         clearTimeout(discountModalCloseTimer.current);
+      }
     },
     [],
   );
 
-  const handleOpenPriceModal = (item: PricingInsight) => {
-    if (!item.facts.productId || item.suggestedPrice === null) return;
+  const isActionAlreadyCompleted = (
+    item: PricingInsight,
+    action: PricingAction,
+  ) =>
+    action.status === "completed" ||
+    completedActionKeys.has(`${item.id}:${action.actionId}`);
 
-    if (priceModalCloseTimer.current)
+  const handleOpenPriceModal = (
+    item: PricingInsight,
+    action: PricingAction,
+  ) => {
+    if (
+      !item.facts.productId ||
+      action.type !== "pricing" ||
+      action.suggestedPrice === null
+    ) {
+      return;
+    }
+
+    if (isActionAlreadyCompleted(item, action)) return;
+
+    if (priceModalCloseTimer.current) {
       clearTimeout(priceModalCloseTimer.current);
+      priceModalCloseTimer.current = null;
+    }
+
     setSelectedItem(item);
-    setPriceDraft(String(item.suggestedPrice));
+    setSelectedPriceAction(action);
+    setPriceDraft(String(action.suggestedPrice));
     setPriceModalOpen(true);
+  };
+
+  const handleClosePriceModal = (force = false) => {
+    if (isUpdatingPrice && !force) return;
+
+    setPriceModalOpen(false);
+
+    if (priceModalCloseTimer.current) {
+      clearTimeout(priceModalCloseTimer.current);
+    }
+
+    priceModalCloseTimer.current = setTimeout(() => {
+      setSelectedItem(null);
+      setSelectedPriceAction(null);
+      setPriceDraft("");
+      priceModalCloseTimer.current = null;
+    }, 350);
+  };
+
+  const handleOpenDiscountModal = async (
+    item: PricingInsight,
+    action: PricingAction,
+  ) => {
+    const productId = item.facts.productId;
+
+    if (!productId || action.type !== "discount") return;
+    if (isActionAlreadyCompleted(item, action)) return;
+
+    if (isRemovingDiscount) return;
+
+    if (isLoadingDiscounts) {
+      toast("Discount information is still loading. Please try again.");
+      return;
+    }
+
+    if (discountModalCloseTimer.current) {
+      clearTimeout(discountModalCloseTimer.current);
+      discountModalCloseTimer.current = null;
+    }
+
+    setSelectedItem(item);
+    setSelectedDiscountAction(action);
+    setAssignedDiscounts([]);
+    setIsLoadingAssignedDiscounts(true);
+    setDiscountModalOpen(true);
+
+    try {
+      // Fetch the latest product assignments instead of relying on
+      // potentially stale product data already held by the page.
+      const products = await fetchProductsListClient();
+
+      const product = products.find((candidate) => candidate.id === productId);
+
+      if (!product) {
+        throw new Error(
+          "This product could not be found. Refresh the insights and try again.",
+        );
+      }
+
+      const assignedIds: string[] = product.discounts ?? [];
+
+      const matchingDiscounts = availableDiscounts.filter((discount) =>
+        assignedIds.includes(discount._id),
+      );
+
+      setAssignedDiscounts(matchingDiscounts);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to load the product's assigned discounts.",
+      );
+    } finally {
+      setIsLoadingAssignedDiscounts(false);
+    }
+  };
+
+  const handleCloseDiscountModal = (force = false) => {
+    if (isRemovingDiscount && !force) return;
+
+    setDiscountModalOpen(false);
+
+    if (discountModalCloseTimer.current) {
+      clearTimeout(discountModalCloseTimer.current);
+    }
+
+    discountModalCloseTimer.current = setTimeout(() => {
+      setSelectedItem(null);
+      setSelectedDiscountAction(null);
+      setAssignedDiscounts([]);
+      discountModalCloseTimer.current = null;
+    }, 350);
   };
 
   const handleDismiss = async (suggestionId: string) => {
@@ -1266,11 +1224,13 @@ export default function PricingSection({
 
   const persistPricingAction = async ({
     item,
+    actionId,
     actionType,
     previousValue,
     appliedValue,
   }: {
     item: PricingInsight;
+    actionId: "primary" | "secondary";
     actionType: "price-updated" | "discount-removed";
     previousValue?: number;
     appliedValue?: number;
@@ -1280,12 +1240,15 @@ export default function PricingSection({
     if (!productId) return false;
 
     try {
-      await applyPricing.mutateAsync({
+      await completePricingAction.mutateAsync({
         kind,
         id: periodId,
+        section: "pricing",
         promptVersion,
         suggestionId: item.id,
+        actionId,
         actionType,
+        expectedActionCount: item.actions.length as 1 | 2,
         productId,
         ...(item.facts.variantId ? { variantId: item.facts.variantId } : {}),
         ...(previousValue !== undefined ? { previousValue } : {}),
@@ -1295,28 +1258,99 @@ export default function PricingSection({
       return true;
     } catch (error) {
       console.error("[pricing-insights] Failed to persist action:", error);
-
       return false;
     }
   };
 
-  const handleClosePriceModal = (force = false) => {
-    if (isUpdatingPrice && !force) return;
+  const handleRemoveDiscount = async (discountId: string) => {
+    if (
+      !selectedItem ||
+      !selectedDiscountAction ||
+      selectedDiscountAction.type !== "discount" ||
+      isRemovingDiscount
+    ) {
+      return;
+    }
 
-    setPriceModalOpen(false);
-    if (priceModalCloseTimer.current)
-      clearTimeout(priceModalCloseTimer.current);
-    priceModalCloseTimer.current = setTimeout(() => {
-      setSelectedItem(null);
-      setPriceDraft("");
-      priceModalCloseTimer.current = null;
-    }, 350);
+    const productId = selectedItem.facts.productId;
+
+    if (!productId) {
+      toast.error("Product could not be identified.");
+      return;
+    }
+
+    const discountToRemove = assignedDiscounts.find(
+      (discount) => discount._id === discountId,
+    );
+
+    if (!discountToRemove) {
+      toast.error("This discount is no longer assigned to the product.");
+      return;
+    }
+
+    setIsRemovingDiscount(true);
+
+    try {
+      // Remove only the discount selected by the owner.
+      await removeProductDiscounts(productId, [discountId]);
+
+      // Reflect the successful API operation in the modal immediately.
+      setAssignedDiscounts((previous) =>
+        previous.filter((discount) => discount._id !== discountId),
+      );
+
+      // Mark this exact action as completed locally.
+      setCompletedActionKeys((previous) => {
+        const next = new Set(previous);
+        next.add(`${selectedItem.id}:${selectedDiscountAction.actionId}`);
+        return next;
+      });
+
+      // Persist completion against the correct primary/secondary action.
+      const actionSaved = await persistPricingAction({
+        item: selectedItem,
+        actionId: selectedDiscountAction.actionId,
+        actionType: "discount-removed",
+      });
+
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: productKeys.lists(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: productKeys.detail(productId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["products-list"],
+        }),
+      ]);
+
+      toast.success(
+        `${discountToRemove.name} removed from ${selectedItem.facts.name}.`,
+      );
+
+      if (!actionSaved) {
+        toast.error(
+          "Discount removed, but the insight action status could not be saved.",
+        );
+      }
+
+      handleCloseDiscountModal(true);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to remove the assigned discount.",
+      );
+    } finally {
+      setIsRemovingDiscount(false);
+    }
   };
 
   const handleUpdatePrice = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!selectedItem || isUpdatingPrice) return;
+    if (!selectedItem || !selectedPriceAction || isUpdatingPrice) return;
 
     const productId = selectedItem.facts.productId;
     const newPrice = Number(priceDraft);
@@ -1347,7 +1381,7 @@ export default function PricingSection({
         const config = await fetchProductVariant(productId);
 
         const targetExists = config.variantItems.some(
-          (item) => item._id === variantId,
+          (variant) => variant._id === variantId,
         );
 
         if (!targetExists) {
@@ -1357,8 +1391,8 @@ export default function PricingSection({
         }
 
         // Change only the selected variant's price.
-        const updatedVariantItems = config.variantItems.map((item) =>
-          item._id === variantId ? { ...item, price: newPrice } : item,
+        const updatedVariantItems = config.variantItems.map((variant) =>
+          variant._id === variantId ? { ...variant, price: newPrice } : variant,
         );
 
         await updateProductVariant(productId, {
@@ -1372,8 +1406,15 @@ export default function PricingSection({
         });
       }
 
-      const statusSaved = await persistPricingAction({
+      setCompletedActionKeys((previous) => {
+        const next = new Set(previous);
+        next.add(`${selectedItem.id}:${selectedPriceAction.actionId}`);
+        return next;
+      });
+
+      const actionSaved = await persistPricingAction({
         item: selectedItem,
+        actionId: selectedPriceAction.actionId,
         actionType: "price-updated",
         previousValue: currentPrice,
         appliedValue: newPrice,
@@ -1393,7 +1434,7 @@ export default function PricingSection({
 
       toast.success(`${selectedItem.facts.name} price updated successfully.`);
 
-      if (!statusSaved) {
+      if (!actionSaved) {
         toast.error(
           "Price updated, but the insight status could not be saved.",
         );
@@ -1409,125 +1450,6 @@ export default function PricingSection({
     }
   };
 
-  const handleCloseDiscountModal = (force = false) => {
-    if ((isRemovingDiscount || isLoadingAssignedDiscounts) && !force) return;
-
-    setDiscountModalOpen(false);
-    if (discountModalCloseTimer.current)
-      clearTimeout(discountModalCloseTimer.current);
-    discountModalCloseTimer.current = setTimeout(() => {
-      setSelectedDiscountItem(null);
-      setAssignedDiscounts([]);
-      discountModalCloseTimer.current = null;
-    }, 350);
-  };
-
-  const handleOpenDiscountModal = async (item: PricingInsight) => {
-    const productId = item.facts.productId;
-
-    if (!productId) {
-      toast.error("Product could not be identified.");
-      return;
-    }
-
-    setSelectedDiscountItem(item);
-    if (discountModalCloseTimer.current)
-      clearTimeout(discountModalCloseTimer.current);
-    setDiscountModalOpen(true);
-    setAssignedDiscounts([]);
-    setIsLoadingAssignedDiscounts(true);
-
-    try {
-      // Fetch the latest product assignments.
-      const products = await fetchProductsListClient();
-
-      const product = products.find((p) => p.id === productId);
-
-      if (!product) {
-        throw new Error("Could not find this product.");
-      }
-
-      const assignedIds = product.discounts ?? [];
-
-      const matchedDiscounts = availableDiscounts.filter((discount) =>
-        assignedIds.includes(discount._id),
-      );
-
-      setAssignedDiscounts(matchedDiscounts);
-
-      if (matchedDiscounts.length === 0) {
-        toast("No assigned discounts were found for this product.");
-      }
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to load product discounts.",
-      );
-      handleCloseDiscountModal(true);
-    } finally {
-      setIsLoadingAssignedDiscounts(false);
-    }
-  };
-
-  const handleRemoveDiscount = async (discountId: string) => {
-    if (!selectedDiscountItem || isRemovingDiscount) return;
-
-    const productId = selectedDiscountItem.facts.productId;
-
-    if (!productId) {
-      toast.error("Product could not be identified.");
-      return;
-    }
-
-    const discount = assignedDiscounts.find((item) => item._id === discountId);
-
-    setIsRemovingDiscount(true);
-
-    try {
-      await removeProductDiscounts(productId, [discountId]);
-
-      const statusSaved = await persistPricingAction({
-        item: selectedDiscountItem,
-        actionType: "discount-removed",
-      });
-
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: productKeys.lists(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: productKeys.detail(productId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: ["products-list"],
-        }),
-      ]);
-
-      setAssignedDiscounts((previous) =>
-        previous.filter((item) => item._id !== discountId),
-      );
-
-      toast.success(
-        `${discount?.name ?? "Discount"} removed from ${selectedDiscountItem.facts.name}.`,
-      );
-
-      if (!statusSaved) {
-        toast.error(
-          "Discount removed, but the insight status could not be saved.",
-        );
-      }
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to remove product discount.",
-      );
-    } finally {
-      setIsRemovingDiscount(false);
-    }
-  };
-
   return (
     <section>
       <SectionHeader
@@ -1540,7 +1462,7 @@ export default function PricingSection({
           body: `Each card compares what an item earns now against what it earned over ${windowText}. The suggested price is an estimate from your own sales, not a promise — nothing changes until you set it yourself.`,
         }}
         actions={
-          <div className="flex w-full flex-row items-end justify-end md:w-fit gap-2">
+          <div className="flex w-full flex-row items-end justify-end gap-2 md:w-fit">
             {isBodyExpanded && (
               <>
                 <SectionRefreshButton
@@ -1557,7 +1479,7 @@ export default function PricingSection({
 
             <button
               type="button"
-              onClick={() => setIsBodyExpanded((prev) => !prev)}
+              onClick={() => setIsBodyExpanded((previous) => !previous)}
               aria-expanded={isBodyExpanded}
               aria-label={
                 isBodyExpanded ? "Collapse section" : "Expand section"
@@ -1584,7 +1506,7 @@ export default function PricingSection({
       >
         <div className="min-h-0 overflow-hidden">
           {resultType === "empty_state_guidance" && explanation ? (
-            <div className="mt-4 overflow-hidden rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-teal-50 px-4 pt-4 pb-3 dark:border-emerald-400/20 dark:from-emerald-400/[0.08] dark:via-[#182338] dark:to-teal-400/[0.06]">
+            <div className="mt-4 overflow-hidden rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 via-white to-teal-50 px-4 pb-3 pt-4 dark:border-emerald-400/20 dark:from-emerald-400/[0.08] dark:via-[#182338] dark:to-teal-400/[0.06]">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                   <Sparkles size={16} />
@@ -1648,9 +1570,10 @@ export default function PricingSection({
                     item={item}
                     onDismiss={(id) => void handleDismiss(id)}
                     onApplyPrice={handleOpenPriceModal}
-                    isUpdatingPrice={isUpdatingPrice}
                     onManageDiscounts={handleOpenDiscountModal}
-                    isLoadingDiscounts={isDiscountsLoading}
+                    isUpdatingPrice={isUpdatingPrice}
+                    isRemovingDiscount={isRemovingDiscount}
+                    completedActionKeys={completedActionKeys}
                   />
                 ))}
               </CardGrid>
@@ -1659,10 +1582,12 @@ export default function PricingSection({
         </div>
       </div>
 
-      {selectedItem && (
+      {/* Selling-price drawer */}
+      {selectedItem && selectedPriceAction && (
         <UpdateSellingPriceModal
           open={priceModalOpen}
           item={selectedItem}
+          action={selectedPriceAction}
           value={priceDraft}
           isSaving={isUpdatingPrice}
           onChange={setPriceDraft}
@@ -1671,10 +1596,11 @@ export default function PricingSection({
         />
       )}
 
-      {selectedDiscountItem && (
+      {/* Assigned-discount drawer */}
+      {selectedItem && selectedDiscountAction && (
         <ManageDiscountModal
           open={discountModalOpen}
-          item={selectedDiscountItem}
+          productName={selectedItem.facts.name}
           discounts={assignedDiscounts}
           isLoading={isLoadingAssignedDiscounts}
           isRemoving={isRemovingDiscount}
