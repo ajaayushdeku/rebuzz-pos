@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  AlertCircle,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -237,6 +238,11 @@ export default function MenuSuggestionsSection({
   explanation,
   recommendations = [],
   resultType,
+  pendingSuggestionId,
+  onRecordPendingAction,
+  isRecordingPendingAction,
+  getExistingProductId,
+  onRecordExistingProduct,
 }: {
   items: MenuSuggestion[];
   state: AiSectionState<MenuSuggestion>;
@@ -249,6 +255,11 @@ export default function MenuSuggestionsSection({
   explanation?: string | null;
   recommendations?: string[];
   resultType?: "insight" | "empty_state_guidance";
+  pendingSuggestionId: string | null;
+  onRecordPendingAction: (suggestionId: string) => void;
+  isRecordingPendingAction: boolean;
+  getExistingProductId: (item: MenuSuggestion) => string | null;
+  onRecordExistingProduct: (item: MenuSuggestion, productId: string) => void;
 }) {
   const windowText = useWindowPhrase(`the last ${SECTION_WINDOW_DAYS} days`);
 
@@ -430,7 +441,7 @@ export default function MenuSuggestionsSection({
                           const added = item.status === "added";
                           const dismissed = item.status === "dismissed";
                           const isAddon = item.kind === "add-on";
-
+                          const existingProductId = getExistingProductId(item);
                           const hasComboSavings =
                             item.kind === "combo" &&
                             item.suggestedPrice !== null &&
@@ -695,31 +706,149 @@ export default function MenuSuggestionsSection({
 
                                 {/* Action */}
                                 <div className="border-t border-[#edf0f4] pt-3 dark:border-white/[0.07]">
-                                  {added ? (
-                                    <div className="flex flex-col gap-2">
-                                      <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
-                                        <Check size={15} aria-hidden />
-                                        {isAddon
-                                          ? "Add-on successfully created"
-                                          : "Successfully added to menu"}
+                                  {pendingSuggestionId === item.id ? (
+                                    <div className="space-y-2">
+                                      <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-3 dark:border-amber-400/20 dark:bg-amber-400/[0.06]">
+                                        <AlertCircle
+                                          size={15}
+                                          className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300"
+                                        />
+
+                                        <div className="min-w-0">
+                                          <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
+                                            {isAddon
+                                              ? "Add-on created, action not recorded"
+                                              : "Product created, action not recorded"}
+                                          </p>
+
+                                          <p className="mt-1 text-[11px] leading-5 text-amber-700 dark:text-amber-300/80">
+                                            The item was created successfully,
+                                            but its AI insight status could not
+                                            be saved. Retry tracking without
+                                            creating it again.
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onRecordPendingAction(item.id)
+                                        }
+                                        disabled={isRecordingPendingAction}
+                                        className="
+          group/button flex w-full items-center justify-between gap-3
+          rounded-xl border border-amber-300 bg-amber-100/80
+          px-4 py-3 text-[12px] font-semibold text-amber-800
+          transition-all duration-200
+          hover:border-amber-400 hover:bg-amber-100
+          active:scale-[0.99]
+          focus-visible:outline-none focus-visible:ring-2
+          focus-visible:ring-amber-400/40 focus-visible:ring-offset-2
+          disabled:cursor-not-allowed disabled:opacity-50
+          dark:border-amber-400/25 dark:bg-amber-400/10
+          dark:text-amber-200 dark:hover:bg-amber-400/15
+        "
+                                      >
+                                        <span className="flex min-w-0 items-center gap-2">
+                                          <AlertCircle
+                                            size={15}
+                                            className="shrink-0"
+                                          />
+
+                                          <span className="truncate">
+                                            Record Pending Action
+                                          </span>
+                                        </span>
+
+                                        <ArrowUpRight
+                                          size={16}
+                                          className="shrink-0 transition-transform duration-200 group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+                                        />
+                                      </button>
+                                    </div>
+                                  ) : added ? (
+                                    <div className="flex items-center gap-2">
+                                      <div className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+                                        <Check
+                                          size={15}
+                                          className="shrink-0"
+                                          aria-hidden
+                                        />
+                                        <span className="truncate">
+                                          {isAddon
+                                            ? "Add-on successfully created"
+                                            : "Successfully added to menu"}
+                                        </span>
                                       </div>
 
                                       {item.addedProductId && (
-                                        <CardAction
-                                          primary={false}
-                                          icon={ExternalLink}
-                                          onClick={() =>
-                                            onViewProduct(item.addedProductId!)
-                                          }
-                                        >
-                                          View Product
-                                        </CardAction>
+                                        <div className="shrink-0">
+                                          <CardAction
+                                            primary={false}
+                                            icon={ExternalLink}
+                                            compactOnMobile
+                                            onClick={() =>
+                                              onViewProduct(
+                                                item.addedProductId!,
+                                              )
+                                            }
+                                          >
+                                            <span className="hidden sm:inline">
+                                              View Product
+                                            </span>
+                                          </CardAction>
+                                        </div>
                                       )}
                                     </div>
                                   ) : dismissed ? (
                                     <div className="flex items-center justify-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-500 dark:bg-white/5 dark:text-gray-400">
                                       Suggestion dismissed
                                     </div>
+                                  ) : existingProductId ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onRecordExistingProduct(
+                                          item,
+                                          existingProductId,
+                                        )
+                                      }
+                                      disabled={isRecordingPendingAction}
+                                      className="
+      group/button flex w-full items-center justify-between gap-3
+      rounded-xl border border-amber-300 bg-amber-100/80
+      px-4 py-3 text-[12px] font-semibold text-amber-800
+      transition-all duration-200
+      hover:border-amber-400 hover:bg-amber-100
+      active:scale-[0.99]
+      focus-visible:outline-none focus-visible:ring-2
+      focus-visible:ring-amber-400/40 focus-visible:ring-offset-2
+      disabled:cursor-not-allowed disabled:opacity-50
+      dark:border-amber-400/25 dark:bg-amber-400/10
+      dark:text-amber-200 dark:hover:bg-amber-400/15
+    "
+                                    >
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        <AlertCircle
+                                          size={15}
+                                          className="shrink-0"
+                                        />
+
+                                        <span className="truncate">
+                                          Record Existing Product
+                                        </span>
+                                      </span>
+
+                                      <ArrowUpRight
+                                        size={16}
+                                        className="
+        shrink-0 transition-transform duration-200
+        group-hover/button:-translate-y-0.5
+        group-hover/button:translate-x-0.5
+      "
+                                      />
+                                    </button>
                                   ) : (
                                     <button
                                       type="button"
@@ -741,6 +870,7 @@ export default function MenuSuggestionsSection({
                                           size={16}
                                           className="shrink-0"
                                         />
+
                                         <span className="truncate">
                                           {isAddon
                                             ? "Create Add-on"

@@ -13,8 +13,11 @@ const DEFAULT_NO_SALES_ICON = "📦";
 
 export type CreationDateSource = "createdAt" | "unknown";
 
-export type NoSalesActionType = "pricing" | "offer" | "visibility";
-export type NoSalesExecutableActionType = "pricing" | "offer";
+export type NoSalesActionType = "pricing" | "discount" | "offer" | "visibility";
+
+export type NoSalesExecutableActionType = "pricing" | "discount" | "offer";
+
+export type NoSalesDiscountType = "percentage" | "flat_amount";
 
 export type NoSalesOfferType =
   | "percentage"
@@ -22,11 +25,21 @@ export type NoSalesOfferType =
   | "bundle"
   | "buy_one_get_one";
 
+// -----------------------------------------------------------------------------
+// Types
+// -----------------------------------------------------------------------------
+
 export interface NoSalesAction {
   actionId: "primary" | "secondary";
   type: NoSalesExecutableActionType;
   status?: "pending" | "completed";
   suggestedPrice: number | null;
+
+  discount: {
+    type: NoSalesDiscountType;
+    value: number;
+  } | null;
+
   offer: {
     type: NoSalesOfferType;
     value: number | null;
@@ -109,10 +122,20 @@ export interface NoSalesItemInsight {
   visibilitySuggestion: string;
 }
 
+// -----------------------------------------------------------------------------
+// AI response types
+// -----------------------------------------------------------------------------
+
 interface NoSalesAIActionResponse {
   actionId?: "primary" | "secondary";
   type?: NoSalesExecutableActionType;
   suggestedPrice?: number | null;
+
+  discount?: {
+    type?: NoSalesDiscountType;
+    value?: number;
+  } | null;
+
   offer?: {
     type?: NoSalesOfferType;
     value?: number | null;
@@ -473,34 +496,36 @@ GENERAL RULES:
 - Be conservative when selling history is limited or creation dates are unknown.
 
 ACTION SELECTION:
-- Every recommended candidate MUST have at least one executable offer action.
-- This requirement applies regardless of whether creationDate is known or unknown.
-- Never return an empty actions array for a recommended candidate.
-- Every candidate must have at least one action with type "offer".
+- Every recommended candidate MUST have at least one executable commercial action.
+- A commercial action means either "discount" or "offer".
+- Every candidate must have at least one discount or offer action.
+- A discount action and an offer action are separate workflows.
 - You may recommend one additional pricing action when independently justified.
-- Return either one offer action or one offer action plus one pricing action.
+- Return either one discount action, one offer action, or one commercial action plus one pricing action.
+- Do not recommend both discount and offer for the same candidate.
 - Never recommend two actions merely to reach a limit.
 - Each action must have a unique actionId:
   - "primary" for the first action.
   - "secondary" for the second action.
 - Available executable action types:
   - pricing: Adjust the selling price.
-  - offer: Recommend one offer.
+  - discount: Create and apply a product discount.
+  - offer: Create a promotional offer.
 - Visibility improvements are informational recommendations, not executable actions. Never include visibility in the actions array.
 
 DECISION GUIDANCE:
-- Always find a reasonable offer for each candidate, even when creationDate is unknown.
-- Do not use missing creationDate as a reason to avoid recommending an offer.
-- Do not use a short eligibleSellingDays period as a reason to avoid recommending an offer.
-- Prefer a conservative, low-risk offer when sales opportunity or product history is limited.
-- Choose the offer subtype that best fits the supplied product and bundle candidates.
-- Consider percentage or flat_amount offers when the selling price provides sufficient margin.
+- Always find a reasonable discount or promotional offer for each candidate.
+- Do not use missing creationDate as a reason to avoid recommending a commercial action.
+- Do not use a short eligibleSellingDays period as a reason to avoid recommending a commercial action.
+- Prefer a conservative, low-risk recommendation when sales opportunity or product history is limited.
+- Choose the commercial action that best fits the supplied product and bundle candidates.
+- Consider percentage or flat_amount discounts when the selling price provides sufficient margin.
 - Consider bundle offers when valid bundleCandidates are available.
 - Consider buy_one_get_one only when its effective selling price can reasonably cover the product cost.
 - Do not invent product pairings, prices, IDs, stock levels, or customer preferences.
 - A pricing action is optional. Only recommend it when there is a reasonable commercial justification.
-- When recommending both an offer and pricing action, ensure they complement each other.
-- Avoid recommending a price increase alongside an offer that would make the overall recommendation commercially unreasonable.
+- When recommending both a commercial action and pricing action, ensure they complement each other.
+- Avoid recommending a price increase alongside a discount or offer that would make the overall recommendation commercially unreasonable.
 
 PRICING:
 - Use the supplied price and cost.
@@ -509,31 +534,32 @@ PRICING:
 - Never invent market prices or customer price sensitivity.
 - If pricing is not justified, do not include a pricing action.
 
-OFFERS:
-- Every candidate MUST receive exactly one offer action.
-- Select exactly one subtype per offer action.
-- Supported subtypes: percentage, flat_amount, bundle, buy_one_get_one.
-
+DISCOUNTS:
+- A discount action creates and applies a product discount.
+- Supported discount types: percentage and flat_amount.
+- Use the supplied product price and cost.
+- Never recommend a discount that reduces the selling price below costPrice.
 - percentage:
   - value > 0 and <= 100.
-  - Prefer a conservative percentage when the product has limited selling history.
   - The discounted selling price must not fall below costPrice.
-
 - flat_amount:
   - value > 0 and less than the current selling price.
   - The discounted selling price must not fall below costPrice.
+- Do not recommend discounts for a product when the discount would be commercially unreasonable.
+- Do not use discount actions for bundles or Buy 1 Get 1 promotions.
 
+OFFERS:
+- An offer action creates a promotional offer.
+- Supported offer types: bundle and buy_one_get_one.
 - bundle:
   - productIds must contain only valid IDs from bundleCandidates.
   - Exclude the target product.
   - Do not recommend bundles when the list is empty.
   - Use bundle offers when pairing the target with a complementary product is reasonable.
-
 - buy_one_get_one:
   - Use positive whole-number buyQuantity and getQuantity.
   - Standard BOGO is 1 and 1.
   - Consider the effective revenue per unit and avoid offers that would make the item unprofitable.
-
 - Never invent product pairings or IDs.
 - Do not assume unsupported offer capabilities.
 - Never recommend an offer that is obviously commercially unreasonable.
@@ -541,8 +567,9 @@ OFFERS:
 ACTION OBJECT:
 Every executable action must contain:
 - actionId: "primary" or "secondary".
-- type: "pricing" or "offer".
+- type: "pricing", "discount", or "offer".
 - suggestedPrice: number for pricing, otherwise null.
+- discount: structured discount object for discount, otherwise null.
 - offer: structured offer object for offer, otherwise null.
 
 PRICING ACTION:
@@ -550,6 +577,19 @@ PRICING ACTION:
   "actionId": "primary",
   "type": "pricing",
   "suggestedPrice": 100,
+  "discount": null,
+  "offer": null
+}
+
+DISCOUNT ACTION:
+{
+  "actionId": "primary",
+  "type": "discount",
+  "suggestedPrice": null,
+  "discount": {
+    "type": "percentage",
+    "value": 10
+  },
   "offer": null
 }
 
@@ -558,10 +598,11 @@ OFFER ACTION:
   "actionId": "primary",
   "type": "offer",
   "suggestedPrice": null,
+  "discount": null,
   "offer": {
-    "type": "percentage",
-    "value": 10,
-    "productIds": [],
+    "type": "bundle",
+    "value": null,
+    "productIds": ["valid-product-id"],
     "buyQuantity": null,
     "getQuantity": null
   }
@@ -570,9 +611,8 @@ OFFER ACTION:
 RECOMMENDATION CONTENT:
 - problem: A possible issue, not a confirmed fact.
 - suggestion: Explain the recommended improvement or improvements in practical language. It must accurately reflect the actions array.
-- actions: Zero, one, or two executable actions.
-- visibilitySuggestion: One additional practical visibility improvement, even when executable actions are recommended.
-- If actions is empty, suggestion should explain a practical non-commercial improvement or why further commercial changes are not yet justified.
+- actions: One or two executable actions.
+- visibilitySuggestion: One additional practical visibility improvement.
 - Never describe a visibility suggestion as an action that the system will automatically perform.
 
 OUTPUT:
@@ -628,10 +668,24 @@ export const NO_SALES_ITEMS_SCHEMA = {
                 },
                 type: {
                   type: "string",
-                  enum: ["pricing", "offer"],
+                  enum: ["pricing", "discount", "offer"],
                 },
                 suggestedPrice: {
                   type: ["number", "null"],
+                },
+                discount: {
+                  type: ["object", "null"],
+                  properties: {
+                    type: {
+                      type: "string",
+                      enum: ["percentage", "flat_amount"],
+                    },
+                    value: {
+                      type: "number",
+                    },
+                  },
+                  required: ["type", "value"],
+                  additionalProperties: false,
                 },
                 offer: {
                   type: ["object", "null"],
@@ -671,7 +725,13 @@ export const NO_SALES_ITEMS_SCHEMA = {
                   additionalProperties: false,
                 },
               },
-              required: ["actionId", "type", "suggestedPrice", "offer"],
+              required: [
+                "actionId",
+                "type",
+                "suggestedPrice",
+                "discount",
+                "offer",
+              ],
               additionalProperties: false,
             },
           },
@@ -742,7 +802,7 @@ export function noSalesItemsBriefing(
 }
 
 // -----------------------------------------------------------------------------
-// AI response parser
+// AI response parser helpers
 // -----------------------------------------------------------------------------
 
 function safeText(value: unknown, maxLength = 500): string {
@@ -781,7 +841,11 @@ function isFinitePositiveNumber(value: unknown): value is number {
 function isNoSalesExecutableActionType(
   value: unknown,
 ): value is NoSalesExecutableActionType {
-  return value === "pricing" || value === "offer";
+  return value === "pricing" || value === "discount" || value === "offer";
+}
+
+function isNoSalesDiscountType(value: unknown): value is NoSalesDiscountType {
+  return value === "percentage" || value === "flat_amount";
 }
 
 function isNoSalesOfferType(value: unknown): value is NoSalesOfferType {
@@ -790,6 +854,10 @@ function isNoSalesOfferType(value: unknown): value is NoSalesOfferType {
     ["percentage", "flat_amount", "bundle", "buy_one_get_one"].includes(value)
   );
 }
+
+// -----------------------------------------------------------------------------
+// Action parser
+// -----------------------------------------------------------------------------
 
 function parseNoSalesAction(
   rawAction: NoSalesAIActionResponse,
@@ -807,6 +875,10 @@ function parseNoSalesAction(
     return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Pricing action
+  // ---------------------------------------------------------------------------
+
   if (action.type === "pricing") {
     const suggestedPrice = action.suggestedPrice;
 
@@ -814,6 +886,7 @@ function parseNoSalesAction(
       !isFinitePositiveNumber(suggestedPrice) ||
       suggestedPrice === candidate.price ||
       suggestedPrice < candidate.costPrice ||
+      action.discount != null ||
       action.offer != null
     ) {
       return null;
@@ -823,11 +896,67 @@ function parseNoSalesAction(
       actionId: action.actionId,
       type: "pricing",
       suggestedPrice,
+      discount: null,
       offer: null,
     };
   }
 
-  if (action.suggestedPrice != null || !action.offer) {
+  // ---------------------------------------------------------------------------
+  // Discount action
+  // ---------------------------------------------------------------------------
+
+  if (action.type === "discount") {
+    const discount = action.discount;
+
+    if (
+      action.suggestedPrice != null ||
+      !discount ||
+      action.offer != null ||
+      !isNoSalesDiscountType(discount.type) ||
+      !isFinitePositiveNumber(discount.value)
+    ) {
+      return null;
+    }
+
+    if (discount.type === "percentage") {
+      if (
+        discount.value > 100 ||
+        candidate.price * (1 - discount.value / 100) < candidate.costPrice
+      ) {
+        return null;
+      }
+    }
+
+    if (discount.type === "flat_amount") {
+      if (
+        discount.value >= candidate.price ||
+        candidate.price - discount.value < candidate.costPrice
+      ) {
+        return null;
+      }
+    }
+
+    return {
+      actionId: action.actionId,
+      type: "discount",
+      suggestedPrice: null,
+      discount: {
+        type: discount.type,
+        value: discount.value,
+      },
+      offer: null,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Offer action
+  // ---------------------------------------------------------------------------
+
+  if (
+    action.suggestedPrice != null ||
+    action.discount != null ||
+    !action.offer
+  ) {
     return null;
   }
 
@@ -903,6 +1032,7 @@ function parseNoSalesAction(
     actionId: action.actionId,
     type: "offer",
     suggestedPrice: null,
+    discount: null,
     offer: {
       type: offer.type,
       value: offer.value ?? null,
@@ -912,6 +1042,10 @@ function parseNoSalesAction(
     },
   };
 }
+
+// -----------------------------------------------------------------------------
+// Main AI response parser
+// -----------------------------------------------------------------------------
 
 export function parseNoSalesItems(
   value: unknown,
@@ -985,10 +1119,12 @@ export function parseNoSalesItems(
       actions.push(action);
     }
 
-    // Every accepted recommendation must contain at least one valid offer.
-    const hasOfferAction = actions.some((action) => action.type === "offer");
+    // Every accepted recommendation must contain a discount or offer action.
+    const hasCommercialAction = actions.some(
+      (action) => action.type === "discount" || action.type === "offer",
+    );
 
-    if (invalidActions || !hasOfferAction) continue;
+    if (invalidActions || !hasCommercialAction) continue;
 
     seen.add(candidateRef);
 

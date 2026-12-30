@@ -1169,6 +1169,7 @@ export function CardAction({
   onClick,
   primary = true,
   external = false,
+  compactOnMobile = false,
   icon: Icon = Sparkles,
   children,
 }: {
@@ -1176,6 +1177,7 @@ export function CardAction({
   onClick?: () => void;
   primary?: boolean;
   external?: boolean;
+  compactOnMobile?: boolean;
   icon?: LucideIcon;
   children: ReactNode;
 }) {
@@ -1215,14 +1217,22 @@ export function CardAction({
   const content = (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        <Icon size={15} className="shrink-0" aria-hidden />
-        <span className="truncate text-left">{children}</span>
+        <Icon size={15} className={`shrink-0 `} aria-hidden />
+        <span
+          className={`truncate text-left ${
+            compactOnMobile ? "hidden sm:block" : ""
+          }`}
+        >
+          {children}
+        </span>
       </span>
 
       <ArrowUpRight
         size={16}
         aria-hidden
-        className="shrink-0 transition-transform duration-200 group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5"
+        className={`shrink-0 transition-transform duration-200 group-hover/button:-translate-y-0.5 group-hover/button:translate-x-0.5 ${
+          compactOnMobile ? "hidden sm:block" : ""
+        }`}
       />
     </>
   );

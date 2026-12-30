@@ -9,7 +9,12 @@ function isValidObjectId(value: unknown): value is string {
   return typeof value === "string" && OBJECT_ID_REGEX.test(value);
 }
 
-const VALID_SECTIONS = new Set(["no-sales-items", "slow-items", "pricing"]);
+const VALID_SECTIONS = new Set([
+  "no-sales-items",
+  "slow-items",
+  "pricing",
+  "menu-suggestions",
+]);
 
 const VALID_ACTION_TYPES = new Set([
   "price-updated",

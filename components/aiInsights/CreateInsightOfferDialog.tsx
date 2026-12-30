@@ -158,16 +158,28 @@ function InsightOfferForm({
 
   // Prefill the offer form once for this insight suggestion.
   useEffect(() => {
-    if (initialized.current) return;
+    if (!open) {
+      initialized.current = false;
+      return;
+    }
+
+    if (initialized.current || !dealConfig || pendingOfferId) return;
 
     initialized.current = true;
-
-    if (!open || !dealConfig) return;
 
     const dates = getDefaultOfferDates();
     const code = createPromoCode(itemName);
 
-    const productItems = (offer.productIds ?? []).map((id) => ({
+    const bogoProductIds =
+      offer.type === "buy_one_get_one"
+        ? offer.productIds?.length
+          ? offer.productIds
+          : productId
+            ? [productId]
+            : []
+        : [];
+
+    const productItems = bogoProductIds.map((id) => ({
       productId: id,
       variantId: null,
     }));
@@ -178,6 +190,7 @@ function InsightOfferForm({
       type: dealConfig.type,
       offerScope: dealConfig.offerScope,
       isUiOnlyOffer: false,
+
       value: offer.type === "buy_one_get_one" ? 0 : (offer.value ?? 0),
 
       freeProduct: offer.type === "free_item" ? (productId ?? "") : "",
@@ -186,6 +199,7 @@ function InsightOfferForm({
 
       items: offer.type === "buy_one_get_one" ? productItems : [],
       productItems: [],
+
       rewardProduct: "",
       rewardProductVariantId: undefined,
       rewardType: "percent",
@@ -214,8 +228,16 @@ function InsightOfferForm({
 
     setActiveStep(0);
     setCompletionError(null);
-  }, [open, dealConfig, offer, itemName, productId, variantId, patchForm]);
-
+  }, [
+    open,
+    dealConfig,
+    offer,
+    itemName,
+    productId,
+    variantId,
+    pendingOfferId,
+    patchForm,
+  ]);
   const handleCompleteAction = async (id: string) => {
     if (isCompleting) return;
 
@@ -286,8 +308,8 @@ function InsightOfferForm({
         variant="drawer"
         open={open}
         onClose={onClose}
-        title="Create suggested offer"
-        subtitle="This offer type is not currently supported by the offer builder."
+        title="Suggested offer"
+        subtitle="Explore the promotion recommended by AI."
         icon={Tag}
         iconColor="text-emerald-600 dark:text-emerald-300"
         iconBgColor="bg-emerald-50 dark:bg-emerald-400/10"
@@ -295,9 +317,148 @@ function InsightOfferForm({
         bodyMaxHeight="max-h-[68vh]"
         busy={busy}
       >
-        <div className="p-5 text-sm text-[#5f6368] dark:text-[#a9b4c7]">
-          The suggested offer type <strong>{offer.type}</strong> cannot
-          currently be created using the POS offer configuration.
+        <div className="space-y-5 ">
+          {/* AI recommendation card */}
+          <div className="relative isolate overflow-hidden rounded-2xl border border-[#dce6f5] bg-gradient-to-br from-[#f0f5ff] via-white to-[#edf9f4] p-4 sm:p-5 dark:border-white/10 dark:from-[#1b2940] dark:via-[#171e2b] dark:to-[#172e2a]">
+            {/* Decorative background */}
+            <div className="pointer-events-none absolute -right-10 -top-12 -z-10 size-40 rounded-full bg-blue-300/20 blur-3xl dark:bg-blue-400/10" />
+            <div className="pointer-events-none absolute -bottom-12 -left-10 -z-10 size-36 rounded-full bg-emerald-300/20 blur-3xl dark:bg-emerald-400/10" />
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#d6e3fa] bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#244074] shadow-sm dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-300">
+                <Tag size={12} />
+                AI recommendation
+              </div>
+
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
+                <AlertCircle size={12} />
+                Not available
+              </span>
+            </div>
+
+            <div className="mt-5 flex items-center gap-3">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-white bg-white/80 text-[#244074] shadow-sm dark:border-white/10 dark:bg-white/[0.06] dark:text-blue-300 sm:size-14">
+                <Tag size={24} />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-[#8996aa]">
+                  Recommended promotion for
+                </p>
+                <h3 className="mt-1 break-words text-lg font-extrabold leading-tight text-gray-900 dark:text-white sm:text-xl">
+                  {itemName}
+                </h3>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-white/80 bg-white/70 p-3.5 dark:border-white/10 dark:bg-black/10">
+              <p className="text-xs leading-5 text-gray-600 dark:text-[#bdc8d9]">
+                AI identified an opportunity to promote this item using a{" "}
+                <span className="font-bold capitalize text-[#244074] dark:text-blue-300">
+                  {offer.type.replace(/_/g, " ")}
+                </span>{" "}
+                offer. However, this promotion type isn&rsquo;t currently
+                supported by the POS offer builder.
+              </p>
+            </div>
+          </div>
+
+          {/* Suggestion details */}
+          <div>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                  Suggestion overview
+                </h3>
+                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-[#8996aa]">
+                  Details provided by the AI recommendation
+                </p>
+              </div>
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#244074]/[0.06] text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
+                <CheckCircle2 size={16} />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Offer type */}
+              <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#171e2b]">
+                <div className="flex items-center gap-2 text-gray-500 dark:text-[#8996aa]">
+                  <Tag size={14} />
+                  <span className="text-[11px] font-medium">
+                    Promotion type
+                  </span>
+                </div>
+                <p className="mt-2 break-words text-sm font-bold capitalize text-gray-900 dark:text-white">
+                  {offer.type.replace(/_/g, " ")}
+                </p>
+              </div>
+
+              {/* Suggested value */}
+              {offer.value !== null && offer.value !== undefined && (
+                <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#171e2b]">
+                  <div className="flex items-center gap-2 text-gray-500 dark:text-[#8996aa]">
+                    <Tag size={14} />
+                    <span className="text-[11px] font-medium">
+                      Suggested value
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold tabular-nums text-gray-900 dark:text-white">
+                    {offer.value}
+                  </p>
+                </div>
+              )}
+
+              {/* Associated products */}
+              {(offer.productIds?.length ?? 0) > 0 && (
+                <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#171e2b] sm:col-span-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-gray-500 dark:text-[#8996aa]">
+                      <Tag size={14} />
+                      <span className="text-[11px] font-medium">
+                        Associated products
+                      </span>
+                    </div>
+                    <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold text-[#244074] dark:bg-blue-400/10 dark:text-blue-300">
+                      {offer.productIds!.length}{" "}
+                      {offer.productIds!.length === 1 ? "product" : "products"}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Availability explanation and next step */}
+          <div className="relative overflow-hidden rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 dark:border-amber-400/15 dark:bg-amber-400/[0.05]">
+            <div className="flex items-start gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">
+                <AlertCircle size={18} />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <h4 className="text-xs font-bold text-gray-900 dark:text-white">
+                  Why can&rsquo;t I create this offer?
+                </h4>
+                <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-[#a9b4c7]">
+                  The current offer builder doesn&rsquo;t support this promotion
+                  type yet. Your AI recommendation is still available for
+                  reference.
+                </p>
+
+                <div className="mt-3 flex items-start gap-2 border-t border-amber-200/70 pt-3 dark:border-amber-400/15">
+                  <CheckCircle2
+                    size={14}
+                    className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300"
+                  />
+                  <p className="text-xs leading-5 text-gray-700 dark:text-[#c3ccdc]">
+                    <span className="font-bold">What you can do:</span> Visit
+                    the Offers section to create a similar promotion using a
+                    supported offer type.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </ModalShell>
     );

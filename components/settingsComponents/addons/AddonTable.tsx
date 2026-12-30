@@ -10,6 +10,8 @@ import {
   Shapes,
   Edit3,
 } from "lucide-react";
+import { useCurrency } from "@/providers/CurrencyContext";
+import { formatCurrencySymbol } from "@/utils/helper";
 
 const PAGE_SIZE = 5;
 
@@ -29,6 +31,7 @@ const AddonTable = ({
   loading?: boolean;
 }) => {
   const [page, setPage] = useState(0);
+  const { currency } = useCurrency();
 
   const filtered = addons.filter((addon) =>
     `${addon.name} ${addon.description ?? ""}`
@@ -50,21 +53,27 @@ const AddonTable = ({
         <div className="min-w-[680px]">
           <table className="w-full table-fixed text-sm">
             <colgroup>
-              <col className="w-12" />
-              <col />
-              <col className="w-28" />
-              <col className="w-36" />
-              <col className="w-28" />
-              <col className="w-24" />
+              <col className="w-10 sm:w-12" />
+              <col className="w-24 sm:w-26" />
+              <col className="w-36 sm:w-60" />
+              <col className="w-24 sm:w-32" />
+              <col className="w-26 sm:w-30" />
+              <col className="w-20 sm:w-24" />
             </colgroup>
 
             <thead>
               <tr className="border-b border-[#e8eaed] text-[11px] tracking-wider text-[#5f6368] dark:border-white/10 dark:text-[#9aa6bd]">
                 <th className="pb-2.5 text-left font-normal">S.No.</th>
                 <th className="pb-2.5 text-left font-normal">Name</th>
-                <th className="pb-2.5 text-left font-normal">Price</th>
-                <th className="pb-2.5 text-left font-normal">Description</th>
-                <th className="pb-2.5 text-left font-normal">Max Available</th>
+
+                <th className="pb-2.5 pl-4 text-left font-normal">
+                  Description
+                </th>
+                <th className="pb-2.5 pl-3 text-right font-normal">Price</th>
+
+                <th className="pb-2.5 text-center font-normal">
+                  Max Available
+                </th>
                 <th className="pb-2.5 text-right font-normal">Actions</th>
               </tr>
             </thead>
@@ -115,15 +124,15 @@ const AddonTable = ({
                       {addon.name}
                     </td>
 
-                    <td className="py-3 text-[13px] font-medium text-[#3c4043] dark:text-[#e8ecf4]">
-                      {addon.price.toLocaleString()}
-                    </td>
-
-                    <td className="truncate py-3 pr-3 text-xs text-gray-500 dark:text-[#9aa6bd]">
+                    <td className="truncate py-3 pl-4 pr-3 text-xs text-gray-500 dark:text-[#9aa6bd]">
                       {addon.description || "—"}
                     </td>
 
-                    <td className="py-3 text-xs text-gray-500 dark:text-[#9aa6bd]">
+                    <td className="py-3 pl-3 pr-0 text-right text-[13px] font-medium text-[#3c4043] dark:text-[#e8ecf4]">
+                      {formatCurrencySymbol(addon.price, currency.symbol)}
+                    </td>
+
+                    <td className="py-3 text-center text-xs text-gray-500 dark:text-[#9aa6bd]">
                       {addon.maxAvailable ?? "—"}
                     </td>
 

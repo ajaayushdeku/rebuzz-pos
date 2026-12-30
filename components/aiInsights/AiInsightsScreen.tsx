@@ -28,10 +28,10 @@ import {
   usePeriodInsights,
   usePeriodList,
   useGeneratePeriod,
-  useMarkMenuSuggestionAdded,
+  // useMarkMenuSuggestionAdded,
   useDismissMenuSuggestion,
   useCompleteSalesRecommendationAction,
-  useCompleteSlowItemAction,
+  // useCompleteSlowItemAction,
   useCompleteInsightAction,
 } from "@/hooks/usePeriodInsights";
 import { usePeriodSection } from "@/hooks/usePeriodSection";
@@ -63,14 +63,7 @@ import type { TopItemRecommendation } from "@/lib/ai-insights/sections/topItems"
 import TopItemsSection from "./sections/TopItemsSection";
 import type { NoSalesItemInsight } from "@/lib/ai-insights/sections/noSalesItems";
 import NoSalesItemsSection from "./sections/NoSalesItemsSection";
-import CreateInsightOfferDialog from "./CreateInsightOfferDialog";
-import {
-  fetchProductVariant,
-  updateProduct,
-  updateProductVariant,
-} from "@/services/product/apiProduct.client";
-import { useQueryClient } from "@tanstack/react-query";
-import PriceChangingModal from "./PriceChangingModal";
+import RecordMenuSuggestionActionModal from "./RecordMenuSuggestionActionModal";
 
 const emptyAddonForm: AddonFormValues = {
   name: "",
@@ -79,36 +72,12 @@ const emptyAddonForm: AddonFormValues = {
   maxAvailable: 0,
 };
 
-type SelectedNoSalesOffer = {
-  item: NoSalesItemInsight;
-  action: NoSalesItemInsight["actions"][number];
-  kind: PeriodKind;
-  periodId: string;
-  promptVersion: string;
-};
-
-type SelectedNoSalesPricing = {
-  item: NoSalesItemInsight;
-  action: NoSalesItemInsight["actions"][number];
-  kind: PeriodKind;
-  periodId: string;
-  promptVersion: string;
-};
-
-type PendingNoSalesPricingCompletion = {
-  suggestionId: string;
-  actionId: "primary" | "secondary";
-  productId: string;
-  variantId?: string;
-  previousValue: number;
-  appliedValue: number;
-};
-
 type PendingSuggestionStatusBase = {
   kind: PeriodKind;
   id: string;
   promptVersion: string;
   suggestionId: string;
+  actionId: string;
   itemName: string;
 };
 
@@ -130,8 +99,6 @@ type SelectedMenuSuggestion = {
 };
 
 export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
-  const queryClient = useQueryClient();
-
   const keyStatus = useAiKeyStatus();
   const needsKey = keyStatus.data?.configured === false;
 
@@ -146,7 +113,7 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const atLimit = isFree && products.length >= FREE_PRODUCT_LIMIT;
   const productLimitLoading = productsLoading || planLoading;
 
-  const markSuggestionAdded = useMarkMenuSuggestionAdded();
+  // const markSuggestionAdded = useMarkMenuSuggestionAdded();
   const dismissSuggestionMutation = useDismissMenuSuggestion();
 
   const completeSalesRecommendationMutation =
@@ -155,29 +122,10 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   // const completeSlowItemMutation = useCompleteSlowItemAction();
   const completeInsightActionMutation = useCompleteInsightAction();
 
-  const [selectedNoSalesOffer, setSelectedNoSalesOffer] =
-    useState<SelectedNoSalesOffer | null>(null);
-
-  const [selectedNoSalesPricing, setSelectedNoSalesPricing] =
-    useState<SelectedNoSalesPricing | null>(null);
-
-  const [noSalesPricingDialogOpen, setNoSalesPricingDialogOpen] =
-    useState(false);
-
-  const [noSalesNewPrice, setNoSalesNewPrice] = useState("");
-
-  const [isUpdatingNoSalesPrice, setIsUpdatingNoSalesPrice] = useState(false);
-
-  const [pendingNoSalesPricingCompletion, setPendingNoSalesPricingCompletion] =
-    useState<PendingNoSalesPricingCompletion | null>(null);
-
-  const [noSalesOfferDialogOpen, setNoSalesOfferDialogOpen] = useState(false);
-  const [pendingNoSalesOfferId, setPendingNoSalesOfferId] = useState<
-    string | null
-  >(null);
-
   const [pendingSuggestionStatus, setPendingSuggestionStatus] =
     useState<PendingSuggestionStatus | null>(null);
+
+  const [recordActionModalOpen, setRecordActionModalOpen] = useState(false);
 
   const [selectedMenuSuggestion, setSelectedMenuSuggestion] =
     useState<SelectedMenuSuggestion | null>(null);
@@ -230,335 +178,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
   const missing = insights.data?.missing ?? [];
 
   const generation = useGeneratePeriod(kind, periodId ?? "");
-
-  const handleReviewNoSalesAction = (
-    item: NoSalesItemInsight,
-    action: NoSalesItemInsight["actions"][number],
-  ) => {
-    if (!isAdmin) {
-      toast.error("Only the business admin can apply insight actions.");
-      return;
-    }
-
-    if (!periodId) {
-      toast.error("Couldn't identify the selected analytics period.");
-      return;
-    }
-
-    if (item.actions.length < 1 || item.actions.length > 2) {
-      toast.error("This suggestion has an invalid number of actions.");
-      return;
-    }
-
-    const promptVersion = stored["no-sales-items"]?.promptVersion;
-
-    if (!promptVersion) {
-      toast.error("Couldn't identify this saved suggestion.");
-      return;
-    }
-
-    // Pricing action → open repricing dialog.
-    if (action.type === "pricing") {
-      if (
-        action.suggestedPrice == null ||
-        !Number.isFinite(action.suggestedPrice) ||
-        action.suggestedPrice <= 0
-      ) {
-        toast.error("This action does not contain a valid suggested price.");
-        return;
-      }
-
-      const isSameAction =
-        selectedNoSalesPricing?.item.id === item.id &&
-        selectedNoSalesPricing?.action.actionId === action.actionId &&
-        selectedNoSalesPricing?.kind === kind &&
-        selectedNoSalesPricing?.periodId === periodId;
-
-      if (pendingNoSalesPricingCompletion && !isSameAction) {
-        toast.error(
-          "Please finish tracking the previously updated price first.",
-        );
-        return;
-      }
-
-      if (!isSameAction) {
-        setPendingNoSalesPricingCompletion(null);
-
-        setSelectedNoSalesPricing({
-          item,
-          action,
-          kind,
-          periodId,
-          promptVersion,
-        });
-
-        setNoSalesNewPrice(String(action.suggestedPrice));
-      }
-
-      setNoSalesPricingDialogOpen(true);
-      return;
-    }
-
-    // Offer action → preserve the existing offer workflow.
-    if (action.type !== "offer" || !action.offer) {
-      toast.error("This action does not contain a valid offer.");
-      return;
-    }
-
-    if (action.offer.type === "bundle") {
-      toast.error("Bundle offer creation is not supported yet.");
-      return;
-    }
-
-    const isSameAction =
-      selectedNoSalesOffer?.item.id === item.id &&
-      selectedNoSalesOffer?.action.actionId === action.actionId &&
-      selectedNoSalesOffer?.kind === kind &&
-      selectedNoSalesOffer?.periodId === periodId;
-
-    if (pendingNoSalesOfferId && !isSameAction) {
-      toast.error("Please finish tracking the previously created offer first.");
-      return;
-    }
-
-    if (!isSameAction) {
-      setPendingNoSalesOfferId(null);
-
-      setSelectedNoSalesOffer({
-        item,
-        action,
-        kind,
-        periodId,
-        promptVersion,
-      });
-    }
-
-    setNoSalesOfferDialogOpen(true);
-  };
-
-  const handleApplyNoSalesPrice = async () => {
-    const selected = selectedNoSalesPricing;
-
-    if (!selected) return;
-
-    if (!isAdmin) {
-      toast.error("Only the business admin can apply insight actions.");
-      return;
-    }
-
-    const parsedPrice = Number(noSalesNewPrice);
-
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      toast.error("Enter a valid selling price.");
-      return;
-    }
-
-    const priceWasAlreadyUpdated = Boolean(pendingNoSalesPricingCompletion);
-
-    setIsUpdatingNoSalesPrice(true);
-
-    try {
-      let completion = pendingNoSalesPricingCompletion;
-
-      if (!priceWasAlreadyUpdated) {
-        const product = products.find(
-          (entry) => entry.id === selected.item.productId,
-        );
-
-        if (!product) {
-          toast.error("The recommended product could not be found.");
-          return;
-        }
-
-        const variantId = selected.item.variantId ?? undefined;
-
-        // Variant repricing.
-        if (variantId) {
-          const variantConfig = await fetchProductVariant(product.id);
-
-          const targetVariant = variantConfig.variantItems.find(
-            (variant) => variant._id === variantId,
-          );
-
-          if (!targetVariant) {
-            toast.error("The recommended variant could not be found.");
-            return;
-          }
-
-          const previousValue = Number(targetVariant.price);
-          const costPrice = Number(targetVariant.costPrice);
-
-          if (!Number.isFinite(previousValue) || !Number.isFinite(costPrice)) {
-            toast.error("Couldn't validate the variant's current price.");
-            return;
-          }
-
-          if (parsedPrice === previousValue) {
-            toast.error("The new price is the same as the current price.");
-            return;
-          }
-
-          if (parsedPrice < costPrice) {
-            toast.error("The selling price cannot be below the variant cost.");
-            return;
-          }
-
-          const updatedVariantItems = variantConfig.variantItems.map(
-            (variant) =>
-              variant._id === variantId
-                ? { ...variant, price: parsedPrice }
-                : variant,
-          );
-
-          await updateProductVariant(product.id, {
-            options: variantConfig.options,
-            variantItems: updatedVariantItems,
-          });
-
-          completion = {
-            suggestionId: selected.item.id,
-            actionId: selected.action.actionId,
-            productId: product.id,
-            variantId,
-            previousValue,
-            appliedValue: parsedPrice,
-          };
-        } else {
-          // Regular product repricing.
-          const previousValue = Number(product.price);
-          const costPrice = Number(product.costPrice);
-
-          if (!Number.isFinite(previousValue) || !Number.isFinite(costPrice)) {
-            toast.error("Couldn't validate the product's current price.");
-            return;
-          }
-
-          if (parsedPrice === previousValue) {
-            toast.error("The new price is the same as the current price.");
-            return;
-          }
-
-          if (parsedPrice < costPrice) {
-            toast.error("The selling price cannot be below the product cost.");
-            return;
-          }
-
-          // Do not reprice a parent product if it has variants.
-          if (product.variants?.length) {
-            toast.error(
-              "This product has variants. Select a specific variant to reprice.",
-            );
-            return;
-          }
-
-          await updateProduct(product.id, {
-            price: parsedPrice,
-          });
-
-          completion = {
-            suggestionId: selected.item.id,
-            actionId: selected.action.actionId,
-            productId: product.id,
-            previousValue,
-            appliedValue: parsedPrice,
-          };
-        }
-
-        // Save pending completion immediately after the price update succeeds.
-        // If tracking fails, retry only the completion step.
-        setPendingNoSalesPricingCompletion(completion);
-      }
-
-      if (!completion) {
-        toast.error("Couldn't prepare the price update completion record.");
-        return;
-      }
-
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["products-list"] }),
-        queryClient.invalidateQueries({ queryKey: ["products"] }),
-      ]);
-
-      await completeInsightActionMutation.mutateAsync({
-        kind: selected.kind,
-        id: selected.periodId,
-        section: "no-sales-items",
-        promptVersion: selected.promptVersion,
-        suggestionId: completion.suggestionId,
-        actionId: completion.actionId,
-        actionType: "price-updated",
-        expectedActionCount: selected.item.actions.length === 2 ? 2 : 1,
-        productId: completion.productId,
-        variantId: completion.variantId,
-        previousValue: completion.previousValue,
-        appliedValue: completion.appliedValue,
-      });
-
-      setPendingNoSalesPricingCompletion(null);
-      setSelectedNoSalesPricing(null);
-      setNoSalesPricingDialogOpen(false);
-
-      toast.success(
-        completion.variantId
-          ? "Variant price updated successfully."
-          : "Product price updated successfully.",
-      );
-    } catch (error) {
-      console.error("Failed to apply No Sales Items repricing:", error);
-
-      if (pendingNoSalesPricingCompletion) {
-        toast.error(
-          "The price was updated, but completion tracking failed. Retry to finish tracking.",
-        );
-      } else {
-        toast.error("Couldn't update the selling price.");
-      }
-    } finally {
-      setIsUpdatingNoSalesPrice(false);
-    }
-  };
-
-  const handleNoSalesOfferCompleted = async (offerId: string) => {
-    const selected = selectedNoSalesOffer;
-
-    if (!selected) {
-      throw new Error("Couldn't identify the completed offer suggestion.");
-    }
-
-    if (!offerId) {
-      throw new Error("The created offer ID is missing.");
-    }
-
-    await completeInsightActionMutation.mutateAsync({
-      kind: selected.kind,
-      id: selected.periodId,
-      section: "no-sales-items",
-      promptVersion: selected.promptVersion,
-      suggestionId: selected.item.id,
-      actionId: selected.action.actionId,
-      actionType: "promotion-created",
-      expectedActionCount: selected.item.actions.length === 2 ? 2 : 1,
-      productId: selected.item.productId,
-      variantId: selected.item.variantId ?? undefined,
-      offerId,
-    });
-
-    setPendingNoSalesOfferId(null);
-    setSelectedNoSalesOffer(null);
-    setNoSalesOfferDialogOpen(false);
-
-    toast.success("Offer created and insight action recorded.");
-  };
-
-  const handleCloseNoSalesOfferDialog = () => {
-    setNoSalesOfferDialogOpen(false);
-  };
-
-  const handleResumeNoSalesOffer = () => {
-    if (!selectedNoSalesOffer) return;
-
-    setNoSalesOfferDialogOpen(true);
-  };
 
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [shortlisted, setShortlisted] = useState<ReadonlySet<string>>(
@@ -646,6 +265,48 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     [selectedMenuSuggestion],
   );
 
+  // const handleProductCreated = async (product: Product) => {
+  //   const selected = selectedMenuSuggestion;
+
+  //   setProductModalOpen(false);
+  //   setSelectedMenuSuggestion(null);
+
+  //   if (!selected || !product.id) {
+  //     toast.error(
+  //       "Product created, but its suggestion association could not be prepared.",
+  //     );
+  //     return;
+  //   }
+
+  //   const statusInput: PendingSuggestionStatus = {
+  //     kind: selected.kind,
+  //     id: selected.periodId,
+  //     promptVersion: selected.promptVersion,
+  //     suggestionId: selected.item.id,
+  //     entityType: "product",
+  //     productId: product.id,
+  //     itemName: product.name,
+  //   };
+
+  //   try {
+  //     await markSuggestionAdded.mutateAsync({
+  //       kind: statusInput.kind,
+  //       id: statusInput.id,
+  //       promptVersion: statusInput.promptVersion,
+  //       suggestionId: statusInput.suggestionId,
+  //       productId: statusInput.productId,
+  //     });
+
+  //     toast.success("Product created and suggestion marked as added.");
+  //   } catch {
+  //     setPendingSuggestionStatus(statusInput);
+
+  //     toast.error(
+  //       "Product created, but its suggestion status could not be saved. You can retry without creating the product again.",
+  //       { duration: 6000 },
+  //     );
+  //   }
+  // };
   const handleProductCreated = async (product: Product) => {
     const selected = selectedMenuSuggestion;
 
@@ -664,23 +325,29 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       id: selected.periodId,
       promptVersion: selected.promptVersion,
       suggestionId: selected.item.id,
+      actionId: crypto.randomUUID(),
       entityType: "product",
       productId: product.id,
       itemName: product.name,
     };
 
     try {
-      await markSuggestionAdded.mutateAsync({
+      await completeInsightActionMutation.mutateAsync({
         kind: statusInput.kind,
         id: statusInput.id,
+        section: "menu-suggestions",
         promptVersion: statusInput.promptVersion,
         suggestionId: statusInput.suggestionId,
+        actionId: statusInput.actionId,
+        actionType: "catalogue-item-created",
+        expectedActionCount: 1,
         productId: statusInput.productId,
       });
 
       toast.success("Product created and suggestion marked as added.");
     } catch {
       setPendingSuggestionStatus(statusInput);
+      setRecordActionModalOpen(false);
 
       toast.error(
         "Product created, but its suggestion status could not be saved. You can retry without creating the product again.",
@@ -689,6 +356,72 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  // const handleAddonCreated = async () => {
+  //   const selected = selectedMenuSuggestion;
+
+  //   if (!selected) {
+  //     toast.error("Couldn't identify the selected menu suggestion.");
+  //     return;
+  //   }
+
+  //   if (!addonForm.name.trim()) {
+  //     toast.error("Please enter an add-on name.");
+  //     return;
+  //   }
+
+  //   const price = addonForm.price;
+
+  //   if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
+  //     toast.error("Please enter a valid add-on price.");
+  //     return;
+  //   }
+
+  //   let addon: Awaited<ReturnType<typeof createAddonMutation.mutateAsync>>;
+
+  //   try {
+  //     addon = await createAddonMutation.mutateAsync({
+  //       name: addonForm.name.trim(),
+  //       price: addonForm.price,
+  //       description: addonForm.description.trim() || undefined,
+  //       maxAvailable: addonForm.maxAvailable,
+  //     });
+  //   } catch {
+  //     return;
+  //   }
+
+  //   setAddonModalOpen(false);
+  //   setAddonForm({ ...emptyAddonForm });
+  //   setSelectedMenuSuggestion(null);
+
+  //   const statusInput: PendingSuggestionStatus = {
+  //     kind: selected.kind,
+  //     id: selected.periodId,
+  //     promptVersion: selected.promptVersion,
+  //     suggestionId: selected.item.id,
+  //     entityType: "addon",
+  //     addonId: addon._id,
+  //     itemName: addon.name,
+  //   };
+
+  //   try {
+  //     await markSuggestionAdded.mutateAsync({
+  //       kind: statusInput.kind,
+  //       id: statusInput.id,
+  //       promptVersion: statusInput.promptVersion,
+  //       suggestionId: statusInput.suggestionId,
+  //       addonId: statusInput.addonId,
+  //     });
+
+  //     toast.success("Add-on created and suggestion marked as added.");
+  //   } catch {
+  //     setPendingSuggestionStatus(statusInput);
+
+  //     toast.error(
+  //       "Add-on created, but its suggestion status could not be saved. You can retry without creating the add-on again.",
+  //       { duration: 6000 },
+  //     );
+  //   }
+  // };
   const handleAddonCreated = async () => {
     const selected = selectedMenuSuggestion;
 
@@ -731,23 +464,29 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
       id: selected.periodId,
       promptVersion: selected.promptVersion,
       suggestionId: selected.item.id,
+      actionId: crypto.randomUUID(),
       entityType: "addon",
       addonId: addon._id,
       itemName: addon.name,
     };
 
     try {
-      await markSuggestionAdded.mutateAsync({
+      await completeInsightActionMutation.mutateAsync({
         kind: statusInput.kind,
         id: statusInput.id,
+        section: "menu-suggestions",
         promptVersion: statusInput.promptVersion,
         suggestionId: statusInput.suggestionId,
+        actionId: statusInput.actionId,
+        actionType: "addon-created",
+        expectedActionCount: 1,
         addonId: statusInput.addonId,
       });
 
       toast.success("Add-on created and suggestion marked as added.");
     } catch {
       setPendingSuggestionStatus(statusInput);
+      setRecordActionModalOpen(false);
 
       toast.error(
         "Add-on created, but its suggestion status could not be saved. You can retry without creating the add-on again.",
@@ -756,6 +495,29 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
+  // const retrySuggestionStatus = async () => {
+  //   if (!pendingSuggestionStatus) return;
+
+  //   try {
+  //     const association =
+  //       pendingSuggestionStatus.entityType === "product"
+  //         ? { productId: pendingSuggestionStatus.productId }
+  //         : { addonId: pendingSuggestionStatus.addonId };
+
+  //     await markSuggestionAdded.mutateAsync({
+  //       kind: pendingSuggestionStatus.kind,
+  //       id: pendingSuggestionStatus.id,
+  //       promptVersion: pendingSuggestionStatus.promptVersion,
+  //       suggestionId: pendingSuggestionStatus.suggestionId,
+  //       ...association,
+  //     });
+
+  //     setPendingSuggestionStatus(null);
+  //     toast.success("Suggestion status updated successfully.");
+  //   } catch {
+  //     toast.error("Couldn't update the suggestion status. Please try again.");
+  //   }
+  // };
   const retrySuggestionStatus = async () => {
     if (!pendingSuggestionStatus) return;
 
@@ -765,19 +527,38 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           ? { productId: pendingSuggestionStatus.productId }
           : { addonId: pendingSuggestionStatus.addonId };
 
-      await markSuggestionAdded.mutateAsync({
+      await completeInsightActionMutation.mutateAsync({
         kind: pendingSuggestionStatus.kind,
         id: pendingSuggestionStatus.id,
+        section: "menu-suggestions",
         promptVersion: pendingSuggestionStatus.promptVersion,
         suggestionId: pendingSuggestionStatus.suggestionId,
+        actionId: pendingSuggestionStatus.actionId,
+        actionType:
+          pendingSuggestionStatus.entityType === "product"
+            ? "catalogue-item-created"
+            : "addon-created",
+        expectedActionCount: 1,
         ...association,
       });
 
       setPendingSuggestionStatus(null);
-      toast.success("Suggestion status updated successfully.");
+      setRecordActionModalOpen(false);
+
+      toast.success("Suggestion action recorded successfully.");
     } catch {
-      toast.error("Couldn't update the suggestion status. Please try again.");
+      toast.error("Couldn't record the suggestion action. Please try again.");
     }
+  };
+
+  const handleOpenRecordActionModal = (suggestionId: string) => {
+    if (!pendingSuggestionStatus) return;
+
+    if (pendingSuggestionStatus.suggestionId !== suggestionId) {
+      return;
+    }
+
+    setRecordActionModalOpen(true);
   };
 
   const dismissMenuItem = async (suggestionId: string) => {
@@ -820,6 +601,60 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
     }
 
     setViewingProduct(product);
+  };
+
+  const getExistingProductId = (item: MenuSuggestion): string | null => {
+    if (item.kind === "add-on" || productsLoading) return null;
+
+    const normalize = (value: string) =>
+      value.trim().replace(/\s+/g, " ").toLowerCase();
+
+    const existingProduct = products.find(
+      (product) => normalize(product.name) === normalize(item.title),
+    );
+
+    return existingProduct?.id ?? null;
+  };
+  const handleRecordExistingProduct = (
+    item: MenuSuggestion,
+    productId: string,
+  ) => {
+    if (!isAdmin) {
+      toast.error("Only the business admin can record insight actions.");
+      return;
+    }
+
+    if (pendingSuggestionStatus) {
+      toast.error("Please finish the previous suggestion status update first.");
+      return;
+    }
+
+    const promptVersion = stored["menu-suggestions"]?.promptVersion;
+
+    if (!periodId || !promptVersion) {
+      toast.error("Couldn't identify this saved menu suggestion.");
+      return;
+    }
+
+    const product = products.find((entry) => entry.id === productId);
+
+    if (!product) {
+      toast.error("The existing product could not be found.");
+      return;
+    }
+
+    setPendingSuggestionStatus({
+      kind,
+      id: periodId,
+      promptVersion,
+      suggestionId: item.id,
+      actionId: crypto.randomUUID(),
+      entityType: "product",
+      productId: product.id,
+      itemName: product.name,
+    });
+
+    setRecordActionModalOpen(true);
   };
 
   const shared = {
@@ -969,6 +804,11 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
                 )
               : []
           }
+          pendingSuggestionId={pendingSuggestionStatus?.suggestionId ?? null}
+          onRecordPendingAction={handleOpenRecordActionModal}
+          isRecordingPendingAction={completeInsightActionMutation.isPending}
+          getExistingProductId={getExistingProductId}
+          onRecordExistingProduct={handleRecordExistingProduct}
         />
       ),
     },
@@ -1013,7 +853,13 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
           items={noSales}
           state={noSalesItems}
           onDismiss={dismiss}
-          onReviewAction={handleReviewNoSalesAction}
+          kind={kind}
+          periodId={periodId ?? ""}
+          promptVersion={stored["no-sales-items"]?.promptVersion ?? ""}
+          products={products}
+          productsLoading={productsLoading}
+          isAdmin={isAdmin}
+          completeMutation={completeInsightActionMutation}
           resultType={noSalesItems.data?.resultType}
           explanation={
             typeof noSalesItems.data?.extra?.explanation === "string"
@@ -1385,106 +1231,6 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         </ChartErrorBoundary>
       )}
 
-      {pendingSuggestionStatus && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-400/25 dark:bg-amber-400/10"
-        >
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-amber-900 dark:text-amber-200">
-              {pendingSuggestionStatus.entityType === "product"
-                ? "Product created successfully"
-                : "Add-on created successfully"}
-            </p>
-
-            <p className="mt-0.5 text-[12px] text-amber-800 dark:text-amber-300">
-              Couldn&rsquo;t save the Added status for &ldquo;
-              {pendingSuggestionStatus.itemName}&rdquo;. Retry without creating
-              another{" "}
-              {pendingSuggestionStatus.entityType === "product"
-                ? "product"
-                : "add-on"}
-              .
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void retrySuggestionStatus()}
-            disabled={markSuggestionAdded.isPending}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {markSuggestionAdded.isPending && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            )}
-            Retry status update
-          </button>
-        </div>
-      )}
-
-      {selectedNoSalesOffer && !noSalesOfferDialogOpen && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-400/25 dark:bg-amber-400/10"
-        >
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-amber-900 dark:text-amber-200">
-              {pendingNoSalesOfferId
-                ? "Offer created successfully"
-                : "Offer setup paused"}
-            </p>
-
-            <p className="mt-0.5 text-[12px] text-amber-800 dark:text-amber-300">
-              {pendingNoSalesOfferId
-                ? `The offer for "${selectedNoSalesOffer.item.productName}" was created, but its insight action has not been recorded. Retry without creating another offer.`
-                : `Continue setting up the offer for "${selectedNoSalesOffer.item.productName}".`}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleResumeNoSalesOffer}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-amber-700"
-          >
-            {pendingNoSalesOfferId
-              ? "Retry action tracking"
-              : "Resume offer setup"}
-          </button>
-        </div>
-      )}
-
-      {selectedNoSalesOffer && (
-        <CreateInsightOfferDialog
-          open={noSalesOfferDialogOpen}
-          onClose={handleCloseNoSalesOfferDialog}
-          itemName={selectedNoSalesOffer.item.productName}
-          productId={selectedNoSalesOffer.item.productId}
-          variantId={selectedNoSalesOffer.item.variantId}
-          offer={selectedNoSalesOffer.action.offer!}
-          pendingOfferId={pendingNoSalesOfferId}
-          onOfferCreated={setPendingNoSalesOfferId}
-          onCompleted={handleNoSalesOfferCompleted}
-        />
-      )}
-
-      {selectedNoSalesPricing && noSalesPricingDialogOpen && (
-        <PriceChangingModal
-          open={Boolean(selectedNoSalesPricing && noSalesPricingDialogOpen)}
-          productName={selectedNoSalesPricing?.item.productName ?? ""}
-          variantName={selectedNoSalesPricing?.item.variantName}
-          currentPrice={selectedNoSalesPricing?.item.price ?? ""}
-          suggestedPrice={Number(
-            selectedNoSalesPricing.action.suggestedPrice ?? 0,
-          )}
-          value={noSalesNewPrice}
-          onChange={setNoSalesNewPrice}
-          onApply={handleApplyNoSalesPrice}
-          onClose={() => setNoSalesPricingDialogOpen(false)}
-          isLoading={isUpdatingNoSalesPrice}
-          pendingCompletion={Boolean(pendingNoSalesPricingCompletion)}
-        />
-      )}
-
       <ProductDetailModal
         open={!!viewingProduct}
         onClose={() => setViewingProduct(null)}
@@ -1519,6 +1265,15 @@ export default function AiInsightsScreen({ isAdmin }: { isAdmin: boolean }) {
         onFormChange={setAddonForm}
         onSave={() => void handleAddonCreated()}
         isPending={createAddonMutation.isPending}
+      />
+
+      <RecordMenuSuggestionActionModal
+        open={Boolean(pendingSuggestionStatus && recordActionModalOpen)}
+        itemName={pendingSuggestionStatus?.itemName ?? ""}
+        entityType={pendingSuggestionStatus?.entityType ?? "product"}
+        onClose={() => setRecordActionModalOpen(false)}
+        onRecord={() => void retrySuggestionStatus()}
+        isPending={completeInsightActionMutation.isPending}
       />
     </div>
   );
